@@ -1,0 +1,371 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ARTIST
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum BookingStatus {
+  NEW_ENQUIRY
+  UNDER_REVIEW
+  AVAILABILITY_APPROVED
+  QUOTATION_DRAFT
+  QUOTATION_SENT
+  NEGOTIATION
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum HelperInviteStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum ServiceApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ServiceExecutionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  SUBMITTED
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  FINALIZED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  REVISED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  OTHER
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  phone        String        @unique
+  passwordHash String
+  fullName     String
+  role         UserRole      @default(ARTIST)
+  status       AccountStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  artistProfile ArtistProfile?
+  notifications Notification[]
+}
+
+model ArtistProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username        String   @unique
+  displayName     String
+  bio             String?
+  city            String?
+  state           String?
+  serviceAreas    String?
+  experienceYears Int      @default(0)
+  profileImage    String?
+  coverImage      String?
+  isPublished     Boolean  @default(false)
+  showPhonePublic Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  services           ArtistService[]
+  portfolioImages    PortfolioImage[]
+  clients            Client[]
+  bookingLinks       BookingLink[]
+  bookings           Booking[]
+  mainEvents         Event[]                  @relation("MainArtistEvents")
+  availabilityBlocks AvailabilityBlock[]
+  helperInvitations  HelperInvitation[]
+  serviceRecords     ServiceExecutionRecord[]
+  quotations         Quotation[]
+  invoices           Invoice[]
+}
+
+model ServiceCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  services ArtistService[]
+}
+
+model ArtistService {
+  id              String           @id @default(cuid())
+  artistId        String
+  artist          ArtistProfile    @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  categoryId      String?
+  category        ServiceCategory? @relation(fields: [categoryId], references: [id])
+  name            String
+  description     String?
+  price           Int
+  pricingUnit     String           @default("per person")
+  durationMinutes Int              @default(60)
+  isCustom        Boolean          @default(false)
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model PortfolioImage {
+  id        String        @id @default(cuid())
+  artistId  String
+  artist    ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  imageUrl  String
+  caption   String?
+  category  String?
+  isPublic  Boolean       @default(true)
+  createdAt DateTime      @default(now())
+}
+
+model Client {
+  id        String        @id @default(cuid())
+  artistId  String
+  artist    ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  email     String?
+  address   String?
+  city      String?
+  notes     String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  bookings Booking[]
+
+  @@unique([artistId, phone])
+}
+
+model BookingLink {
+  id        String        @id @default(cuid())
+  artistId  String
+  artist    ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  token     String        @unique
+  label     String?
+  isActive  Boolean       @default(true)
+  createdAt DateTime      @default(now())
+}
+
+model Booking {
+  id           String        @id @default(cuid())
+  artistId     String
+  artist       ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  clientId     String?
+  client       Client?       @relation(fields: [clientId], references: [id])
+  clientName   String
+  clientPhone  String
+  clientEmail  String?
+  eventAddress String?
+  city         String?
+  occasion     String?
+  requirements String?
+  notes        String?
+  status       BookingStatus @default(NEW_ENQUIRY)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  events     Event[]
+  quotations Quotation[]
+  invoices   Invoice[]
+}
+
+model Event {
+  id           String        @id @default(cuid())
+  bookingId    String
+  booking      Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  mainArtistId String
+  mainArtist   ArtistProfile @relation("MainArtistEvents", fields: [mainArtistId], references: [id], onDelete: Cascade)
+  title        String
+  eventDate    DateTime
+  startTime    String
+  endTime      String
+  venue        String?
+  notes        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  helperInvitations HelperInvitation[]
+  serviceRecords    ServiceExecutionRecord[]
+}
+
+model AvailabilityBlock {
+  id        String        @id @default(cuid())
+  artistId  String
+  artist    ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  blockDate DateTime
+  startTime String?
+  endTime   String?
+  reason    String?
+  createdAt DateTime      @default(now())
+}
+
+model HelperInvitation {
+  id           String             @id @default(cuid())
+  eventId      String
+  event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  helperId     String
+  helper       ArtistProfile      @relation(fields: [helperId], references: [id], onDelete: Cascade)
+  assignedWork String
+  agreedPay    Int                @default(0)
+  status       HelperInviteStatus @default(PENDING)
+  notes        String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([eventId, helperId])
+}
+
+model ServiceExecutionRecord {
+  id             String                 @id @default(cuid())
+  eventId        String
+  event          Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  artistId       String
+  artist         ArtistProfile          @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  serviceName    String
+  participant    String?
+  quantity       Int                    @default(1)
+  agreedAmount   Int                    @default(0)
+  actualAmount   Int
+  execStatus     ServiceExecutionStatus @default(COMPLETED)
+  approvalStatus ServiceApprovalStatus  @default(PENDING)
+  notes          String?
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+}
+
+model Quotation {
+  id          String          @id @default(cuid())
+  bookingId   String
+  booking     Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  artistId    String
+  artist      ArtistProfile   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  version     Int             @default(1)
+  subtotal    Int             @default(0)
+  discount    Int             @default(0)
+  travelFee   Int             @default(0)
+  totalAmount Int
+  advance     Int             @default(0)
+  notes       String?
+  status      QuotationStatus @default(DRAFT)
+  clientNote  String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  items QuotationItem[]
+}
+
+model QuotationItem {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  serviceName String
+  participant String?
+  quantity    Int       @default(1)
+  unitPrice   Int
+  totalPrice  Int
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  bookingId     String
+  booking       Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  artistId      String
+  artist        ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  subtotal      Int
+  discount      Int           @default(0)
+  travelFee     Int           @default(0)
+  grandTotal    Int
+  amountPaid    Int           @default(0)
+  balanceDue    Int
+  status        InvoiceStatus @default(DRAFT)
+  notes         String?
+  finalizedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items    InvoiceItem[]
+  payments Payment[]
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  serviceName String
+  artistName  String
+  participant String?
+  quantity    Int     @default(1)
+  unitPrice   Int
+  totalPrice  Int
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount      Int
+  method      PaymentMethod @default(UPI)
+  reference   String?
+  notes       String?
+  paymentDate DateTime      @default(now())
+  createdAt   DateTime      @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+}

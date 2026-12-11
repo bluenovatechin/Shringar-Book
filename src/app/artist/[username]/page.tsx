@@ -1,0 +1,259 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { MapPin, Sparkles, Calendar, Clock, Star } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
+
+export const instant = false;
+export default async function PublicArtistProfilePage({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}) {
+  const { username } = await params;
+
+  const artist = await prisma.artistProfile.findUnique({
+    where: { username: username.toLowerCase() },
+    include: {
+      services: {
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+      },
+      portfolioImages: {
+        orderBy: { createdAt: "desc" },
+        take: 12,
+      },
+      user: { select: { phone: true } },
+    },
+  });
+
+  if (!artist || !artist.isPublished) {
+    notFound();
+  }
+
+  // Group services by catalog category, preserving display order
+  const grouped: Record<string, typeof artist.services> = {};
+  for (const service of artist.services) {
+    const cat = getCatalogCategory(service.name);
+    if (!grouped[cat]) grouped[cat] = [];
+    grouped[cat].push(service);
+  }
+
+  // Sort groups by canonical order; any unseen category appended at end
+  const orderedCategories = [
+    ...CATEGORY_ORDER.filter((c) => grouped[c]?.length),
+    ...Object.keys(grouped).filter(
+      (c) => !CATEGORY_ORDER.includes(c) && grouped[c]?.length
+    ),
+  ];
+
+  return (
+    <div className="min-h-screen bg-shringar-pattern text-[#2a181d]">
+      {/* ── Header ──────────────────────────────────────────────── */}
+      <header className="sticky top-0 z-30 border-b border-[#c8963e]/30 bg-[#6b0f2b]/95 backdrop-blur-md text-white shadow-sm">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
+          <Link href="/" className="flex items-center gap-2 font-bold text-amber-100">
+            <Sparkles className="h-5 w-5 text-[#c8963e]" />
+            <span>Shringar Book</span>
+          </Link>
+          <Link
+            href={`/book/${artist.username}`}
+            className="rounded-xl bg-[#c8963e] px-5 py-2 text-sm font-semibold text-[#2a181d] hover:bg-amber-400 transition"
+          >
+            Book Enquiry
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-4 py-10 space-y-10">
+        {/* ── Artist card ─────────────────────────────────────────── */}
+        <div className="rounded-2xl border border-[#c8963e]/25 bg-white/80 backdrop-blur-md p-6 shadow-sm sm:p-8">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4">
+              {/* Avatar */}
+              <div className="h-16 w-16 flex-shrink-0 rounded-2xl bg-[#6b0f2b]/10 flex items-center justify-center sm:h-20 sm:w-20">
+                {artist.profileImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={artist.profileImage}
+                    alt={artist.displayName}
+                    className="h-full w-full rounded-2xl object-cover"
+                  />
+                ) : (
+                  <span className="text-2xl font-bold text-[#6b0f2b] sm:text-3xl">
+                    {artist.displayName[0]}
+                  </span>
+                )}
+              </div>
+              <div>
+                <h1 className="text-2xl font-extrabold text-stone-900 sm:text-3xl">
+                  {artist.displayName}
+                </h1>
+                <p className="text-sm text-stone-400 mt-0.5">@{artist.username}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-stone-600">
+                  {artist.city && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-[#c8963e]" />
+                      {artist.city}
+                      {artist.state ? `, ${artist.state}` : ""}
+                    </span>
+                  )}
+                  {artist.experienceYears > 0 && (
+                    <span className="inline-flex items-center gap-1">
+                      <Star className="h-3.5 w-3.5 text-[#c8963e]" />
+                      {artist.experienceYears}+ years experience
+                    </span>
+                  )}
+                  {artist.serviceAreas && (
+                    <span className="text-xs text-stone-400">
+                      Serves: {artist.serviceAreas}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <Link
+              href={`/book/${artist.username}`}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6b0f2b] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#4a081c] transition sm:flex-shrink-0"
+            >
+              <Calendar className="h-4 w-4" />
+              Send Booking Enquiry
+            </Link>
+          </div>
+
+          {artist.bio && (
+            <p className="mt-6 border-t border-stone-100 pt-6 text-sm leading-relaxed text-stone-600">
+              {artist.bio}
+            </p>
+          )}
+
+          {artist.showPhonePublic && artist.user.phone && (
+            <p className="mt-3 text-sm text-stone-500">
+              📞{" "}
+              <a
+                href={`tel:${artist.user.phone}`}
+                className="font-medium text-[#6b0f2b] hover:underline"
+              >
+                {artist.user.phone}
+              </a>
+            </p>
+          )}
+        </div>
+
+        {/* ── Services ────────────────────────────────────────────── */}
+        <section>
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xl font-bold text-[#2a181d]">Services Offered</h2>
+            <span className="text-xs text-stone-400">
+              Send a{" "}
+              <Link
+                href={`/book/${artist.username}`}
+                className="font-medium text-[#6b0f2b] hover:underline"
+              >
+                booking enquiry
+              </Link>{" "}
+              for customized pricing
+            </span>
+          </div>
+
+          {artist.services.length === 0 ? (
+            <div className="rounded-2xl border border-[#c8963e]/20 bg-white/80 backdrop-blur-md p-8 text-center">
+              <p className="text-sm text-stone-500">
+                Contact the artist via booking enquiry for service details and pricing.
+              </p>
+              <Link
+                href={`/book/${artist.username}`}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#6b0f2b] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c] transition"
+              >
+                <Calendar className="h-4 w-4" /> Send Enquiry
+              </Link>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {orderedCategories.map((category) => {
+                const items = grouped[category];
+                return (
+                  <div
+                    key={category}
+                    className="rounded-2xl border border-[#c8963e]/20 bg-white/80 backdrop-blur-md shadow-sm overflow-hidden"
+                  >
+                    {/* Category header */}
+                    <div className="border-b border-[#c8963e]/15 px-5 py-3.5">
+                      <h3 className="text-xs font-bold uppercase tracking-widest text-[#6b0f2b]">
+                        {category}
+                      </h3>
+                    </div>
+
+                    {/* Service rows */}
+                    <div className="divide-y divide-stone-100">
+                      {items.map((service) => (
+                        <div
+                          key={service.id}
+                          className="flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-stone-50/60 transition"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-stone-800 leading-snug">
+                              {service.name}
+                            </p>
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-400">
+                              <Clock className="h-3 w-3" />
+                              {service.durationMinutes} mins
+                              <span className="text-stone-300">·</span>
+                              {service.pricingUnit}
+                            </p>
+                          </div>
+                          <span className="flex-shrink-0 rounded-full border border-[#6b0f2b]/20 bg-[#6b0f2b]/5 px-2.5 py-0.5 text-[11px] font-semibold text-[#6b0f2b]">
+                            Available
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* ── Portfolio ───────────────────────────────────────────── */}
+        {artist.portfolioImages.length > 0 && (
+          <section>
+            <h2 className="mb-5 text-xl font-bold text-[#2a181d]">Portfolio</h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+              {artist.portfolioImages.map((img) => (
+                <div
+                  key={img.id}
+                  className="group aspect-square overflow-hidden rounded-xl border border-[#c8963e]/15 bg-stone-100 shadow-sm"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={img.imageUrl}
+                    alt={img.caption ?? artist.displayName}
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ── CTA footer ──────────────────────────────────────────── */}
+        <div className="rounded-2xl border border-[#c8963e]/25 bg-gradient-to-br from-[#6b0f2b]/5 to-[#c8963e]/5 p-7 text-center">
+          <p className="text-lg font-bold text-stone-900">
+            Ready to book {artist.displayName}?
+          </p>
+          <p className="mt-1 text-sm text-stone-500">
+            Fill in a quick enquiry form — no account needed.
+          </p>
+          <Link
+            href={`/book/${artist.username}`}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#6b0f2b] px-7 py-3 text-sm font-semibold text-white shadow-md hover:bg-[#4a081c] transition"
+          >
+            <Calendar className="h-4 w-4" />
+            Send Booking Enquiry
+          </Link>
+        </div>
+      </main>
+    </div>
+  );
+}
