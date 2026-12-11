@@ -936,6 +936,43 @@ function ClientsTab({ clients, slot, showToast, reload }: { clients: ClientItem[
   return (
     <div className="space-y-4">
       {/* Header */}
+      {/* Edit client modal */}
+      {editingClient && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <Card className="w-full max-w-lg p-5">
+            <div className="flex items-center justify-between mb-4">
+              <p className="font-bold text-stone-900">Edit Client</p>
+              <button onClick={() => setEditingClient(null)}><X className="h-5 w-5 text-stone-400" /></button>
+            </div>
+            <form onSubmit={saveEdit} className="grid gap-3 sm:grid-cols-2">
+              <Input label="Full Name *" value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} required />
+              <Input label="Phone *" type="tel" value={editForm.phone} onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value }))} required />
+              <Input label="Email" type="email" value={editForm.email} onChange={(e) => setEditForm((p) => ({ ...p, email: e.target.value }))} />
+              <Input label="City" value={editForm.city} onChange={(e) => setEditForm((p) => ({ ...p, city: e.target.value }))} />
+              <Textarea label="Notes" value={editForm.notes} onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))} className="sm:col-span-2" rows={2} />
+              <div className="flex gap-2 sm:col-span-2">
+                <Btn type="submit">Save Changes</Btn>
+                <Btn variant="ghost" type="button" onClick={() => setEditingClient(null)}>Cancel</Btn>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Delete confirmation */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <Card className="w-full max-w-sm p-6 text-center">
+            <Trash2 className="h-10 w-10 text-red-400 mx-auto mb-3" />
+            <p className="font-bold text-stone-900 mb-1">Delete this client?</p>
+            <p className="text-xs text-stone-500 mb-5">Their booking history is kept. This cannot be undone.</p>
+            <div className="flex gap-3 justify-center">
+              <Btn variant="danger" onClick={() => deleteClient(confirmDelete)}>Yes, Delete</Btn>
+              <Btn variant="ghost" onClick={() => setConfirmDelete(null)}>Cancel</Btn>
+            </div>
+          </Card>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <div>
           <h2 className="text-lg font-bold text-stone-900">Clients</h2>

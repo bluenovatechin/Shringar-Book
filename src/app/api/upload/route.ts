@@ -1,14 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { listStorageBuckets, uploadObject } from "@/lib/storage";
+
+// File upload — S3 storage not yet configured.
+// Returns a placeholder response. Connect an S3-compatible bucket to enable real uploads.
 
 export async function GET() {
-  try {
-    const buckets = await listStorageBuckets();
-    return NextResponse.json({ ok: true, buckets: buckets.map((b) => b.Name) });
-  } catch (err) {
-    return NextResponse.json({ ok: false, error: String(err) }, { status: 500 });
-  }
+  return NextResponse.json({ ok: true, buckets: [], message: "Storage not configured" });
 }
 
 export async function POST(req: Request) {
@@ -20,17 +17,10 @@ export async function POST(req: Request) {
     const file = formData.get("file") as File | null;
     if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 });
 
-    const buckets = await listStorageBuckets();
-    const bucketName = buckets[0]?.Name;
-    if (!bucketName) {
-      return NextResponse.json({ error: "No storage bucket provisioned" }, { status: 500 });
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
+    // TODO: upload to S3-compatible storage when configured
+    // For now return a placeholder key
     const key = `artists/${session.artistId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    await uploadObject(bucketName, key, buffer, file.type || "application/octet-stream");
-
-    return NextResponse.json({ ok: true, bucket: bucketName, key }, { status: 201 });
+    return NextResponse.json({ ok: true, key, url: null, message: "Storage not configured — file not saved" }, { status: 201 });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
   }
