@@ -1,36 +1,118 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Shringar Book
 
-## Getting Started
+**India's Makeup Artist Marketplace & CRM Platform**
 
-First, run the development server:
+A multi-tenant SaaS web application for independent makeup artists to manage clients, bookings, events, collaborations, quotations, invoices, and billing — all in one place.
+
+---
+
+## Features
+
+- 🎨 Public artist marketplace with search and profiles
+- 📅 Booking enquiry system (clients fill a form, no account needed)
+- 🗓️ Calendar with confirmed event highlights and date blocking
+- 👥 Helper artist collaboration with per-day acceptance
+- 💰 Quotations, invoices, Cash/UPI payment recording
+- 📱 WhatsApp bill sharing
+- 🔐 Multi-account tab isolation (open different accounts in different browser tabs)
+- 🔄 Real-time auto-refresh (30s polling + focus refresh)
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 16.5 (App Router) |
+| Language | TypeScript |
+| Styling | Tailwind CSS 4 |
+| Database | PostgreSQL (Neon serverless) |
+| ORM | Prisma 7 |
+| Auth | Custom JWT (jose) |
+| Email | Brevo |
+
+---
+
+## Local Development
+
+### Prerequisites
+- Node.js 18+
+- A [Neon](https://neon.tech) PostgreSQL database (free tier works)
+- A [Brevo](https://brevo.com) account for emails (free tier works)
+
+### Setup
 
 ```bash
+# 1. Clone the repo
+git clone https://github.com/YOUR_USERNAME/shringar-book.git
+cd shringar-book
+
+# 2. Install dependencies
+npm install
+
+# 3. Set up environment variables
+cp .env.example .env.local
+# Edit .env.local with your actual values
+
+# 4. Push database schema
+npx prisma db push
+
+# 5. Start development server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Deployment (Vercel — Recommended)
 
-## Learn More
+1. Push this repo to GitHub
+2. Go to [vercel.com](https://vercel.com) → **Add New Project** → Import repo
+3. Add environment variables from `.env.example` in the Vercel dashboard
+4. Click **Deploy**
 
-To learn more about Next.js, take a look at the following resources:
+Every `git push` to `main` triggers an automatic redeploy.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+> **After first deploy:** Run `npx prisma db push` once from your local machine pointing to the production `DATABASE_URL` to create the tables. Or use Vercel's build command: set **Build Command** to `npx prisma generate && next build`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+---
 
-## Deploy on Vercel
+## Environment Variables
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Variable | Description |
+|---|---|
+| `DATABASE_URL` | Neon PostgreSQL connection string |
+| `JWT_SECRET` | Random string ≥ 32 chars for session tokens |
+| `BREVO_API_KEY` | Brevo API key for transactional email |
+| `NEXT_PUBLIC_APP_URL` | Your deployed URL (used in password reset emails) |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+---
+
+## Project Structure
+
+```
+src/
+├── app/
+│   ├── page.tsx              Public marketplace
+│   ├── dashboard/page.tsx    Artist CRM (all tabs)
+│   ├── artist/[username]/    Public artist profile
+│   ├── book/[username]/      Client booking form
+│   └── api/                  REST API routes
+├── lib/
+│   ├── auth.ts               JWT session management
+│   ├── prisma.ts             Database client
+│   ├── session.ts            Multi-tab isolation
+│   ├── whatsapp.ts           Bill message generator
+│   └── serviceCatalog.ts     Indian wedding service catalog
+prisma/
+└── schema.prisma             Database schema
+```
+
+For full architecture details see [PROJECT.md](./PROJECT.md).
+
+---
+
+## License
+
+Private — BlueNova. All rights reserved.
