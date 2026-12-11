@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase,
   MessageCircle, UserCog, Bell, ChevronLeft, ChevronRight, Plus,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { buildWhatsAppShareUrl, formatWhatsAppBillMessage } from "@/lib/whatsapp";
 import { INDIAN_WEDDING_SERVICE_CATALOG, OCCASION_OPTIONS, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
-import { getSlotToken, clearSlotToken, withSlotAuth, SLOT_PARAM } from "@/lib/session";
+import { getOrCreateTabSlot, clearSlotToken, withSlotAuth } from "@/lib/session";
 
 type NavSection =
   | "overview" | "bookings" | "clients" | "calendar"
@@ -50,22 +50,29 @@ interface Notification { id: string; title: string; message: string; isRead: boo
 
 // --- helpers ------------------------------------------------------------------
 const STATUS_META: Record<string, { label: string; color: string }> = {
-  NEW_ENQUIRY: { label: "New Enquiry", color: "bg-sky-100 text-sky-700" },
-  UNDER_REVIEW: { label: "Under Review", color: "bg-amber-100 text-amber-700" },
-  AVAILABILITY_APPROVED: { label: "Available", color: "bg-teal-100 text-teal-700" },
-  QUOTATION_DRAFT: { label: "Quote Draft", color: "bg-purple-100 text-purple-700" },
-  QUOTATION_SENT: { label: "Quote Sent", color: "bg-indigo-100 text-indigo-700" },
-  NEGOTIATION: { label: "Negotiating", color: "bg-orange-100 text-orange-700" },
-  AWAITING_CONFIRMATION: { label: "Awaiting Confirm", color: "bg-yellow-100 text-yellow-700" },
-  CONFIRMED: { label: "Confirmed", color: "bg-emerald-100 text-emerald-700" },
-  COMPLETED: { label: "Completed", color: "bg-green-100 text-green-700" },
-  CANCELLED: { label: "Cancelled", color: "bg-stone-100 text-stone-500" },
-  REJECTED: { label: "Rejected", color: "bg-red-100 text-red-600" },
-  DRAFT: { label: "Draft", color: "bg-stone-100 text-stone-500" },
-  FINALIZED: { label: "Finalized", color: "bg-indigo-100 text-indigo-700" },
-  PARTIALLY_PAID: { label: "Part Paid", color: "bg-amber-100 text-amber-700" },
-  PAID: { label: "Paid", color: "bg-emerald-100 text-emerald-700" },
-  OVERDUE: { label: "Overdue", color: "bg-red-100 text-red-600" },
+  // Enquiry funnel — each step gets a visually distinct color
+  NEW_ENQUIRY:            { label: "New Enquiry",      color: "bg-sky-100 text-sky-700 border border-sky-200" },
+  UNDER_REVIEW:           { label: "Reviewing",        color: "bg-violet-100 text-violet-700 border border-violet-200" },
+  AVAILABILITY_APPROVED:  { label: "Available",        color: "bg-cyan-100 text-cyan-700 border border-cyan-200" },
+  QUOTATION_DRAFT:        { label: "Quote Draft",      color: "bg-purple-100 text-purple-700 border border-purple-200" },
+  QUOTATION_SENT:         { label: "Quote Sent",       color: "bg-blue-100 text-blue-700 border border-blue-200" },
+  NEGOTIATION:            { label: "Negotiating",      color: "bg-orange-100 text-orange-700 border border-orange-200" },
+  AWAITING_CONFIRMATION:  { label: "Awaiting Confirm", color: "bg-yellow-100 text-yellow-700 border border-yellow-200" },
+  // Confirmed / active
+  CONFIRMED:  { label: "Confirmed",  color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
+  COMPLETED:  { label: "Completed",  color: "bg-teal-100 text-teal-700 border border-teal-200" },
+  // Ended
+  CANCELLED:  { label: "Cancelled",  color: "bg-stone-100 text-stone-500 border border-stone-200" },
+  REJECTED:   { label: "Rejected",   color: "bg-red-100 text-red-600 border border-red-200" },
+  // Billing
+  DRAFT:          { label: "Draft",       color: "bg-stone-100 text-stone-500 border border-stone-200" },
+  FINALIZED:      { label: "Finalized",   color: "bg-blue-100 text-blue-700 border border-blue-200" },
+  PARTIALLY_PAID: { label: "Part Paid",   color: "bg-amber-100 text-amber-700 border border-amber-200" },
+  PAID:           { label: "Paid",        color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
+  OVERDUE:        { label: "Overdue",     color: "bg-red-100 text-red-600 border border-red-200" },
+  // Helper invitations
+  PENDING:  { label: "Pending",   color: "bg-amber-100 text-amber-700 border border-amber-200" },
+  ACCEPTED: { label: "Accepted",  color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
 };
 
 function Badge({ status }: { status: string }) {
@@ -152,10 +159,11 @@ function Textarea({ label, ...props }: React.TextareaHTMLAttributes<HTMLTextArea
 function ArtistDashboardInner() {
   const router = useRouter();
   const [nav, setNav] = useState<NavSection>("overview");
-  const searchParams = useSearchParams();
-  const slot = searchParams.get(SLOT_PARAM);
-  const [profile, setProfile] = useState<Profile | null>(null);
+  // Each tab gets its own sessionStorage slot — no URL params needed
+  const [slot, setSlot] = useState<string | null>(null);
+  useEffect(() => { setSlot(getOrCreateTabSlot()); }, []);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
@@ -180,8 +188,9 @@ function ArtistDashboardInner() {
 
   async function loadAll(silent = false) {
     if (!silent) setLoading(true);
+    if (slot === null) return; // wait for tab slot to init from sessionStorage
     try {
-      const loginUrl = slot ? `/login?${SLOT_PARAM}=${slot}` : "/login";
+      const loginUrl = "/login";
       const meRes = await fetch("/api/auth/me", withSlotAuth(slot));
       if (meRes.status === 401 || meRes.status === 404) { router.push(loginUrl); return; }
       if (!meRes.ok) { router.push(loginUrl); return; }
@@ -209,9 +218,26 @@ function ArtistDashboardInner() {
     if (res.ok) { const d = await safeJson<{blocks: AvailBlock[]; events: CalEvent[]}>(res); if (d) { setCalBlocks(d.blocks ?? []); setCalEvents(d.events ?? []); } }
   }
 
-  useEffect(() => { loadAll(); }, []);
+  // Initial load — wait for slot to be assigned from sessionStorage
+  useEffect(() => { if (slot !== null) loadAll(); }, [slot]);
+
+  // Calendar refresh when switching to calendar tab or month changes
   useEffect(() => { if (nav === "calendar" && calMonth) loadCalendar(calMonth); }, [nav, calMonth]);
 
+  // Real-time: poll every 30 seconds for new data (new enquiries, invitations, etc.)
+  useEffect(() => {
+    if (slot === null) return;
+    const id = setInterval(() => loadAll(true), 30000);
+    return () => clearInterval(id);
+  }, [slot]);
+
+  // Real-time: refresh immediately when the user returns to this tab
+  useEffect(() => {
+    if (slot === null) return;
+    function onFocus() { loadAll(true); }
+    window.addEventListener("visibilitychange", onFocus);
+    return () => window.removeEventListener("visibilitychange", onFocus);
+  }, [slot]);
   if (loading || !profile) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-shringar-pattern">
@@ -240,13 +266,6 @@ function ArtistDashboardInner() {
         </div>
       )}
 
-      {/* Multi-account slot banner */}
-      {slot && (
-        <div className="bg-indigo-600 text-white text-xs font-semibold text-center py-1.5 px-4 flex items-center justify-center gap-2">
-          <Users className="h-3.5 w-3.5" />
-          {"Tab Account "}{slot.toUpperCase()}{" — @"}{profile.username}{" — tab only"}
-        </div>
-      )}
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-[#c8963e]/30 bg-[#6b0f2b]/95 backdrop-blur-md text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
@@ -287,7 +306,7 @@ function ArtistDashboardInner() {
                 </div>
               )}
             </div>
-            <button onClick={async () => { await fetch("/api/auth/logout", withSlotAuth(slot, { method: "POST" })); if (slot) clearSlotToken(slot); router.push(slot ? `/login?${SLOT_PARAM}=${slot}` : "/login"); }}
+            <button onClick={async () => { await fetch("/api/auth/logout", withSlotAuth(slot, { method: "POST" })); if (slot) clearSlotToken(slot); router.push("/login"); }}
               className="flex items-center gap-1.5 rounded-xl border border-white/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-white/10">
               <LogOut className="h-3.5 w-3.5" />Logout
             </button>
@@ -409,7 +428,7 @@ function OverviewTab({ profile, bookings, invoices, collabs, pendingHelperInvite
                         {b.clientName} {" · "} {e.title}
                       </p>
                       <p className="text-xs text-stone-500 mt-0.5">
-                        {fmt(e.eventDate)} {" · "} {e.startTime}{"–"}{e.endTime}{e.venue ? " · " + e.venue : ""}
+                        {fmt(e.eventDate)}{e.venue ? " · " + e.venue : ""}
                       </p>
                     </div>
                     <Badge status="CONFIRMED" />
@@ -473,7 +492,7 @@ function BookingsTab({ bookings, profile, services, slot, showToast, reload }: {
   const [addQuoteFor, setAddQuoteFor] = useState<string | null>(null);
   const [workFor, setWorkFor] = useState<string | null>(null);
   const [quotations, setQuotations] = useState<Record<string, Quotation[]>>({});
-  const [eventForm, setEventForm] = useState({ title: "", eventDate: "", startTime: "09:00", endTime: "13:00", venue: "", notes: "" });
+  const [eventForm, setEventForm] = useState({ title: "", selectedDates: [] as string[], venue: "" });
   const [quoteItems, setQuoteItems] = useState([{ serviceName: services[0]?.name ?? "Service", participant: "", quantity: 1, unitPrice: services[0]?.price ?? 0 }]);
   const [quoteDiscount, setQuoteDiscount] = useState(0);
   const [quoteTravelFee, setQuoteTravelFee] = useState(0);
@@ -497,11 +516,17 @@ function BookingsTab({ bookings, profile, services, slot, showToast, reload }: {
   }
 
   async function addEvent(bookingId: string) {
-    const res = await sf(slot, "/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bookingId, ...eventForm }) });
+    if (!eventForm.title.trim()) { showToast("Enter event name"); return; }
+    if (eventForm.selectedDates.length === 0) { showToast("Select at least one date"); return; }
+    const res = await sf(slot, "/api/events", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId, titlePrefix: eventForm.title, dates: eventForm.selectedDates, venue: eventForm.venue }),
+    });
     const d = await safeJson(res);
     if (!res.ok) { showToast(String(d?.error ?? "Could not add event")); return; }
-    showToast("Event added!"); setAddEventFor(null);
-    setEventForm({ title: "", eventDate: "", startTime: "09:00", endTime: "13:00", venue: "", notes: "" });
+    const count = eventForm.selectedDates.length;
+    showToast(`${count} event date${count > 1 ? "s" : ""} added!`); setAddEventFor(null);
+    setEventForm({ title: "", selectedDates: [], venue: "" });
     reload();
   }
 
@@ -528,6 +553,27 @@ function BookingsTab({ bookings, profile, services, slot, showToast, reload }: {
     }
     showToast("Work logged!"); setWorkFor(null);
     setWorkItems([{ serviceName: "", participant: "", quantity: 1, actualAmount: 0 }]);
+  }
+
+  async function deleteBooking(bookingId: string) {
+    const res = await sf(slot, "/api/bookings", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId }),
+    });
+    const d = await safeJson(res);
+    if (!res.ok) { showToast(String(d?.error ?? "Could not delete booking")); return; }
+    showToast("Booking deleted"); reload();
+  }
+
+  async function deleteEvent(eventId: string) {
+    const res = await sf(slot, "/api/events", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ eventId }),
+    });
+    if (res.ok) { showToast("Event date removed"); reload(); }
+    else { const d = await safeJson(res); showToast(String(d?.error ?? "Could not remove event")); }
   }
 
   return (
@@ -570,7 +616,7 @@ function BookingsTab({ bookings, profile, services, slot, showToast, reload }: {
                   <div className="mt-2 flex flex-wrap gap-2">
                     {b.events.map((e) => (
                       <span key={e.id} className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-100 px-2 py-1 text-xs text-emerald-700">
-                        <Calendar className="h-3 w-3" />{e.title} {" · "} {fmt(e.eventDate)} {e.startTime}–{e.endTime}
+                        <Calendar className="h-3 w-3" />{e.title} {" · "} {fmt(e.eventDate)}
                       </span>
                     ))}
                   </div>
@@ -624,17 +670,60 @@ function BookingsTab({ bookings, profile, services, slot, showToast, reload }: {
                   </Btn>
                 </div>
                 {addEventFor === b.id && (
-                  <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3 mb-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <Input label="Event Title (e.g. Haldi, Wedding)" value={eventForm.title} onChange={(e) => setEventForm((p) => ({ ...p, title: e.target.value }))} placeholder="Wedding Ceremony" />
-                      <Input label="Event Date" type="date" value={eventForm.eventDate} onChange={(e) => setEventForm((p) => ({ ...p, eventDate: e.target.value }))} />
-                      <Input label="Start Time" type="time" value={eventForm.startTime} onChange={(e) => setEventForm((p) => ({ ...p, startTime: e.target.value }))} />
-                      <Input label="End Time" type="time" value={eventForm.endTime} onChange={(e) => setEventForm((p) => ({ ...p, endTime: e.target.value }))} />
-                      <Input label="Venue (optional)" value={eventForm.venue} onChange={(e) => setEventForm((p) => ({ ...p, venue: e.target.value }))} placeholder="Venue name" className="sm:col-span-2" />
+                  <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-4 mb-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Input label="Event / Occasion Name *" value={eventForm.title} onChange={(e) => setEventForm((p) => ({ ...p, title: e.target.value }))} placeholder="e.g. Wedding, Haldi, Reception" />
+                      <Input label="Venue (optional)" value={eventForm.venue} onChange={(e) => setEventForm((p) => ({ ...p, venue: e.target.value }))} placeholder="Venue or location" />
                     </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-xs font-semibold text-stone-600">Event Dates * <span className="font-normal text-stone-400">(select one or more)</span></label>
+                        {eventForm.selectedDates.length > 0 && (
+                          <span className="text-xs font-semibold text-[#6b0f2b]">{eventForm.selectedDates.length} date{eventForm.selectedDates.length > 1 ? "s" : ""} selected</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {/* Date input that adds to the list */}
+                        <input
+                          type="date"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!val) return;
+                            setEventForm((p) => ({
+                              ...p,
+                              selectedDates: p.selectedDates.includes(val)
+                                ? p.selectedDates.filter((d) => d !== val)
+                                : [...p.selectedDates, val].sort(),
+                            }));
+                            e.target.value = "";
+                          }}
+                          className="rounded-xl border border-[#c8963e]/40 bg-[#6b0f2b]/5 px-3 py-2 text-sm text-stone-700 cursor-pointer focus:outline-none focus:border-[#6b0f2b]"
+                        />
+                      </div>
+                      {/* Selected date chips */}
+                      {eventForm.selectedDates.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          {eventForm.selectedDates.map((d) => (
+                            <span key={d} className="inline-flex items-center gap-1.5 rounded-lg bg-[#6b0f2b]/8 border border-[#c8963e]/30 px-3 py-1.5 text-xs font-medium text-stone-800">
+                              <Calendar className="h-3 w-3 text-[#6b0f2b]" />
+                              {fmt(d)}
+                              <button type="button" onClick={() => setEventForm((p) => ({ ...p, selectedDates: p.selectedDates.filter((x) => x !== d) }))}
+                                className="ml-0.5 rounded-full hover:bg-[#6b0f2b]/10 p-0.5 text-stone-400 hover:text-[#6b0f2b]">
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <p className="text-xs text-stone-400">
+                      Multiple dates are automatically labelled Day 1/3, Day 2/3, etc.
+                    </p>
                     <div className="flex gap-2">
-                      <Btn onClick={() => addEvent(b.id)}>Save Event</Btn>
-                      <Btn variant="ghost" onClick={() => setAddEventFor(null)}>Cancel</Btn>
+                      <Btn onClick={() => addEvent(b.id)} disabled={!eventForm.title.trim() || eventForm.selectedDates.length === 0}>
+                        Add {eventForm.selectedDates.length > 1 ? `${eventForm.selectedDates.length} Dates` : "Event"}
+                      </Btn>
+                      <Btn variant="ghost" onClick={() => { setAddEventFor(null); setEventForm({ title: "", selectedDates: [], venue: "" }); }}>Cancel</Btn>
                     </div>
                   </div>
                 )}
@@ -733,49 +822,266 @@ function BookingsTab({ bookings, profile, services, slot, showToast, reload }: {
 // --- CLIENTS TAB --------------------------------------------------------------
 function ClientsTab({ clients, slot, showToast, reload }: { clients: ClientItem[]; slot: string | null; showToast: (m: string) => void; reload: () => void; }) {
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", notes: "" });
   const [search, setSearch] = useState("");
-  const filtered = clients.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()) || c.phone.includes(search));
+  const [step, setStep] = useState<"client" | "booking">("client");
+  const [editingClient, setEditingClient] = useState<ClientItem | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", phone: "", email: "", city: "", notes: "" });
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null); // clientId to confirm delete
 
-  async function addClient(e: React.FormEvent) {
+  // Client fields
+  const [clientForm, setClientForm] = useState({ name: "", phone: "", email: "", city: "", notes: "" });
+
+  // Booking fields (optional — artist can add an event while adding the client)
+  const [addBooking, setAddBooking] = useState(false);
+  const [bookingForm, setBookingForm] = useState({
+    occasion: "Wedding / Shaadi",
+    city: "",
+    eventAddress: "",
+    notes: "",
+  });
+  const [eventDates, setEventDates] = useState<string[]>([]);
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventVenue, setEventVenue] = useState("");
+
+  const filtered = clients.filter(
+    (c) => c.name.toLowerCase().includes(search.toLowerCase()) || c.phone.includes(search)
+  );
+
+  function resetForm() {
+    setClientForm({ name: "", phone: "", email: "", city: "", notes: "" });
+    setBookingForm({ occasion: "Wedding / Shaadi", city: "", eventAddress: "", notes: "" });
+    setEventDates([]); setEventTitle(""); setEventVenue("");
+    setAddBooking(false); setStep("client"); setShowForm(false);
+  }
+
+  function startEdit(c: ClientItem) {
+    setEditingClient(c);
+    setEditForm({ name: c.name, phone: c.phone, email: c.email ?? "", city: c.city ?? "", notes: c.notes ?? "" });
+  }
+
+  async function saveEdit(e: React.FormEvent) {
     e.preventDefault();
-    const res = await sf(slot, "/api/clients", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+    if (!editingClient) return;
+    const res = await sf(slot, "/api/clients", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId: editingClient.id, ...editForm }),
+    });
     const d = await safeJson(res);
-    if (!res.ok) { showToast(String(d?.error ?? "Could not add client")); return; }
-    showToast("Client added!"); setShowForm(false); setForm({ name: "", phone: "", email: "", city: "", notes: "" }); reload();
+    if (!res.ok) { showToast(String(d?.error ?? "Could not update client")); return; }
+    showToast("Client updated!"); setEditingClient(null); reload();
+  }
+
+  async function deleteClient(clientId: string) {
+    const res = await sf(slot, "/api/clients", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clientId }),
+    });
+    if (res.ok) { showToast("Client deleted"); setConfirmDelete(null); reload(); }
+    else { const d = await safeJson(res); showToast(String(d?.error ?? "Could not delete")); }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+
+    // 1. Create client
+    const cRes = await sf(slot, "/api/clients", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(clientForm),
+    });
+    const cData = await safeJson<{ client?: { id: string }; error?: string }>(cRes);
+    if (!cRes.ok) { showToast(String(cData?.error ?? "Could not add client")); return; }
+    const clientId = cData?.client?.id;
+
+    // 2. Create booking if requested
+    if (addBooking && clientId) {
+      const bRes = await sf(slot, "/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId,
+          clientName: clientForm.name,
+          clientPhone: clientForm.phone,
+          clientEmail: clientForm.email || null,
+          occasion: bookingForm.occasion,
+          city: bookingForm.city || clientForm.city,
+          eventAddress: bookingForm.eventAddress,
+          notes: bookingForm.notes,
+        }),
+      });
+      const bData = await safeJson<{ booking?: { id: string }; error?: string }>(bRes);
+
+      // 3. Create event dates if provided
+      if (bRes.ok && bData?.booking?.id && eventDates.length > 0 && eventTitle.trim()) {
+        await sf(slot, "/api/events", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            bookingId: bData.booking.id,
+            titlePrefix: eventTitle,
+            dates: eventDates,
+            venue: eventVenue || null,
+          }),
+        });
+      }
+    }
+
+    showToast(addBooking ? "Client and booking added!" : "Client added!");
+    resetForm();
+    reload();
   }
 
   return (
     <div className="space-y-4">
+      {/* Header */}
       <div className="flex flex-wrap items-center gap-3">
-        <SectionTitle>Clients</SectionTitle>
+        <div>
+          <h2 className="text-lg font-bold text-stone-900">Clients</h2>
+          <p className="text-xs text-stone-400 mt-0.5">Your client relationships and booking history.</p>
+        </div>
         <div className="ml-auto flex gap-2">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone..." className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#6b0f2b]" />
-          <Btn onClick={() => setShowForm(!showForm)}><Plus className="h-4 w-4" />Add Client</Btn>
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name or phone..."
+            className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#6b0f2b] w-48"
+          />
+          <Btn onClick={() => { setShowForm(!showForm); setStep("client"); }}>
+            <Plus className="h-4 w-4" />Add Client
+          </Btn>
         </div>
       </div>
 
+      {/* Add client form */}
       {showForm && (
         <Card className="p-5">
-          <p className="text-sm font-bold text-stone-900 mb-4">Add New Client</p>
-          <form onSubmit={addClient} className="grid gap-3 sm:grid-cols-2">
-            <Input label="Full Name *" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required />
-            <Input label="Phone Number *" type="tel" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} required />
-            <Input label="Email" type="email" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
-            <Input label="City" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
-            <Textarea label="Internal Notes" value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} className="sm:col-span-2" />
-            <div className="flex gap-2 sm:col-span-2">
-              <Btn type="submit">Save Client</Btn>
-              <Btn variant="ghost" type="button" onClick={() => setShowForm(false)}>Cancel</Btn>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Step indicator */}
+            <div className="flex items-center gap-3">
+              <div className={`flex items-center gap-2 text-xs font-semibold ${step === "client" ? "text-[#6b0f2b]" : "text-stone-400"}`}>
+                <span className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold ${step === "client" ? "bg-[#6b0f2b] text-white" : "bg-stone-200 text-stone-500"}`}>1</span>
+                Client Info
+              </div>
+              <div className="h-px flex-1 bg-stone-200" />
+              <div className={`flex items-center gap-2 text-xs font-semibold ${addBooking ? "text-[#6b0f2b]" : "text-stone-400"}`}>
+                <span className={`h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold ${addBooking ? "bg-[#6b0f2b] text-white" : "bg-stone-200 text-stone-500"}`}>2</span>
+                Event / Booking
+              </div>
+            </div>
+
+            {/* Client fields — always visible */}
+            <div>
+              <p className="text-sm font-bold text-stone-900 mb-3">Client Details</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Full Name *" value={clientForm.name} onChange={(e) => setClientForm((p) => ({ ...p, name: e.target.value }))} required placeholder="e.g. Priya Shah" />
+                <Input label="Phone Number *" type="tel" value={clientForm.phone} onChange={(e) => setClientForm((p) => ({ ...p, phone: e.target.value }))} required placeholder="9876543210" />
+                <Input label="Email (optional)" type="email" value={clientForm.email} onChange={(e) => setClientForm((p) => ({ ...p, email: e.target.value }))} />
+                <Input label="City" value={clientForm.city} onChange={(e) => setClientForm((p) => ({ ...p, city: e.target.value }))} placeholder="Ahmedabad" />
+                <Textarea label="Internal Notes" value={clientForm.notes} onChange={(e) => setClientForm((p) => ({ ...p, notes: e.target.value }))} className="sm:col-span-2" rows={2} placeholder="Any notes for your reference..." />
+              </div>
+            </div>
+
+            {/* Toggle: also create booking */}
+            <label className="flex items-center gap-3 cursor-pointer select-none rounded-xl border border-stone-200 px-4 py-3 hover:bg-stone-50/50 transition">
+              <div
+                className={`relative h-5 w-9 rounded-full transition ${addBooking ? "bg-[#6b0f2b]" : "bg-stone-300"}`}
+                onClick={() => setAddBooking((p) => !p)}
+              >
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${addBooking ? "left-4" : "left-0.5"}`} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-stone-900">Also add an event / booking for this client</p>
+                <p className="text-xs text-stone-400">Fill in occasion, dates and venue now, or add them later from Bookings.</p>
+              </div>
+            </label>
+
+            {/* Booking fields — only when toggled on */}
+            {addBooking && (
+              <div className="rounded-xl border border-[#c8963e]/20 bg-amber-50/30 p-4 space-y-4">
+                <p className="text-sm font-bold text-stone-900">Event / Booking Details</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select label="Occasion *" value={bookingForm.occasion} onChange={(e) => setBookingForm((p) => ({ ...p, occasion: e.target.value }))}>
+                    {["Wedding / Shaadi","Engagement / Roka","Haldi","Mehndi","Sangeet","Reception","Festival / Pooja","Birthday / Anniversary","Other"].map((o) => (
+                      <option key={o} value={o}>{o}</option>
+                    ))}
+                  </Select>
+                  <Input label="Venue City" value={bookingForm.city} onChange={(e) => setBookingForm((p) => ({ ...p, city: e.target.value }))} placeholder="e.g. Surat" />
+                  <Input label="Venue / Address (optional)" value={bookingForm.eventAddress} onChange={(e) => setBookingForm((p) => ({ ...p, eventAddress: e.target.value }))} placeholder="Party plot or hall name" className="sm:col-span-2" />
+                </div>
+
+                {/* Event dates picker */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-stone-600">
+                      Event Dates <span className="font-normal text-stone-400">(optional — add one or more)</span>
+                    </label>
+                    {eventDates.length > 0 && (
+                      <span className="text-xs font-semibold text-[#6b0f2b]">{eventDates.length} date{eventDates.length > 1 ? "s" : ""}</span>
+                    )}
+                  </div>
+                  <Input
+                    label="Event / Function Name"
+                    value={eventTitle}
+                    onChange={(e) => setEventTitle(e.target.value)}
+                    placeholder="e.g. Wedding, Haldi, Reception"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="date"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        setEventDates((p) => p.includes(val) ? p.filter((d) => d !== val) : [...p, val].sort());
+                        e.target.value = "";
+                      }}
+                      className="rounded-xl border border-[#c8963e]/40 bg-white px-3 py-2 text-sm text-stone-700 focus:outline-none focus:border-[#6b0f2b] cursor-pointer"
+                    />
+                    <Input
+                      label=""
+                      value={eventVenue}
+                      onChange={(e) => setEventVenue(e.target.value)}
+                      placeholder="Venue (optional)"
+                      className="flex-1 min-w-0"
+                    />
+                  </div>
+                  {eventDates.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {eventDates.map((d) => (
+                        <span key={d} className="inline-flex items-center gap-1.5 rounded-lg bg-[#6b0f2b]/8 border border-[#c8963e]/30 px-3 py-1.5 text-xs font-medium text-stone-800">
+                          <Calendar className="h-3 w-3 text-[#6b0f2b]" />
+                          {fmt(d)}
+                          <button type="button" onClick={() => setEventDates((p) => p.filter((x) => x !== d))} className="ml-0.5 rounded-full hover:bg-[#6b0f2b]/10 p-0.5 text-stone-400 hover:text-[#6b0f2b]">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <Textarea label="Internal Notes" value={bookingForm.notes} onChange={(e) => setBookingForm((p) => ({ ...p, notes: e.target.value }))} rows={2} placeholder="Any notes about this booking..." />
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <Btn type="submit">
+                {addBooking ? "Save Client & Booking" : "Save Client"}
+              </Btn>
+              <Btn variant="ghost" type="button" onClick={resetForm}>Cancel</Btn>
             </div>
           </form>
         </Card>
       )}
 
+      {/* Client grid */}
       {filtered.length === 0 ? (
         <Card className="p-10 text-center">
           <Users className="h-10 w-10 text-stone-300 mx-auto mb-3" />
-          <p className="text-stone-500 text-sm">{search ? "No clients match your search." : "No clients yet. Add your first client or receive a booking enquiry."}</p>
+          <p className="text-stone-500 text-sm">
+            {search ? "No clients match your search." : "No clients yet. Add your first client above."}
+          </p>
         </Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -783,21 +1089,42 @@ function ClientsTab({ clients, slot, showToast, reload }: { clients: ClientItem[
             <Card key={c.id} className="p-4">
               <div className="flex items-start gap-3">
                 <div className="h-10 w-10 rounded-full bg-[#6b0f2b]/10 flex items-center justify-center flex-shrink-0">
-                  <span className="text-sm font-bold text-[#6b0f2b]">{c.name[0]}</span>
+                  <span className="text-sm font-bold text-[#6b0f2b]">{c.name[0].toUpperCase()}</span>
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-stone-900 truncate">{c.name}</p>
-                  <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5"><Phone className="h-3 w-3" />{c.phone}</p>
-                  {c.city && <p className="text-xs text-stone-400 flex items-center gap-1"><MapPin className="h-3 w-3" />{c.city}</p>}
+                  <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
+                    <Phone className="h-3 w-3" />{c.phone}
+                  </p>
+                  {c.city && (
+                    <p className="text-xs text-stone-400 flex items-center gap-1">
+                      <MapPin className="h-3 w-3" />{c.city}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="mt-3 pt-3 border-t border-stone-100 flex items-center justify-between">
-                <span className="text-xs text-stone-500">{c.bookings.length} booking{c.bookings.length !== 1 ? "s" : ""}</span>
-                <div className="flex gap-1">
+                <span className="text-xs text-stone-500">
+                  {c.bookings.length} booking{c.bookings.length !== 1 ? "s" : ""}
+                </span>
+                <div className="flex gap-1 flex-wrap justify-end">
                   {c.bookings.slice(0, 2).map((bk) => <Badge key={bk.id} status={bk.status} />)}
                 </div>
               </div>
-              {c.notes && <p className="mt-2 text-xs text-stone-400 italic border-t border-stone-50 pt-2">{c.notes}</p>}
+              {c.notes && (
+                <p className="mt-2 text-xs text-stone-400 italic border-t border-stone-50 pt-2 truncate">{c.notes}</p>
+              )}
+              {/* Edit / Delete actions */}
+              <div className="mt-3 pt-3 border-t border-stone-100 flex gap-2">
+                <button onClick={() => startEdit(c)}
+                  className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 py-1.5 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition">
+                  <Edit3 className="h-3.5 w-3.5" />Edit
+                </button>
+                <button onClick={() => setConfirmDelete(c.id)}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-red-100 px-3 py-1.5 text-xs font-semibold text-red-500 hover:bg-red-50 transition">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </Card>
           ))}
         </div>
@@ -810,7 +1137,7 @@ function ClientsTab({ clients, slot, showToast, reload }: { clients: ClientItem[
 function CalendarTab({ calMonth, setCalMonth, calBlocks, calEvents, slot, showToast, reload }: {
   calMonth: Date; setCalMonth: (m: Date) => void; calBlocks: AvailBlock[]; calEvents: CalEvent[]; slot: string | null; showToast: (m: string) => void; reload: () => void;
 }) {
-  const [blockForm, setBlockForm] = useState({ blockDate: "", startTime: "", endTime: "", reason: "" });
+  const [blockForm, setBlockForm] = useState({ blockDate: "", reason: "" });
   const [showBlockForm, setShowBlockForm] = useState(false);
 
   const year = calMonth.getFullYear();
@@ -821,7 +1148,7 @@ function CalendarTab({ calMonth, setCalMonth, calBlocks, calEvents, slot, showTo
 
   function getDayData(day: number) {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-    const events = calEvents.filter((e) => e.eventDate.startsWith(dateStr));
+    const events = calEvents.filter((e) => e.eventDate.startsWith(dateStr) && e.booking.status === "CONFIRMED");
     const blocks = calBlocks.filter((b) => b.blockDate.startsWith(dateStr));
     return { events, blocks };
   }
@@ -830,7 +1157,7 @@ function CalendarTab({ calMonth, setCalMonth, calBlocks, calEvents, slot, showTo
     e.preventDefault();
     const res = await sf(slot, "/api/availability", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(blockForm) });
     if (!res.ok) { showToast("Could not block date"); return; }
-    showToast("Date blocked!"); setShowBlockForm(false); setBlockForm({ blockDate: "", startTime: "", endTime: "", reason: "" }); reload();
+    showToast("Date blocked!"); setShowBlockForm(false); setBlockForm({ blockDate: "", reason: "" }); reload();
   }
 
   async function removeBlock(blockId: string) {
@@ -852,12 +1179,10 @@ function CalendarTab({ calMonth, setCalMonth, calBlocks, calEvents, slot, showTo
 
       {showBlockForm && (
         <Card className="p-5">
-          <p className="text-sm font-bold text-stone-900 mb-4">Block a Date / Time</p>
+          <p className="text-sm font-bold text-stone-900 mb-4">Mark Unavailable Date</p>
           <form onSubmit={addBlock} className="grid gap-3 sm:grid-cols-2">
             <Input label="Date *" type="date" value={blockForm.blockDate} onChange={(e) => setBlockForm((p) => ({ ...p, blockDate: e.target.value }))} required />
             <Input label="Reason" value={blockForm.reason} onChange={(e) => setBlockForm((p) => ({ ...p, reason: e.target.value }))} placeholder="Personal / Holiday" />
-            <Input label="Start Time (optional)" type="time" value={blockForm.startTime} onChange={(e) => setBlockForm((p) => ({ ...p, startTime: e.target.value }))} />
-            <Input label="End Time (optional)" type="time" value={blockForm.endTime} onChange={(e) => setBlockForm((p) => ({ ...p, endTime: e.target.value }))} />
             <div className="flex gap-2 sm:col-span-2">
               <Btn type="submit">Block Date</Btn>
               <Btn variant="ghost" type="button" onClick={() => setShowBlockForm(false)}>Cancel</Btn>
@@ -885,7 +1210,7 @@ function CalendarTab({ calMonth, setCalMonth, calBlocks, calEvents, slot, showTo
               <div key={day} className={`min-h-[64px] rounded-xl border p-1.5 text-xs cursor-default transition ${isToday ? "border-[#6b0f2b] bg-[#6b0f2b]/5" : hasConfirmed ? "border-emerald-200 bg-emerald-50" : hasBlock ? "border-red-200 bg-red-50" : "border-stone-100 hover:border-stone-200"}`}>
                 <span className={`font-bold ${isToday ? "text-[#6b0f2b]" : "text-stone-700"}`}>{day}</span>
                 {events.map((e) => (
-                  <div key={e.id} className="mt-0.5 truncate rounded bg-emerald-200 px-1 text-emerald-800 text-[10px]">{e.title || e.booking.clientName}</div>
+                  <div key={e.id} className="mt-0.5 truncate rounded bg-emerald-200 px-1 text-emerald-800 text-[10px]">{e.booking.clientName}</div>
                 ))}
                 {blocks.map((b) => (
                   <div key={b.id} className="mt-0.5 flex items-center justify-between rounded bg-red-200 px-1 text-red-700 text-[10px]">
@@ -1131,15 +1456,43 @@ function CollabTab({ collabs, bookings, slot, showToast, reload }: { collabs: { 
     setSending(false);
 
   }
+  // Per-group selection: groupKey -> Set of selected invitation IDs
+  const [selectedDayIds, setSelectedDayIds] = useState<Record<string, Set<string>>>({}); 
+
+  function toggleDaySelection(groupKey: string, invId: string, pendingIds: string[]) {
+    setSelectedDayIds((prev) => {
+      const current = new Set(prev[groupKey] ?? pendingIds); // default: all pending selected
+      if (current.has(invId)) { current.delete(invId); } else { current.add(invId); }
+      return { ...prev, [groupKey]: current };
+    });
+  }
+
+  function getGroupSelection(groupKey: string, pendingIds: string[]): Set<string> {
+    // Default: all pending days selected
+    return selectedDayIds[groupKey] ?? new Set(pendingIds);
+  }
+
+
   async function respond(invitationId: string, status: "ACCEPTED" | "REJECTED") {
     const res = await sf(slot, "/api/collaborations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "RESPOND", invitationId, status }),
     });
-    const d = await safeJson(res);
-    if (!res.ok) { showToast(String(d?.error ?? "Could not respond")); return; }
-    showToast(status === "ACCEPTED" ? "Accepted!" : "Declined");
+    const d = await safeJson<{ invitation?: unknown }>(res);
+    if (!res.ok) { showToast(String((d as Record<string, unknown>)?.error ?? "Could not respond")); return; }
+    reload();
+  }
+
+  async function respondMultiple(groupKey: string, pendingInvs: CollabItem[], status: "ACCEPTED" | "REJECTED") {
+    const sel = getGroupSelection(groupKey, pendingInvs.map((i) => i.id));
+    const toProcess = pendingInvs.filter((i) => sel.has(i.id));
+    if (toProcess.length === 0) { showToast("Select at least one day"); return; }
+    for (const inv of toProcess) {
+      await respond(inv.id, status);
+    }
+    const verb = status === "ACCEPTED" ? "Accepted" : "Declined";
+    showToast(`${verb} ${toProcess.length} day${toProcess.length > 1 ? "s" : ""}!`);
     reload();
   }
 
@@ -1363,7 +1716,7 @@ function CollabTab({ collabs, bookings, slot, showToast, reload }: { collabs: { 
         <div>
           <p className="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-3">Events I Was Invited To Help</p>
           <div className="space-y-3">
-            {/* Group received invites by main artist + client so related days appear together */}
+            {/* Group received invites by client + main artist */}
             {(() => {
               const groups: Record<string, CollabItem[]> = {};
               for (const inv of collabs.receivedInvites) {
@@ -1375,52 +1728,119 @@ function CollabTab({ collabs, bookings, slot, showToast, reload }: { collabs: { 
                 const first = grpInvs[0];
                 const clientName = first.event.booking?.clientName ?? "Client";
                 const mainArtist = first.event.mainArtist;
-                const anyPending = grpInvs.some((i) => i.status === "PENDING");
+                const pendingInvs = grpInvs.filter((i) => i.status === "PENDING");
+                const groupKey = `${clientName}___${mainArtist?.username ?? "unknown"}`;
+                const sel = getGroupSelection(groupKey, pendingInvs.map((i) => i.id));
+                const selCount = pendingInvs.filter((i) => sel.has(i.id)).length;
+                const sortedInvs = grpInvs.slice().sort((a, z) => new Date(a.event.eventDate).getTime() - new Date(z.event.eventDate).getTime());
                 return (
-                  <Card key={`${clientName}-${mainArtist?.username}`} className="overflow-hidden">
-                    {/* Client header */}
+                  <Card key={groupKey} className="overflow-hidden">
+                    {/* Header */}
                     <div className="border-b border-stone-100 bg-stone-50/60 px-5 py-3 flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-bold text-stone-900">{clientName}</p>
                       <div className="flex gap-1 flex-wrap">
                         {Array.from(new Set(grpInvs.map((i) => i.status))).map((s) => <Badge key={s} status={s} />)}
                       </div>
                     </div>
-                    <div className="px-5 pt-4 pb-3 space-y-3">
+                    <div className="px-5 pt-4 pb-4 space-y-3">
                       <p className="text-xs text-stone-500">
-                        Invited by: <span className="font-semibold text-stone-700">
-                          {mainArtist?.displayName ?? `@${mainArtist?.username}`}
-                        </span>
+                        Invited by: <span className="font-semibold text-stone-700">{mainArtist?.displayName ?? `@${mainArtist?.username}`}</span>
                         {" "}<span className="text-stone-400">(@{mainArtist?.username})</span>
                       </p>
                       <p className="text-xs text-stone-600">
                         Your work: <span className="font-semibold text-stone-800">{first.assignedWork}</span>
                       </p>
-                      {/* Day chips */}
-                      <div className="flex flex-wrap gap-1.5">
-                        {grpInvs
-                          .slice()
-                          .sort((a, z) => new Date(a.event.eventDate).getTime() - new Date(z.event.eventDate).getTime())
-                          .map((inv) => (
-                            <span key={inv.id}
-                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${inv.status === "ACCEPTED" ? "bg-emerald-50 border-emerald-200 text-emerald-700" : inv.status === "REJECTED" ? "bg-red-50 border-red-200 text-red-500 line-through" : "bg-sky-50 border-sky-200 text-sky-700"}`}>
-                              <Calendar className="h-3 w-3 flex-shrink-0" />
-                              {inv.event.title} {"·"} {fmtDay(inv.event.eventDate)}
-                            </span>
-                          ))}
+
+                      {/* Day-by-day selection */}
+                      <div className="space-y-2">
+                        {pendingInvs.length > 0 && (
+                          <p className="text-xs font-semibold text-stone-500">
+                            Select the days you want to accept:
+                          </p>
+                        )}
+                        <div className="space-y-1.5">
+                          {sortedInvs.map((inv) => {
+                            const isPending = inv.status === "PENDING";
+                            const isSelected = isPending && sel.has(inv.id);
+                            return (
+                              <label key={inv.id}
+                                className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition select-none ${
+                                  !isPending ? "cursor-default opacity-70" :
+                                  isSelected ? "cursor-pointer border-[#6b0f2b] bg-[#6b0f2b]/5" :
+                                  "cursor-pointer border-stone-200 bg-white hover:border-[#c8963e]/50"
+                                }`}
+                              >
+                                {/* Checkbox — only for pending days */}
+                                {isPending ? (
+                                  <input type="checkbox" checked={isSelected}
+                                    onChange={() => toggleDaySelection(groupKey, inv.id, pendingInvs.map((i) => i.id))}
+                                    className="h-4 w-4 rounded accent-[#6b0f2b] flex-shrink-0"
+                                  />
+                                ) : (
+                                  <span className={`h-4 w-4 rounded-full flex-shrink-0 flex items-center justify-center ${inv.status === "ACCEPTED" ? "bg-emerald-500" : "bg-red-400"}`}>
+                                    {inv.status === "ACCEPTED" ?
+                                      <CheckCircle2 className="h-3 w-3 text-white" /> :
+                                      <XCircle className="h-3 w-3 text-white" />
+                                    }
+                                  </span>
+                                )}
+                                {/* Day label */}
+                                <div className="flex-1 min-w-0">
+                                  <p className={`text-sm font-semibold leading-snug ${
+                                    inv.status === "REJECTED" ? "line-through text-stone-400" :
+                                    inv.status === "ACCEPTED" ? "text-emerald-700" : "text-stone-900"
+                                  }`}>
+                                    {inv.event.title}
+                                  </p>
+                                  <p className="text-xs text-stone-400 mt-0.5">{fmtDay(inv.event.eventDate)}</p>
+                                </div>
+                                {/* Status or conflict badge */}
+                                {!isPending && <Badge status={inv.status} />}
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
-                      {/* Accept/decline — only shown if any are pending */}
-                      {anyPending && (
-                        <div className="flex gap-2 pt-1">
-                          {grpInvs.filter((i) => i.status === "PENDING").map((inv) => (
-                            <div key={inv.id} className="flex gap-2">
-                              <Btn onClick={() => respond(inv.id, "ACCEPTED")}>
-                                <CheckCircle2 className="h-3.5 w-3.5" />Accept
-                              </Btn>
-                              <Btn variant="ghost" onClick={() => respond(inv.id, "REJECTED")}>
-                                <XCircle className="h-3.5 w-3.5" />Decline
-                              </Btn>
-                            </div>
-                          ))}
+
+                      {/* Accept / Decline buttons */}
+                      {pendingInvs.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {/* Accept selected days */}
+                          <Btn
+                            disabled={selCount === 0}
+                            onClick={() => respondMultiple(groupKey, pendingInvs, "ACCEPTED")}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {selCount === pendingInvs.length
+                              ? "Accept All"
+                              : selCount === 0
+                              ? "Accept"
+                              : `Accept ${selCount} Day${selCount > 1 ? "s" : ""}`
+                            }
+                          </Btn>
+                          {/* Decline selected days */}
+                          <Btn variant="ghost"
+                            disabled={selCount === 0}
+                            onClick={() => respondMultiple(groupKey, pendingInvs, "REJECTED")}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            {selCount === pendingInvs.length ? "Decline All" : selCount === 0 ? "Decline" : `Decline ${selCount}`}
+                          </Btn>
+                          {/* Select all / none toggle */}
+                          {pendingInvs.length > 1 && (
+                            <button type="button"
+                              className="text-xs font-semibold text-stone-400 hover:text-[#6b0f2b] transition"
+                              onClick={() => {
+                                const allSel = pendingInvs.every((i) => sel.has(i.id));
+                                setSelectedDayIds((prev) => ({
+                                  ...prev,
+                                  [groupKey]: allSel ? new Set() : new Set(pendingInvs.map((i) => i.id)),
+                                }));
+                              }}
+                            >
+                              {pendingInvs.every((i) => sel.has(i.id)) ? "Deselect All" : "Select All"}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

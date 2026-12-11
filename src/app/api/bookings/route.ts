@@ -4,17 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { checkArtistConflict } from "@/lib/conflicts";
 
 const VALID_STATUSES = [
-  "NEW_ENQUIRY",
-  "UNDER_REVIEW",
-  "AVAILABILITY_APPROVED",
-  "QUOTATION_DRAFT",
-  "QUOTATION_SENT",
-  "NEGOTIATION",
-  "AWAITING_CONFIRMATION",
-  "CONFIRMED",
-  "COMPLETED",
-  "CANCELLED",
-  "REJECTED",
+  "NEW_ENQUIRY", "UNDER_REVIEW", "AVAILABILITY_APPROVED", "QUOTATION_DRAFT",
+  "QUOTATION_SENT", "NEGOTIATION", "AWAITING_CONFIRMATION", "CONFIRMED",
+  "COMPLETED", "CANCELLED", "REJECTED",
 ];
 
 export async function GET(req: Request) {
@@ -92,11 +84,7 @@ export async function PATCH(req: Request) {
   if (status === "CONFIRMED" && !forceOverride) {
     for (const ev of booking.events) {
       const conflict = await checkArtistConflict(
-        session.artistId,
-        ev.eventDate,
-        ev.startTime,
-        ev.endTime,
-        ev.id
+        session.artistId, ev.eventDate, ev.startTime, ev.endTime, ev.id
       );
       if (conflict.hasConflict) {
         return NextResponse.json(
@@ -122,4 +110,27 @@ export async function PATCH(req: Request) {
   });
 
   return NextResponse.json({ booking: updated });
+}
+
+export async function DELETE(req: Request) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { bookingId } = await req.json();
+  if (!bookingId) return NextResponse.json({ error: "bookingId required" }, { status: 400 });
+
+  const booking = await prisma.booking.findFirst({
+    where: { id: bookingId, artistId: session.artistId },
+  });
+  if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+
+  if (booking.status === "CONFIRMED") {
+    return NextResponse.json(
+      { error: "Cannot delete a confirmed booking. Cancel it first from status actions." },
+      { status: 400 }
+    );
+  }
+
+  await prisma.booking.delete({ where: { id: bookingId } });
+  return NextResponse.json({ ok: true });
 }

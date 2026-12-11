@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
+import { getOrCreateTabSlot, setSlotToken } from "@/lib/session";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const [slot, setSlot] = useState<string | null>(null);
   const [form, setForm] = useState({
     fullName: "",
     username: "",
@@ -19,6 +21,8 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => { setSlot(getOrCreateTabSlot()); }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -27,12 +31,15 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, slot: slot ?? "default" }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Registration failed");
         return;
+      }
+      if (slot && data.token) {
+        setSlotToken(slot, data.token);
       }
       router.push("/dashboard");
       router.refresh();

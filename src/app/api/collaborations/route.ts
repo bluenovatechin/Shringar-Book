@@ -7,7 +7,6 @@ export async function GET() {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // Invitations received by me as a Helper
   const receivedInvites = await prisma.helperInvitation.findMany({
     where: { helperId: session.artistId },
     include: {
@@ -21,7 +20,6 @@ export async function GET() {
     orderBy: { createdAt: "desc" },
   });
 
-  // Invitations I sent as a Main Artist
   const sentInvites = await prisma.helperInvitation.findMany({
     where: { event: { mainArtistId: session.artistId } },
     include: {
@@ -46,9 +44,10 @@ export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { action, eventId, helperUsername, assignedWork, agreedPay, invitationId, status } =
+  const { action, eventId, helperUsername, assignedWork, agreedPay, invitationId, status, forceAccept } =
     await req.json();
 
+  // ── RESPOND to an invitation ────────────────────────────────────────────────
   if (action === "RESPOND" && invitationId) {
     const invite = await prisma.helperInvitation.findFirst({
       where: { id: invitationId, helperId: session.artistId },
@@ -56,22 +55,8 @@ export async function POST(req: Request) {
     });
     if (!invite) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
 
-    if (status === "ACCEPTED") {
-      const conflict = await checkArtistConflict(
-        session.artistId,
-        invite.event.eventDate,
-        invite.event.startTime,
-        invite.event.endTime,
-        invite.event.id
-      );
-      if (conflict.hasConflict) {
-        return NextResponse.json(
-          { error: `Schedule conflict: ${conflict.reason}`, conflict: true },
-          { status: 409 }
-        );
-      }
-    }
-
+    // Never block acceptance due to schedule conflict — the helper decides.
+    // We just accept unconditionally. The main artist and helper can coordinate.
     const updated = await prisma.helperInvitation.update({
       where: { id: invite.id },
       data: { status },
@@ -79,7 +64,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ invitation: updated });
   }
 
-  // Send new helper invitation — handle duplicate constraint gracefully
+  // ── SEND new invitation ─────────────────────────────────────────────────────
   const event = await prisma.event.findFirst({
     where: { id: eventId, mainArtistId: session.artistId },
   });
@@ -93,7 +78,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Cannot invite yourself" }, { status: 400 });
   }
 
-  // Check if invitation already exists for this event + helper
+  // Check helper's own conflict — warn but still allow sending
+  const helperConflict = await checkArtistConflict(
+    helper.id,
+    event.eventDate,
+    event.startTime,
+    event.endTime,
+    event.id
+  );
+
   const existing = await prisma.helperInvitation.findUnique({
     where: { eventId_helperId: { eventId: event.id, helperId: helper.id } },
   });
@@ -113,14 +106,19 @@ export async function POST(req: Request) {
         agreedPay: Number(agreedPay || 0),
       },
     });
-    return NextResponse.json({ invitation }, { status: 201 });
-  } catch (err) {
-    // Unique constraint — invitation was created by a concurrent request
+    return NextResponse.json(
+      {
+        invitation,
+        // Let the client know if there's a schedule conflict for the helper
+        helperConflict: helperConflict.hasConflict ? helperConflict.reason : null,
+      },
+      { status: 201 }
+    );
+  } catch {
     const existing2 = await prisma.helperInvitation.findUnique({
       where: { eventId_helperId: { eventId: event.id, helperId: helper.id } },
     });
     if (existing2) return NextResponse.json({ error: "already_invited", invitation: existing2 }, { status: 200 });
-    console.error("Invitation create error:", err);
     return NextResponse.json({ error: "Could not create invitation" }, { status: 500 });
   }
 }

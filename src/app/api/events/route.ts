@@ -2,14 +2,22 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { checkArtistConflict } from "@/lib/conflicts";
 
 const eventSchema = z.object({
   bookingId: z.string(),
   title: z.string().min(2),
   eventDate: z.string(),
-  startTime: z.string(),
-  endTime: z.string(),
+  startTime: z.string().optional().default("00:00"),
+  endTime: z.string().optional().default("23:59"),
+  venue: z.string().optional(),
+  notes: z.string().optional(),
+});
+
+// Schema for creating multiple events at once
+const multiEventSchema = z.object({
+  bookingId: z.string(),
+  titlePrefix: z.string().min(2),
+  dates: z.array(z.string()).min(1).max(30),
   venue: z.string().optional(),
   notes: z.string().optional(),
 });
@@ -45,6 +53,45 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json();
+
+  // Multi-date creation
+  if (body.dates && Array.isArray(body.dates)) {
+    const parsed = multiEventSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid input" }, { status: 400 });
+    }
+
+    const { bookingId, titlePrefix, dates, venue, notes } = parsed.data;
+
+    const booking = await prisma.booking.findFirst({
+      where: { id: bookingId, artistId: session.artistId },
+    });
+    if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+
+    const sortedDates = [...dates].sort();
+    const total = sortedDates.length;
+
+    const created = await prisma.$transaction(
+      sortedDates.map((date, idx) =>
+        prisma.event.create({
+          data: {
+            bookingId,
+            mainArtistId: session.artistId,
+            title: total > 1 ? `${titlePrefix} (Day ${idx + 1}/${total})` : titlePrefix,
+            eventDate: new Date(date),
+            startTime: "00:00",
+            endTime: "23:59",
+            venue: venue || null,
+            notes: notes || null,
+          },
+        })
+      )
+    );
+
+    return NextResponse.json({ events: created }, { status: 201 });
+  }
+
+  // Single event creation
   const parsed = eventSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid input" }, { status: 400 });
@@ -57,24 +104,14 @@ export async function POST(req: Request) {
   });
   if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
 
-  const conflict = await checkArtistConflict(
-    session.artistId,
-    new Date(eventDate),
-    startTime,
-    endTime
-  );
-  if (conflict.hasConflict) {
-    return NextResponse.json({ error: `Schedule conflict: ${conflict.reason}`, conflict: true }, { status: 409 });
-  }
-
   const event = await prisma.event.create({
     data: {
       bookingId,
       mainArtistId: session.artistId,
       title,
       eventDate: new Date(eventDate),
-      startTime,
-      endTime,
+      startTime: startTime || "00:00",
+      endTime: endTime || "23:59",
       venue: venue || null,
       notes: notes || null,
     },

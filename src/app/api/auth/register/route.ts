@@ -98,6 +98,7 @@ export async function POST(req: Request) {
           fullName: user.fullName,
           username: user.artistProfile!.username,
         },
+        token, // returned so the client can store it in tab-local storage
       },
       { status: 201 }
     );
