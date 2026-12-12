@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Edit3, Plus, Trash2, UserRound, Users, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Edit3, Plus, Trash2, UserRound, Users, XCircle } from "lucide-react";
 import AddPeopleSheet from "./AddPeopleSheet";
 import {
-  api, errMsg, fmtDay, fmtMoney, Badge, Btn, Input,
+  api, errMsg, fmtMoney, Badge, Btn, Input,
   type RecordItem, type ServiceItem,
 } from "../_lib/ui";
 
@@ -18,6 +18,9 @@ import {
  * - Helper: sees the team's people (not other artists' rates); own rows wait
  *   for the main artist's approval.
  */
+
+const ALL = "__all__";
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 
 interface TeamEvent { id: string; title: string; eventDate: string; venue?: string | null }
 type Rec = RecordItem & { amountHidden?: boolean };
@@ -45,6 +48,8 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   const onRecordsRef = useRef(onRecords);
   useEffect(() => { onRecordsRef.current = onRecords; });
 
+  // which event's people are shown ("" = first event that has people)
+  const [picked, setPicked] = useState("");
   // add form (full-screen sheet)
   const [addFor, setAddFor] = useState<{ eventId?: string } | null>(null);
   const lastSignal = useRef(openSignal);
@@ -135,6 +140,11 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
     load();
   }
 
+  const firstWithPeople = events.find((ev) => byEvent.has(ev.id))?.id ?? events[0]?.id ?? "";
+  const current = picked === ALL || events.some((ev) => ev.id === picked) ? picked : firstWithPeople;
+  const shown = current === ALL ? events : events.filter((ev) => ev.id === current);
+  const openAdd = () => setAddFor({ eventId: current && current !== ALL ? current : undefined });
+
   const canChange = (rec: Rec) => isMain || (rec.artistId === myArtistId && rec.approvalStatus !== "APPROVED");
 
   if (loading) return <p className="text-sm text-stone-400">Loading people…</p>;
@@ -143,50 +153,54 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   return (
     <div className="space-y-3">
       {/* Summary: total + who made how many ready */}
-      <div className="rounded-2xl border border-stone-200 bg-white p-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#6b0f2b]/10 text-[#6b0f2b]"><Users className="h-5 w-5" /></div>
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-bold leading-tight text-stone-900">{summary.people} {summary.people === 1 ? "person" : "people"} made ready</p>
-            <p className="text-xs text-stone-500">{isMain ? "Approved total" : "Your total"} {fmtMoney(summary.total)}</p>
-          </div>
-          <Btn size="sm" onClick={() => setAddFor({})}><Plus className="h-3.5 w-3.5" />Add people</Btn>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="flex items-center gap-1.5 pr-1 text-sm font-bold text-stone-900"><Users className="h-4 w-4 text-[#6b0f2b]" />{summary.people} {summary.people === 1 ? "person" : "people"} made ready</span>
+        {summary.perArtist.length > 1 && summary.perArtist.map((a) => (
+          <span key={a.id} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${a.id === myArtistId ? "bg-[#6b0f2b]/10 text-[#6b0f2b]" : "bg-violet-50 text-violet-700"}`}>{a.name}: {a.count}</span>
+        ))}
+        {summary.total > 0 && <span className="text-xs text-stone-500">· {isMain ? "approved" : "yours"} {fmtMoney(summary.total)}</span>}
+        {summary.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{summary.pending} to approve</span>}
+        {isMain && summary.pending > 0 && <button onClick={approveAllPending} className="min-h-7 px-1 text-xs font-semibold text-emerald-700">Approve all</button>}
+      </div>
+
+      {/* One dropdown to pick the event, one button to add people to it */}
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <select aria-label="Event" value={current} onChange={(e) => setPicked(e.target.value)}
+            className="h-11 w-full appearance-none truncate rounded-xl border border-stone-200 bg-white pl-3 pr-9 text-base font-semibold text-stone-800 focus:border-[#6b0f2b] focus:outline-none sm:text-sm">
+            {events.length === 0 && <option value="">No events yet</option>}
+            {events.map((ev) => {
+              const n = byEvent.get(ev.id)?.size ?? 0;
+              return <option key={ev.id} value={ev.id}>{ev.title} · {shortDay(ev.eventDate)} ({n})</option>;
+            })}
+            {events.length > 1 && <option value={ALL}>All events ({summary.people})</option>}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
         </div>
-        {summary.perArtist.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {summary.perArtist.map((a) => (
-              <span key={a.id} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${a.id === myArtistId ? "bg-[#6b0f2b]/10 text-[#6b0f2b]" : "bg-violet-50 text-violet-700"}`}>
-                {a.name}: {a.count}
-              </span>
-            ))}
-            {summary.pending > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{summary.pending} waiting approval</span>}
-            {isMain && summary.pending > 0 && <button onClick={approveAllPending} className="min-h-7 px-1 text-xs font-semibold text-emerald-700">Approve all</button>}
-          </div>
-        )}
+        <Btn className="shrink-0" onClick={openAdd}><Plus className="h-4 w-4" />Add</Btn>
       </div>
 
       {addFor && (
         <AddPeopleSheet bookingId={bookingId} events={events} isMain={isMain} services={services} defaultEventId={addFor.eventId}
-          showToast={showToast} onClose={() => setAddFor(null)} onSaved={load} onEventsChanged={onEventsChanged} />
+          showToast={showToast} onClose={() => setAddFor(null)} onSaved={load}
+          onEventsChanged={(id) => { setPicked(id); load(); onEventsChanged?.(); }} />
       )}
 
-      {/* The team's list, by event */}
-      {records.length === 0 ? (
-        <button onClick={() => setAddFor({})} className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-stone-300 p-6 text-center hover:bg-white">
+      {!shown.some((ev) => byEvent.has(ev.id)) ? (
+        <button onClick={openAdd}
+          className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-stone-300 p-5 text-center hover:bg-white">
           <Plus className="h-6 w-6 text-[#6b0f2b]" />
-          <span className="text-sm font-semibold text-stone-800">Add the people you made ready</span>
-          <span className="text-xs text-stone-500">Name each person and tap the services they got</span>
+          <span className="text-sm font-semibold text-stone-800">{events.length ? "No one added for this event yet" : "Add an event and the people you made ready"}</span>
+          <span className="text-xs text-stone-500">Write each name and tap the services they got</span>
         </button>
       ) : (
-        events.filter((ev) => byEvent.has(ev.id)).map((ev) => {
+        shown.filter((ev) => byEvent.has(ev.id)).map((ev) => {
           const people = byEvent.get(ev.id)!;
           return (
             <div key={ev.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-              <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50 px-3 py-2">
-                <p className="min-w-0 truncate text-sm font-semibold text-stone-800">{ev.title} <span className="font-normal text-stone-500">· {fmtDay(ev.eventDate)}</span></p>
-                <span className="shrink-0 text-xs font-semibold text-stone-500">{people.size} {people.size === 1 ? "person" : "people"}</span>
-                <button onClick={() => setAddFor({ eventId: ev.id })} aria-label={`Add people to ${ev.title}`} className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-white px-2.5 text-xs font-semibold text-[#6b0f2b] shadow-sm"><Plus className="h-3.5 w-3.5" />Add</button>
-              </div>
+              {current === ALL && (
+                <p className="truncate border-b border-stone-100 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-800">{ev.title} <span className="font-normal text-stone-500">· {people.size} {people.size === 1 ? "person" : "people"}</span></p>
+              )}
               <ul className="divide-y divide-stone-100">
                 {[...people.entries()].map(([name, recs]) => (
                   <li key={name} className="px-3 py-2.5">
@@ -204,7 +218,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                           {rec.approvalStatus !== "APPROVED" && <Badge status={rec.approvalStatus} />}
                           <span className="ml-auto flex items-center gap-1">
                             {isMain && rec.approvalStatus !== "APPROVED" && (
-                              <button onClick={() => decide(rec, "APPROVE")} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-emerald-50 px-3 font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
+                              <button onClick={() => decide(rec, "APPROVE")} aria-label="Approve" className="inline-flex min-h-9 items-center gap-1 rounded-full bg-emerald-50 px-2.5 font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /><span className="hidden sm:inline">Approve</span></button>
                             )}
                             {isMain && rec.approvalStatus === "PENDING" && (
                               <button onClick={() => decide(rec, "REJECT")} aria-label="Reject" className="inline-flex min-h-9 items-center rounded-full bg-red-50 px-2.5 font-semibold text-red-600"><XCircle className="h-3.5 w-3.5" /></button>

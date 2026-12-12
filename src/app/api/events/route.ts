@@ -41,8 +41,23 @@ export async function POST(req: Request) {
   if (!body.ok) return body.res;
   const { bookingId, titlePrefix, venue, notes } = body.data;
 
-  const booking = await prisma.booking.findFirst({ where: { id: bookingId, artistId } });
+  // The main artist, or a helper who accepted work on this booking, may add an
+  // event (e.g. "Mehndi" that wasn't in the original enquiry). The event always
+  // belongs to the main artist's booking, so the whole team sees the same list.
+  const booking = await prisma.booking.findFirst({
+    where: {
+      id: bookingId,
+      OR: [
+        { artistId },
+        { events: { some: { helperInvitations: { some: { helperId: artistId, status: { in: ["ACCEPTED", "COMPLETED"] } } } } } },
+      ],
+    },
+  });
   if (!booking) return jsonError("Booking not found", 404);
+  const isMain = booking.artistId === artistId;
+  if (!isMain && (booking.status === "CANCELLED" || booking.status === "REJECTED")) {
+    return jsonError("This booking was cancelled", 409);
+  }
 
   const dates = [...new Set(body.data.dates.map((d) => d.slice(0, 10)))]
     .sort()
@@ -54,7 +69,7 @@ export async function POST(req: Request) {
       prisma.event.create({
         data: {
           bookingId,
-          mainArtistId: artistId,
+          mainArtistId: booking.artistId,
           title: total > 1 ? `${titlePrefix} (Day ${idx + 1}/${total})` : titlePrefix,
           eventDate: date,
           startTime: "00:00",
@@ -68,6 +83,15 @@ export async function POST(req: Request) {
 
   // For an already-confirmed booking, tell the artist what else is on those days
   // (information only — nothing is blocked).
+  if (!isMain) {
+    await notifyArtist(
+      booking.artistId,
+      "Helper added an event",
+      `@${auth.session.username} added "${titlePrefix}" to ${booking.clientName}'s booking.`
+    );
+    return NextResponse.json({ events: created, sameDay: [] }, { status: 201 });
+  }
+
   const sameDay =
     booking.status === "CONFIRMED"
       ? await findSameDayCommitments(artistId, dates, { excludeBookingId: booking.id })

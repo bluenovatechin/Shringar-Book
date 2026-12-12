@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardList, Copy, Minus, Plus, Trash2, UserRound, X } from "lucide-react";
+import { ChevronDown, ClipboardList, Copy, Minus, Plus, Trash2, UserRound, X } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
-import { api, errMsg, fmtDay, fmtMoney, fieldCls, todayKey, Btn } from "../_lib/ui";
+import { api, errMsg, fmtMoney, fieldCls, todayKey, Btn } from "../_lib/ui";
 import type { ServiceItem } from "../_lib/ui";
 
 /**
@@ -16,7 +16,10 @@ interface TeamEvent { id: string; title: string; eventDate: string }
 interface PickedService { name: string; qty: number; rate: number }
 interface PersonDraft { key: number; name: string; services: PickedService[]; showAll: boolean; custom: string }
 
-const NEW_EVENT = "__new__";
+const NEW_PREFIX = "new:";
+const NEW_OTHER = "new-other";
+const OTHER_SERVICE = "__other_service__";
+const EVENT_NAMES = ["Haldi", "Mehndi", "Sangeet", "Wedding", "Reception", "Engagement / Roka", "Pre-wedding shoot", "Festival / Pooja"];
 let keySeq = 1;
 const newPerson = (services: PickedService[] = []): PersonDraft => ({ key: keySeq++, name: "", services, showAll: false, custom: "" });
 
@@ -30,11 +33,18 @@ export default function AddPeopleSheet({
   bookingId, events, isMain, services, defaultEventId, showToast, onClose, onSaved, onEventsChanged,
 }: {
   bookingId: string; events: TeamEvent[]; isMain: boolean; services: ServiceItem[]; defaultEventId?: string;
-  showToast: (m: string) => void; onClose: () => void; onSaved: () => void; onEventsChanged?: () => void;
+  showToast: (m: string) => void; onClose: () => void; onSaved: () => void; onEventsChanged?: (newEventId: string) => void;
 }) {
   const mine = services.filter((s) => s.isActive);
-  const [eventId, setEventId] = useState(defaultEventId && events.some((e) => e.id === defaultEventId) ? defaultEventId : events[0]?.id ?? (isMain ? NEW_EVENT : ""));
-  const [newEvent, setNewEvent] = useState({ title: "", date: events[0]?.eventDate.slice(0, 10) ?? todayKey() });
+  const mineNames = new Set(mine.map((s) => s.name));
+  const [eventId, setEventId] = useState(
+    defaultEventId && (events.some((e) => e.id === defaultEventId) || defaultEventId.startsWith(NEW_PREFIX) || defaultEventId === NEW_OTHER)
+      ? defaultEventId
+      : events[0]?.id ?? NEW_OTHER
+  );
+  const [otherName, setOtherName] = useState("");
+  const [newDate, setNewDate] = useState(events[0]?.eventDate.slice(0, 10) ?? todayKey());
+  const isNew = eventId === NEW_OTHER || eventId.startsWith(NEW_PREFIX);
   const [people, setPeople] = useState<PersonDraft[]>([newPerson()]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -75,12 +85,14 @@ export default function AddPeopleSheet({
     setSaving(true);
     try {
       let target = eventId;
-      if (target === NEW_EVENT) {
-        if (!newEvent.title.trim() || !newEvent.date) { showToast("Enter the event name and date"); return; }
-        const ev = await api<{ events: { id: string }[] }>("/api/events", "POST", { bookingId, titlePrefix: newEvent.title.trim(), dates: [newEvent.date] });
+      if (isNew) {
+        const title = eventId === NEW_OTHER ? otherName.trim() : eventId.slice(NEW_PREFIX.length);
+        if (title.length < 2 || !newDate) { showToast("Enter the event name and date"); return; }
+        const ev = await api<{ events: { id: string }[] }>("/api/events", "POST", { bookingId, titlePrefix: title, dates: [newDate] });
         if (!ev.ok || !ev.data?.events?.[0]) { showToast(errMsg(ev, "Could not add event")); return; }
         target = ev.data.events[0].id;
-        onEventsChanged?.();
+        setEventId(target); // a retry after a failed save must not create the event twice
+        onEventsChanged?.(target);
       }
       if (!target) { showToast("Choose an event"); return; }
       const rows = named.flatMap((p) =>
@@ -115,36 +127,35 @@ export default function AddPeopleSheet({
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
-          {/* Event */}
-          <section>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Event</p>
-            <div className="-mx-4 overflow-x-auto px-4 no-scrollbar">
-              <div className="flex gap-2">
-                {events.map((ev) => {
-                  const on = eventId === ev.id;
-                  return (
-                    <button key={ev.id} onClick={() => setEventId(ev.id)} aria-pressed={on}
-                      className={`flex shrink-0 flex-col items-start rounded-2xl border px-3.5 py-2 text-left transition ${on ? "border-[#6b0f2b] bg-[#6b0f2b] text-white shadow-sm" : "border-stone-200 bg-white text-stone-700 hover:border-stone-300"}`}>
-                      <span className="max-w-[12rem] truncate text-sm font-semibold">{ev.title}</span>
-                      <span className={`text-[11px] ${on ? "text-amber-100/90" : "text-stone-500"}`}>{fmtDay(ev.eventDate)}</span>
-                    </button>
-                  );
-                })}
-                {isMain && (
-                  <button onClick={() => setEventId(NEW_EVENT)} aria-pressed={eventId === NEW_EVENT}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-2xl border border-dashed px-3.5 py-2 text-sm font-semibold transition ${eventId === NEW_EVENT ? "border-[#6b0f2b] bg-[#6b0f2b]/5 text-[#6b0f2b]" : "border-stone-300 text-stone-600"}`}>
-                    <Plus className="h-4 w-4" />New event
-                  </button>
+          {/* Event — one dropdown: existing events, or start a new one */}
+          <section className="rounded-2xl border border-stone-200 bg-white p-3 space-y-2">
+            <label htmlFor="add-people-event" className="block text-xs font-semibold uppercase tracking-wide text-stone-500">Event</label>
+            <div className="relative">
+              <select id="add-people-event" value={eventId} onChange={(e) => setEventId(e.target.value)}
+                className={`${fieldCls} appearance-none pr-10 font-semibold`}>
+                {events.length > 0 && (
+                  <optgroup label="This booking's events">
+                    {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title} · {new Date(ev.eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</option>)}
+                  </optgroup>
                 )}
-              </div>
+                <optgroup label="Add a new event">
+                  {EVENT_NAMES.map((n) => <option key={n} value={NEW_PREFIX + n}>+ {n}</option>)}
+                  <option value={NEW_OTHER}>+ Other (type a name)</option>
+                </optgroup>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
             </div>
-            {eventId === NEW_EVENT && (
-              <div className="mt-3 grid grid-cols-1 gap-2 rounded-2xl border border-stone-200 bg-white p-3 min-[400px]:grid-cols-2">
-                <input aria-label="Event name" value={newEvent.title} onChange={(e) => setNewEvent((p) => ({ ...p, title: e.target.value }))} placeholder="Event name — Haldi, Sangeet…" className={fieldCls} />
-                <input aria-label="Event date" type="date" value={newEvent.date} onChange={(e) => setNewEvent((p) => ({ ...p, date: e.target.value }))} className={fieldCls} />
+            {isNew && (
+              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+                {eventId === NEW_OTHER && (
+                  <input autoFocus aria-label="Event name" value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Event name — e.g. Cocktail night" className={fieldCls} />
+                )}
+                <label className={`flex items-center gap-2 ${eventId === NEW_OTHER ? "" : "min-[400px]:col-span-2"}`}>
+                  <span className="shrink-0 text-xs font-semibold text-stone-500">Date</span>
+                  <input aria-label="Event date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className={fieldCls} />
+                </label>
               </div>
             )}
-            {!isMain && events.length === 0 && <p className="mt-2 text-sm text-amber-700">The main artist hasn&apos;t added events yet.</p>}
           </section>
 
           {/* Paste many names */}
@@ -162,8 +173,6 @@ export default function AddPeopleSheet({
           {/* People */}
           {people.map((p, idx) => {
             const pickedNames = new Set(p.services.map((s) => s.name));
-            const quick = mine.length ? mine.map((s) => ({ name: s.name, price: s.price })) : INDIAN_WEDDING_SERVICE_CATALOG.slice(0, 2).flatMap((c) => c.items.slice(0, 3)).map((i) => ({ name: i.name, price: i.defaultPrice }));
-            const quickNames = new Set(quick.map((q) => q.name));
             const personTotal = p.services.reduce((s, v) => s + v.qty * v.rate, 0);
             return (
               <section key={p.key} className="rounded-2xl border border-stone-200 bg-white shadow-sm">
@@ -183,50 +192,38 @@ export default function AddPeopleSheet({
                       placeholder="Name — Bride, Riya (sister), Mother…" className={`${fieldCls} pl-9`} />
                   </div>
 
-                  {/* Service chips */}
-                  <div>
-                    <p className="mb-1.5 text-xs font-semibold text-stone-500">Services <span className="font-normal text-stone-400">(optional — tap to add)</span></p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {quick.map((q) => {
-                        const on = pickedNames.has(q.name);
-                        return (
-                          <button key={q.name} onClick={() => toggleService(p.key, q.name)} aria-pressed={on}
-                            className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-xs font-semibold transition ${on ? "border-[#6b0f2b] bg-[#6b0f2b] text-white" : "border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-300"}`}>
-                            {on && <Check className="h-3.5 w-3.5" />}{q.name}<span className={on ? "text-white/70" : "text-stone-400"}>· {fmtMoney(q.price)}</span>
-                          </button>
-                        );
-                      })}
-                      <button onClick={() => update(p.key, (x) => ({ ...x, showAll: !x.showAll }))}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-stone-300 px-3 text-xs font-semibold text-stone-600">
-                        More<ChevronDown className={`h-3.5 w-3.5 transition ${p.showAll ? "rotate-180" : ""}`} />
-                      </button>
+                  {/* Services: one dropdown — pick to add, picked ones are listed below */}
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <select aria-label={`Add a service for person ${idx + 1}`} value=""
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === OTHER_SERVICE) update(p.key, (x) => ({ ...x, showAll: true }));
+                          else if (v && !pickedNames.has(v)) toggleService(p.key, v);
+                        }}
+                        className={`${fieldCls} appearance-none pr-10 text-stone-600`}>
+                        <option value="">{p.services.length ? "+ Add another service" : "+ Add a service (optional)"}</option>
+                        {mine.length > 0 && (
+                          <optgroup label="My services">
+                            {mine.filter((s) => !pickedNames.has(s.name)).map((s) => <option key={s.id} value={s.name}>{s.name} · {fmtMoney(s.price)}</option>)}
+                          </optgroup>
+                        )}
+                        {INDIAN_WEDDING_SERVICE_CATALOG.map((c) => {
+                          const items = c.items.filter((i) => !mineNames.has(i.name) && !pickedNames.has(i.name));
+                          return items.length ? (
+                            <optgroup key={c.category} label={c.category}>
+                              {items.map((i) => <option key={i.name} value={i.name}>{i.name} · {fmtMoney(i.defaultPrice)}</option>)}
+                            </optgroup>
+                          ) : null;
+                        })}
+                        <option value={OTHER_SERVICE}>Other (type a name)…</option>
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
                     </div>
                     {p.showAll && (
-                      <div className="mt-2 max-h-64 space-y-2 overflow-y-auto rounded-xl bg-stone-50 p-2">
-                        {INDIAN_WEDDING_SERVICE_CATALOG.map((c) => {
-                          const items = c.items.filter((i) => !quickNames.has(i.name));
-                          if (!items.length) return null;
-                          return (
-                            <div key={c.category}>
-                              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{c.category}</p>
-                              <div className="flex flex-wrap gap-1.5">
-                                {items.map((i) => {
-                                  const on = pickedNames.has(i.name);
-                                  return (
-                                    <button key={i.name} onClick={() => toggleService(p.key, i.name)} aria-pressed={on}
-                                      className={`min-h-8 rounded-full border px-2.5 text-xs font-medium transition ${on ? "border-[#6b0f2b] bg-[#6b0f2b] text-white" : "border-stone-200 bg-white text-stone-700"}`}>
-                                      {i.name}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          );
-                        })}
-                        <div className="flex gap-2 pt-1">
-                          <input value={p.custom} onChange={(e) => update(p.key, (x) => ({ ...x, custom: e.target.value }))} placeholder="Other service…" aria-label="Other service" className={fieldCls} />
-                          <Btn variant="ghost" onClick={() => { const n = p.custom.trim(); if (!n) return; if (!pickedNames.has(n)) toggleService(p.key, n); update(p.key, (x) => ({ ...x, custom: "" })); }}>Add</Btn>
-                        </div>
+                      <div className="flex gap-2">
+                        <input autoFocus value={p.custom} onChange={(e) => update(p.key, (x) => ({ ...x, custom: e.target.value }))} placeholder="Service name…" aria-label="Other service" className={fieldCls} />
+                        <Btn variant="ghost" onClick={() => { const n = p.custom.trim(); if (n && !pickedNames.has(n)) toggleService(p.key, n); update(p.key, (x) => ({ ...x, custom: "", showAll: false })); }}>Add</Btn>
                       </div>
                     )}
                   </div>

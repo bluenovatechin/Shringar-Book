@@ -2,14 +2,15 @@
 
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft, CalendarCheck, CalendarPlus, ChevronDown, Edit3, ExternalLink, HandHelping, MapPin, MessageCircle, MoreHorizontal,
-  Phone, Plus, RotateCcw, Search, Sparkles, Trash2, UserPlus, Users, UsersRound, Wallet, XCircle,
+  ArrowLeft, CalendarPlus, ChevronDown, Edit3, ExternalLink, HandHelping, MapPin, MessageCircle, MoreHorizontal,
+  Phone, Plus, Search, Trash2, Users, Wallet,
 } from "lucide-react";
+import { canTransition } from "@/lib/bookingStatus";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import PeopleServices from "./PeopleServices";
 import NewBookingForm from "./NewBookingForm";
 import {
-  api, errMsg, fmtDay, fmtMoney, Badge, Btn, Card, DatesPicker, Input, Modal, SameDayList, SectionTitle, Textarea,
+  api, errMsg, fmtDay, fmtMoney, Btn, Card, DatesPicker, Input, Modal, SameDayList, SectionTitle, STATUS_META, Textarea,
   type ClientBooking, type ClientItem, type CollabItem, type SameDayItem, type ServiceItem,
 } from "../_lib/ui";
 
@@ -30,93 +31,70 @@ function clientStats(c: ClientItem) {
 // ─── Client detail ───────────────────────────────────────────────────────────
 type BookingAction = { kind: "budget" | "event" | "more"; booking: ClientBooking } | null;
 
+const STATUS_CHOICES: { value: string; label: string }[] = [
+  { value: "NEW_ENQUIRY", label: "Enquiry" },
+  { value: "CONFIRMED", label: "Confirmed" },
+  { value: "COMPLETED", label: "Done" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+
+function statusTone(status: string) {
+  if (status === "CONFIRMED") return "border-emerald-200 bg-emerald-50 text-emerald-800";
+  if (status === "COMPLETED") return "border-teal-200 bg-teal-50 text-teal-800";
+  if (status === "CANCELLED" || status === "REJECTED") return "border-stone-200 bg-stone-100 text-stone-600";
+  return "border-amber-200 bg-amber-50 text-amber-800";
+}
+
+/** Status as ONE dropdown — only the moves that make sense are offered. */
+function StatusSelect({ status, busy, onChange }: { status: string; busy: boolean; onChange: (to: string) => void }) {
+  const options = [
+    { value: status, label: STATUS_CHOICES.find((c) => c.value === status)?.label ?? STATUS_META[status]?.label ?? status },
+    ...STATUS_CHOICES.filter((c) => c.value !== status && canTransition(status, c.value)),
+  ];
+  return (
+    <div className="relative shrink-0">
+      <select aria-label="Booking status" value={status} disabled={busy} onChange={(e) => onChange(e.target.value)}
+        className={`h-9 appearance-none rounded-full border pl-3 pr-8 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c8963e]/40 disabled:opacity-60 ${statusTone(status)}`}>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60" />
+    </div>
+  );
+}
+
 function ClientBookingCard({
-  b, services, myArtistId, showToast, reload, openBooking, onAction, onStatus, busy,
+  b, services, myArtistId, showToast, reload, onAction, onStatus, busy,
 }: {
   b: ClientBooking; services: ServiceItem[]; myArtistId: string; busy: boolean;
-  showToast: (m: string) => void; reload: () => void; openBooking: (id: string) => void;
+  showToast: (m: string) => void; reload: () => void;
   onAction: (a: BookingAction) => void; onStatus: (b: ClientBooking, to: string) => void;
 }) {
-  const [showPeople, setShowPeople] = useState(false);
-  const [signal, setSignal] = useState(0);
-  const people = b.events.reduce((s, e) => s + (e._count?.serviceRecords ?? 0), 0);
   const paid = b.invoices.filter((i) => i.status !== "CANCELLED").reduce((s, i) => s + i.amountPaid, 0);
   const closed = b.status === "CANCELLED" || b.status === "REJECTED";
   const accent = b.status === "CONFIRMED" ? "border-l-emerald-500" : b.status === "COMPLETED" ? "border-l-teal-500" : closed ? "border-l-stone-300" : "border-l-amber-400";
 
   return (
-    <article className={`@container overflow-hidden rounded-2xl border border-l-4 border-stone-200 bg-white shadow-sm ${accent}`}>
+    <article className={`overflow-hidden rounded-2xl border border-l-4 border-stone-200 bg-white shadow-sm ${accent}`}>
       <div className="space-y-3 p-4">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h3 className="text-base font-bold leading-snug text-stone-900">{b.occasion ?? "Event"}</h3>
-            {b.city && <p className="mt-0.5 flex items-center gap-1 text-xs text-stone-500"><MapPin className="h-3 w-3" />{b.city}</p>}
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-stone-500">
+              {b.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{b.city}</span>}
+              <button onClick={() => onAction({ kind: "budget", booking: b })} className="min-h-6 font-semibold hover:text-[#6b0f2b]">
+                Budget {b.budget != null ? fmtMoney(b.budget) : <span className="text-[#6b0f2b]">+ add</span>}
+              </button>
+              {paid > 0 && <span className="font-semibold text-emerald-700">Paid {fmtMoney(paid)}</span>}
+            </p>
           </div>
-          <Badge status={b.status} />
+          <StatusSelect status={b.status} busy={busy} onChange={(to) => onStatus(b, to)} />
+          <button aria-label="More options" onClick={() => onAction({ kind: "more", booking: b })}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50"><MoreHorizontal className="h-4 w-4" /></button>
         </div>
 
-        {/* Event dates */}
-        {b.events.length === 0 ? (
-          <button onClick={() => onAction({ kind: "event", booking: b })} className="w-full rounded-xl border border-dashed border-stone-300 py-2.5 text-sm font-semibold text-[#6b0f2b]">+ Add event date</button>
-        ) : (
-          <div className="-mx-4 overflow-x-auto px-4 no-scrollbar">
-            <div className="flex gap-2">
-              {b.events.map((e) => (
-                <div key={e.id} className="flex shrink-0 items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 py-1.5 pl-1.5 pr-3">
-                  <div className="flex h-9 w-9 flex-col items-center justify-center rounded-lg bg-white text-[#6b0f2b] shadow-sm">
-                    <span className="text-sm font-bold leading-none">{new Date(e.eventDate).getUTCDate()}</span>
-                    <span className="text-[9px] font-semibold uppercase">{new Date(e.eventDate).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" })}</span>
-                  </div>
-                  <div className="max-w-[10rem]">
-                    <p className="truncate text-xs font-semibold text-stone-800">{e.title}</p>
-                    <p className="text-[11px] text-stone-500">{(e._count?.serviceRecords ?? 0)} people</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Numbers */}
-        <div className="grid grid-cols-3 divide-x divide-stone-100 rounded-xl bg-stone-50 py-2 text-center">
-          <div><p className="text-[11px] text-stone-500">People</p><p className="text-sm font-bold text-stone-900">{people}</p></div>
-          <button onClick={() => onAction({ kind: "budget", booking: b })} className="group">
-            <p className="text-[11px] text-stone-500">Budget</p>
-            <p className="text-sm font-bold text-stone-900 group-hover:text-[#6b0f2b]">{b.budget != null ? fmtMoney(b.budget) : <span className="text-[#6b0f2b]">+ Add</span>}</p>
-          </button>
-          <div><p className="text-[11px] text-stone-500">Paid</p><p className="text-sm font-bold text-emerald-700">{fmtMoney(paid)}</p></div>
-        </div>
-
-        {/* Actions */}
-        <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
-          <Btn size="sm" className="min-h-10 whitespace-nowrap" onClick={() => openBooking(b.id)}><ExternalLink className="h-3.5 w-3.5" />Open booking</Btn>
-          <Btn size="sm" variant="ghost" className="min-h-10" onClick={() => { setShowPeople(true); setSignal((n) => n + 1); }}><UserPlus className="h-3.5 w-3.5" />Add people</Btn>
-          {closed ? (
-            <Btn size="sm" variant="ghost" className="min-h-10" disabled={busy} onClick={() => onStatus(b, "NEW_ENQUIRY")}><RotateCcw className="h-3.5 w-3.5" />Reopen</Btn>
-          ) : b.status === "CONFIRMED" ? (
-            <Btn size="sm" variant="ghost" className="min-h-10" disabled={busy} onClick={() => onStatus(b, "COMPLETED")}><Sparkles className="h-3.5 w-3.5" />Mark done</Btn>
-          ) : b.status === "COMPLETED" ? (
-            <Btn size="sm" variant="ghost" className="min-h-10" onClick={() => onAction({ kind: "event", booking: b })}><CalendarPlus className="h-3.5 w-3.5" />Add date</Btn>
-          ) : (
-            <button disabled={busy} onClick={() => onStatus(b, "CONFIRMED")}
-              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50">
-              <CalendarCheck className="h-3.5 w-3.5" />Confirm
-            </button>
-          )}
-          <Btn size="sm" variant="ghost" className="min-h-10" onClick={() => onAction({ kind: "more", booking: b })}><MoreHorizontal className="h-3.5 w-3.5" />More</Btn>
-        </div>
+        {/* Events → people made ready (pick the event from the dropdown) */}
+        <PeopleServices bookingId={b.id} services={services} myArtistId={myArtistId} showToast={showToast} onEventsChanged={reload} />
       </div>
-
-      {/* People made ready */}
-      <button onClick={() => setShowPeople((v) => !v)} className="flex w-full items-center justify-between border-t border-stone-100 bg-stone-50/60 px-4 py-3 text-sm font-semibold text-stone-700 hover:bg-stone-50">
-        <span className="flex items-center gap-2"><UsersRound className="h-4 w-4 text-[#6b0f2b]" />People made ready{people ? ` (${people})` : ""}</span>
-        <ChevronDown className={`h-4 w-4 text-stone-400 transition ${showPeople ? "rotate-180" : ""}`} />
-      </button>
-      {showPeople && (
-        <div className="border-t border-stone-100 bg-stone-50/50 p-3 sm:p-4">
-          <PeopleServices bookingId={b.id} services={services} myArtistId={myArtistId} showToast={showToast} onEventsChanged={reload} openSignal={signal} />
-        </div>
-      )}
     </article>
   );
 }
@@ -230,7 +208,7 @@ function ClientDetail({
       </section>
 
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-base font-bold text-stone-900">Bookings & events</h3>
+        <h3 className="text-base font-bold text-stone-900">Bookings</h3>
         <Btn size="sm" className="min-h-10" onClick={() => setAddingEvent(true)}><Plus className="h-4 w-4" />New booking</Btn>
       </div>
 
@@ -244,7 +222,7 @@ function ClientDetail({
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {client.bookings.map((b) => (
             <ClientBookingCard key={b.id} b={b} services={services} myArtistId={myArtistId} busy={busy} showToast={showToast} reload={reload}
-              openBooking={openBooking} onAction={openAction} onStatus={(bk, to) => void setStatus(bk, to)} />
+              onAction={openAction} onStatus={(bk, to) => void setStatus(bk, to)} />
           ))}
         </div>
       )}
@@ -311,8 +289,8 @@ function ClientDetail({
           <p className="mb-3 text-sm text-stone-500">{client.name}</p>
           <ul className="overflow-hidden rounded-2xl border border-stone-200 divide-y divide-stone-100">
             {[
-              { label: "Open full booking", hint: "Quote, payments, helpers", icon: ExternalLink, onClick: () => { setAction(null); openBooking(action.booking.id); } },
-              { label: "Add event date", hint: "Another function or day", icon: CalendarPlus, onClick: () => openAction({ kind: "event", booking: action.booking }) },
+              { label: "Quote, payments & helpers", hint: "Open the full booking", icon: ExternalLink, onClick: () => { setAction(null); openBooking(action.booking.id); } },
+              { label: "Add event date", hint: "Another function or day (no people yet)", icon: CalendarPlus, onClick: () => openAction({ kind: "event", booking: action.booking }) },
               { label: action.booking.budget != null ? "Change budget" : "Add budget", hint: action.booking.budget != null ? fmtMoney(action.booking.budget) : "Client's budget", icon: Wallet, onClick: () => openAction({ kind: "budget", booking: action.booking }) },
             ].map((it) => (
               <li key={it.label}>
@@ -322,13 +300,6 @@ function ClientDetail({
                 </button>
               </li>
             ))}
-            {action.booking.status !== "CANCELLED" && action.booking.status !== "REJECTED" && action.booking.status !== "COMPLETED" && (
-              <li>
-                <button disabled={busy} onClick={() => void setStatus(action.booking, "CANCELLED")} className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-red-600 hover:bg-red-50">
-                  <XCircle className="h-5 w-5" /><span className="text-sm font-semibold">Cancel booking</span>
-                </button>
-              </li>
-            )}
           </ul>
           <Btn variant="ghost" className="mt-3 w-full" onClick={() => setAction(null)}>Close</Btn>
         </Modal>
