@@ -48,3 +48,9 @@ body {
 .bg-royal-maroon {
   background: linear-gradient(135deg, #6b0f2b 0%, #4a081c 100%);
 }
+
+/* Clear keyboard focus on laptops/desktops (mouse and touch users don't see it) */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #c8963e;
+  outline-offset: 2px;
+}

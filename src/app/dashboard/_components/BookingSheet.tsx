@@ -369,8 +369,8 @@ export default function BookingSheet({
   ];
 
   return (
-    <div className="fixed inset-0 z-[60] flex md:items-center md:justify-center md:bg-black/40 md:p-6" role="dialog" aria-modal="true">
-      <div className="flex h-[100dvh] w-full flex-col bg-[#fdf8f3] md:h-[92vh] md:max-w-3xl md:rounded-3xl md:shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[60] flex md:items-center md:justify-center md:bg-black/40 md:p-6 lg:items-stretch lg:justify-end lg:p-0" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="flex h-[100dvh] w-full flex-col bg-[#fdf8f3] md:h-[92vh] md:max-w-3xl md:rounded-3xl md:shadow-2xl lg:h-[100dvh] lg:max-w-2xl lg:rounded-none lg:rounded-l-3xl overflow-hidden">
         {/* Header */}
         <div className="bg-[#6b0f2b] text-white pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-2 px-2 py-2">

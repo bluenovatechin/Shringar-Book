@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
   MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, UserPlus,
+  CheckCircle2, XCircle, FileText, UserPlus, HandHelping,
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
@@ -14,6 +14,7 @@ import BookingSheet from "./_components/BookingSheet";
 import HelperJobSheet from "./_components/HelperJobSheet";
 import ClientsTab from "./_components/ClientsTab";
 import CalendarTab from "./_components/CalendarTab";
+import InstallApp from "./_components/InstallApp";
 import {
   api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, SameDayList, SectionTitle, Select, Textarea,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
@@ -33,6 +34,20 @@ const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
   ["more", "More", Menu],
 ];
 const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "billing", "profile"];
+// Tablets & laptops: every section visible in the sidebar.
+const SIDE_NAV: [NavSection, string, typeof Home][] = [
+  ["home", "Home", Home],
+  ["calendar", "Calendar", Calendar],
+  ["clients", "Clients", Users],
+  ["collaborations", "Helpers", HandHelping],
+  ["billing", "Billing", IndianRupee],
+  ["services", "Services", Briefcase],
+  ["profile", "Profile", UserCog],
+];
+const SECTION_TITLES: Record<NavSection, string> = {
+  home: "Home", calendar: "Calendar", clients: "Clients", more: "More",
+  services: "Services & prices", collaborations: "Helpers", billing: "Bills & payments", profile: "Profile & settings",
+};
 
 function ArtistDashboardInner() {
   const router = useRouter();
@@ -186,91 +201,120 @@ function ArtistDashboardInner() {
   return (
     <div className="min-h-[100dvh] bg-shringar-pattern text-[#2a181d]">
       {toast && (
-        <div role="status" className="fixed left-1/2 z-[80] -translate-x-1/2 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow-xl max-w-[90vw] text-center">
+        <div role="status" className="fixed left-1/2 z-[80] -translate-x-1/2 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:left-[calc(50%+2.5rem)] lg:left-[calc(50%+8rem)] rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow-xl max-w-[90vw] text-center">
           {toast}
         </div>
       )}
 
-      {/* Top bar */}
-      <header className="sticky top-0 z-30 bg-[#6b0f2b] text-white pt-[env(safe-area-inset-top)] shadow-sm">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 h-14">
-          <button onClick={() => go("home")} className="flex items-center gap-2 font-bold text-amber-100">
-            <Sparkles className="h-5 w-5 text-[#c8963e]" />
-            <span className="text-base">Shringar</span>
-          </button>
-          <nav className="hidden md:flex items-center gap-1 ml-4">
-            {BOTTOM_NAV.map(([k, label, Icon]) => (
-              <button key={k} onClick={() => go(k)}
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${activeBottom === k ? "bg-white/20 text-white" : "text-amber-100/70 hover:bg-white/10"}`}>
-                <Icon className="h-4 w-4" />{label}
+      {/* Sidebar — tablets (icons) and laptops/desktops (icons + labels) */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-20 flex-col bg-[#6b0f2b] text-amber-50 md:flex lg:w-64">
+        <button onClick={() => go("home")} className="flex h-16 items-center justify-center gap-2 px-4 lg:justify-start">
+          <Sparkles className="h-6 w-6 text-[#c8963e]" />
+          <span className="hidden text-lg font-bold text-amber-100 lg:inline">Shringar Book</span>
+        </button>
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main">
+          {SIDE_NAV.map(([k, label, Icon]) => {
+            const active = nav === k || (k === "home" && nav === "more");
+            const badge = k === "collaborations" ? pendingInvites : 0;
+            return (
+              <button key={k} onClick={() => go(k)} title={label} aria-current={active ? "page" : undefined}
+                className={`relative flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-semibold transition lg:flex-row lg:gap-3 lg:px-3 lg:text-sm ${active ? "bg-white/15 text-white" : "text-amber-100/70 hover:bg-white/10 hover:text-white"}`}>
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="lg:flex-1 lg:text-left">{label}</span>
+                {badge > 0 && <span className="absolute right-2 top-1.5 rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white lg:static">{badge}</span>}
               </button>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-1">
-            <span className="max-w-[9rem] truncate rounded-full bg-white/10 px-3 py-1 text-xs text-amber-100" title={`This tab is logged in as ${profile.user.email}`}>@{profile.username}</span>
-            <div className="relative">
-              <button onClick={openNotifications} aria-label="Notifications" className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">
-                <Bell className="h-5 w-5 text-amber-100" />
-                {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center">{unreadCount}</span>}
-              </button>
-              {showNotifs && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setShowNotifs(false)} />
-                  <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-80 z-50 rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl">
-                    <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
-                      <span className="text-sm font-bold">Notifications</span>
-                      <button aria-label="Close" onClick={() => setShowNotifs(false)} className="flex h-9 w-9 items-center justify-center"><X className="h-4 w-4 text-stone-400" /></button>
-                    </div>
-                    <div className="max-h-[60dvh] overflow-y-auto divide-y divide-stone-50">
-                      {notifications.length === 0 ? <p className="p-6 text-center text-sm text-stone-400">All caught up!</p> : notifications.map((n) => (
-                        <div key={n.id} className={`px-4 py-3 ${!n.isRead ? "bg-amber-50" : ""}`}>
-                          <p className="text-sm font-semibold text-stone-800">{n.title}</p>
-                          <p className="mt-0.5 text-xs text-stone-500">{n.message}</p>
-                          <p className="mt-0.5 text-[10px] text-stone-400">{fmt(n.createdAt)}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
+            );
+          })}
+        </nav>
+        <div className="space-y-1 border-t border-white/10 p-3">
+          <InstallApp variant="sidebar" />
+          <div className="hidden items-center gap-3 rounded-xl px-3 py-2 lg:flex">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 font-bold">{profile.displayName[0]?.toUpperCase()}</div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">{profile.displayName}</p>
+              <p className="truncate text-xs text-amber-100/70">@{profile.username}</p>
             </div>
           </div>
+          <button onClick={() => window.open("/login", "_blank", "noopener")} title="Log in another account (new tab)"
+            className="flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold text-amber-100/70 hover:bg-white/10 hover:text-white lg:flex-row lg:gap-3 lg:px-3 lg:text-sm">
+            <UserPlus className="h-5 w-5" /><span>Add account</span>
+          </button>
+          <button onClick={logout} title="Log out of this tab"
+            className="flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold text-amber-100/70 hover:bg-white/10 hover:text-white lg:flex-row lg:gap-3 lg:px-3 lg:text-sm">
+            <LogOut className="h-5 w-5" /><span>Log out</span>
+          </button>
         </div>
-      </header>
+      </aside>
 
-      <main className="mx-auto max-w-5xl px-4 pt-4 pb-bottom-nav space-y-5">
-        {nav === "home" && (
-          <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}
-            openBooking={openBooking} openHelperJob={setHelperSheet} />
-        )}
-        {nav === "calendar" && <CalendarTab calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
-        {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
-        {nav === "more" && (
-          <MoreMenu
-            profile={profile}
-            pendingInvites={pendingInvites}
-            onGo={go}
-            onAddAccount={() => window.open("/login", "_blank", "noopener")}
-            onLogout={logout}
-          />
-        )}
-        {nav !== "more" && MORE_SECTIONS.includes(nav) && (
-          <button onClick={() => go("more")} className="-mt-1 flex items-center gap-1 text-sm font-semibold text-[#6b0f2b]"><ChevronLeft className="h-4 w-4" />More</button>
-        )}
-        {nav === "services" && <ServicesTab services={services} showToast={showToast} reload={() => loadAll(true)} />}
-        {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
-        {nav === "billing" && <BillingTab invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
-        {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
-      </main>
+      <div className="md:pl-20 lg:pl-64">
+        {/* Top bar: brand on phones, section title on larger screens */}
+        <header className="sticky top-0 z-30 bg-[#6b0f2b] pt-[env(safe-area-inset-top)] text-white shadow-sm md:border-b md:border-stone-200 md:bg-[#fdf8f3]/90 md:text-stone-900 md:shadow-none md:backdrop-blur">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-4 md:h-16 md:px-6 lg:px-8">
+            <button onClick={() => go("home")} className="flex items-center gap-2 font-bold text-amber-100 md:hidden">
+              <Sparkles className="h-5 w-5 text-[#c8963e]" />
+              <span className="text-base">Shringar</span>
+            </button>
+            <h1 className="hidden text-xl font-bold md:block">{SECTION_TITLES[nav]}</h1>
+            <div className="ml-auto flex items-center gap-1 md:gap-2">
+              <span className="max-w-[9rem] truncate rounded-full bg-white/10 px-3 py-1 text-xs text-amber-100 md:bg-stone-100 md:text-stone-600" title={`This tab is logged in as ${profile.user.email}`}>@{profile.username}</span>
+              <div className="relative">
+                <button onClick={openNotifications} aria-label="Notifications" className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10 md:hover:bg-stone-100">
+                  <Bell className="h-5 w-5 text-amber-100 md:text-stone-600" />
+                  {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center">{unreadCount}</span>}
+                </button>
+                {showNotifs && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowNotifs(false)} />
+                    <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 z-50 rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl">
+                      <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
+                        <span className="text-sm font-bold">Notifications</span>
+                        <button aria-label="Close" onClick={() => setShowNotifs(false)} className="flex h-9 w-9 items-center justify-center"><X className="h-4 w-4 text-stone-400" /></button>
+                      </div>
+                      <div className="max-h-[60dvh] overflow-y-auto divide-y divide-stone-50">
+                        {notifications.length === 0 ? <p className="p-6 text-center text-sm text-stone-400">All caught up!</p> : notifications.map((n) => (
+                          <div key={n.id} className={`px-4 py-3 ${!n.isRead ? "bg-amber-50" : ""}`}>
+                            <p className="text-sm font-semibold text-stone-800">{n.title}</p>
+                            <p className="mt-0.5 text-xs text-stone-500">{n.message}</p>
+                            <p className="mt-0.5 text-[10px] text-stone-400">{fmt(n.createdAt)}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-6xl space-y-5 px-4 pt-4 pb-bottom-nav md:px-6 md:pt-6 lg:px-8">
+          {nav === "home" && (
+            <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}
+              openBooking={openBooking} openHelperJob={setHelperSheet} />
+          )}
+          {nav === "calendar" && <CalendarTab calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
+          {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
+          {nav === "more" && (
+            <MoreMenu profile={profile} pendingInvites={pendingInvites} onGo={go} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} />
+          )}
+          {nav !== "more" && MORE_SECTIONS.includes(nav) && (
+            <button onClick={() => go("more")} className="-mt-1 flex min-h-9 items-center gap-1 text-sm font-semibold text-[#6b0f2b] md:hidden"><ChevronLeft className="h-4 w-4" />More</button>
+          )}
+          {nav === "services" && <ServicesTab services={services} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
+          {nav === "billing" && <BillingTab invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+        </main>
+      </div>
 
       {/* Bottom navigation (phones) */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden pb-[env(safe-area-inset-bottom)]">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden pb-[env(safe-area-inset-bottom)]" aria-label="Main">
         <div className="grid grid-cols-4">
           {BOTTOM_NAV.map(([k, label, Icon]) => {
             const active = activeBottom === k;
             const badge = k === "more" && pendingInvites > 0 ? pendingInvites : 0;
             return (
-              <button key={k} onClick={() => go(k)} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : "text-stone-500"}`}>
+              <button key={k} onClick={() => go(k)} aria-current={active ? "page" : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : "text-stone-500"}`}>
                 <span className={`flex h-8 w-14 items-center justify-center rounded-full transition ${active ? "bg-[#6b0f2b]/10" : ""}`}><Icon className="h-5 w-5" /></span>
                 {label}
                 {badge > 0 && <span className="absolute top-2 right-[calc(50%-1.5rem)] h-4 min-w-4 rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{badge}</span>}
@@ -326,6 +370,7 @@ function MoreMenu({ profile, pendingInvites, onGo, onAddAccount, onLogout }: {
         ))}
       </ul>
       <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
+        <li className="empty:hidden"><InstallApp /></li>
         {profile.isPublished && (
           <li>
             <Link href={`/artist/${profile.username}`} target="_blank" className="flex items-center gap-3 px-4 py-3.5 active:bg-stone-50">
@@ -406,7 +451,7 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-stone-900">My Services &amp; Pricing</h2>
+          <h2 className="text-lg font-bold text-stone-900 md:hidden">My Services &amp; Pricing</h2>
           <p className="text-xs text-stone-400 mt-0.5">Toggle the eye icon to show or hide a service from your public profile.</p>
         </div>
         <Btn onClick={() => setShowForm(!showForm)}>
@@ -592,7 +637,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-stone-900">Helpers</h2>
+          <h2 className="text-lg font-bold text-stone-900 md:hidden">Helpers</h2>
           <p className="text-xs text-stone-400 mt-0.5">Invite another artist to help on some days of a booking, or answer invitations you received.</p>
         </div>
         <Btn onClick={() => (showInviteForm ? resetForm() : setShowInviteForm(true))}><Plus className="h-4 w-4" />Invite helper</Btn>

@@ -152,7 +152,8 @@ export function Card({ children, className = "" }: { children: React.ReactNode; 
 }
 
 export function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="text-lg font-bold text-stone-900 mb-4">{children}</h2>;
+  // The top bar shows the section name from tablet size up, so this heading is for phones.
+  return <h2 className="text-lg font-bold text-stone-900 mb-4 md:hidden">{children}</h2>;
 }
 
 export function SubTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {

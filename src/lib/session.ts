@@ -17,6 +17,7 @@
 
 const TOKEN_PREFIX = "bma_token_";
 const SLOT_KEY = "bma_tab_slot";
+const APP_SLOT_KEY = "bma_installed_app_slot";
 const CHANNEL_NAME = "bma_tab_slots";
 const STALE_AFTER_MS = 8 * 24 * 60 * 60 * 1000; // a bit longer than the 7-day session
 export const UNAUTHORIZED_EVENT = "bma:unauthorized";
@@ -103,9 +104,32 @@ function isSlotOwnedByAnotherTab(slot: string): Promise<boolean> {
   });
 }
 
+/** Running as the installed app (home-screen icon) rather than a browser tab. */
+function isInstalledApp(): boolean {
+  return (
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
 async function initSlot(): Promise<string> {
   purgeStaleTokens();
   let slot = sessionStorage.getItem(SLOT_KEY);
+
+  // The installed app has one window, and phones wipe sessionStorage whenever
+  // the app is closed — so it keeps its slot on the device instead, and stays
+  // logged in between launches. Browser tabs keep one account per tab.
+  if (!slot && isInstalledApp()) {
+    slot = localStorage.getItem(APP_SLOT_KEY);
+    if (!slot) {
+      slot = newSlotId();
+      localStorage.setItem(APP_SLOT_KEY, slot);
+    }
+    sessionStorage.setItem(SLOT_KEY, slot);
+    currentSlot = slot;
+    listenForSlotQuestions();
+    return slot;
+  }
 
   if (slot && (await isSlotOwnedByAnotherTab(slot))) {
     // This tab is a duplicate. Keep the same login, but in a slot of its own.

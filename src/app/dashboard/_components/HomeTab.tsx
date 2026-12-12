@@ -95,35 +95,31 @@ export default function HomeTab({
   const sameDayFor = (date: string): SameDayItem[] => collabs.sameDay.filter((s) => s.date === date.slice(0, 10));
   const shareText = `Book me for your function: ${bookingUrl}`;
 
-  return (
-    <div className="space-y-5">
-      {/* Greeting + numbers */}
-      <div>
-        <p className="text-sm text-stone-500">Namaste,</p>
-        <h1 className="text-2xl font-bold text-stone-900 leading-tight">{profile.displayName}</h1>
+  const stats = (
+    <div className="grid grid-cols-3 gap-2">
+      <button onClick={() => setFilter("enquiries")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-sky-300 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Enquiries</p>
+        <p className="text-xl font-bold text-sky-700">{enquiries.length}</p>
+      </button>
+      <button onClick={() => setFilter("upcoming")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-emerald-300 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Upcoming</p>
+        <p className="text-xl font-bold text-emerald-700">{upcoming.length + acceptedJobs.length}</p>
+      </button>
+      <div className="rounded-2xl bg-white border border-stone-200 p-3">
+        <p className="text-[11px] text-stone-500">To collect</p>
+        <p className="truncate text-xl font-bold text-[#6b0f2b]">{fmtMoney(due)}</p>
       </div>
-      <div className="grid grid-cols-3 gap-2">
-        <button onClick={() => setFilter("enquiries")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left active:scale-[0.98] transition">
-          <p className="text-[11px] text-stone-500">Enquiries</p>
-          <p className="text-xl font-bold text-sky-700">{enquiries.length}</p>
-        </button>
-        <button onClick={() => setFilter("upcoming")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left active:scale-[0.98] transition">
-          <p className="text-[11px] text-stone-500">Upcoming</p>
-          <p className="text-xl font-bold text-emerald-700">{upcoming.length + acceptedJobs.length}</p>
-        </button>
-        <div className="rounded-2xl bg-white border border-stone-200 p-3">
-          <p className="text-[11px] text-stone-500">To collect</p>
-          <p className="text-xl font-bold text-[#6b0f2b] truncate">{fmtMoney(due)}</p>
-        </div>
-      </div>
+    </div>
+  );
 
-      {/* Helper invitations — answer right here */}
+  const invitations = pendingJobs.length > 0 && (
+    <div className="space-y-3">
       {pendingJobs.map((job) => {
         const pending = job.invites.filter((i) => i.status === "PENDING");
         return (
           <div key={job.key} className="rounded-2xl border border-violet-200 bg-violet-50 p-4 space-y-3">
             <div className="flex items-start gap-2">
-              <Bell className="h-5 w-5 text-violet-700 shrink-0 mt-0.5" />
+              <Bell className="mt-0.5 h-5 w-5 shrink-0 text-violet-700" />
               <div className="min-w-0">
                 <p className="text-sm font-bold text-stone-900">{job.mainArtist?.displayName} needs your help</p>
                 <p className="text-xs text-stone-600">{job.clientName}{job.occasion ? ` · ${job.occasion}` : ""} · {pending[0].assignedWork}{pending[0].agreedPay ? ` · ${fmtMoney(pending[0].agreedPay)}` : ""}</p>
@@ -146,12 +142,34 @@ export default function HomeTab({
           </div>
         );
       })}
+    </div>
+  );
 
+  const share = (
+    <div className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white">
+      <p className="text-sm font-bold">Get more bookings</p>
+      <p className="mt-0.5 text-xs text-amber-100/80">Share your booking link on WhatsApp or Instagram.</p>
+      <p className="mt-2 truncate rounded-lg bg-white/10 px-3 py-2 text-xs">{bookingUrl}</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer"
+          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold hover:bg-emerald-600">
+          <MessageCircle className="h-4 w-4" />WhatsApp
+        </a>
+        <button onClick={() => { navigator.clipboard.writeText(bookingUrl).then(() => showToast("Link copied")); }}
+          className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/15 text-sm font-semibold hover:bg-white/25">
+          <Copy className="h-4 w-4" />Copy link
+        </button>
+      </div>
+    </div>
+  );
+
+  const list = (
+    <div className="space-y-4">
       {/* Search + new */}
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" type="search"
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" type="search" aria-label="Search bookings"
             className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-9 pr-3 text-base sm:text-sm focus:border-[#6b0f2b] focus:outline-none" />
         </div>
         <Btn onClick={() => setCreating(true)} aria-label="New booking"><Plus className="h-5 w-5" /><span className="hidden sm:inline">New booking</span></Btn>
@@ -171,20 +189,18 @@ export default function HomeTab({
         />
       )}
 
-      {/* One list for everything */}
-      <ul className="space-y-2">
+      {/* One list for everything — 1 column on phones, 2 on wide tablets in portrait-free space */}
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         {filter !== "helping" || q ? shownBookings.map((b) => {
           const people = b.events.reduce((s, e) => s + (e._count?.serviceRecords ?? 0), 0);
           const date = nextDate(b) ?? lastDate(b);
           const tone = b.status === "CONFIRMED" ? "green" : OPEN.includes(b.status) ? "amber" : "stone";
           return (
             <li key={b.id}>
-              <button onClick={() => openBooking(b.id)} className="flex w-full items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-left active:bg-stone-50 transition">
+              <button onClick={() => openBooking(b.id)} className="flex h-full w-full items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-left transition hover:border-[#c8963e]/60 hover:shadow-sm active:bg-stone-50">
                 <DateBlock date={date} tone={tone} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-[15px] font-semibold text-stone-900">{b.clientName}</p>
-                  </div>
+                  <p className="truncate text-[15px] font-semibold text-stone-900">{b.clientName}</p>
                   <p className="truncate text-xs text-stone-500">{[b.occasion, b.city].filter(Boolean).join(" · ") || b.clientPhone}</p>
                   <div className="mt-1 flex items-center gap-2">
                     <Badge status={b.status} />
@@ -201,7 +217,7 @@ export default function HomeTab({
           const next = job.invites.map((i) => i.event.eventDate).filter((d) => d.slice(0, 10) >= today).sort()[0] ?? job.invites[0]?.event.eventDate;
           return (
             <li key={`job-${job.key}`}>
-              <button onClick={() => openHelperJob(job.key)} className="flex w-full items-center gap-3 rounded-2xl border border-violet-200 bg-white p-3 text-left active:bg-violet-50 transition">
+              <button onClick={() => openHelperJob(job.key)} className="flex h-full w-full items-center gap-3 rounded-2xl border border-violet-200 bg-white p-3 text-left transition hover:border-violet-400 hover:shadow-sm active:bg-violet-50">
                 <DateBlock date={next} tone="violet" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold text-stone-900">{job.clientName}</p>
@@ -215,27 +231,30 @@ export default function HomeTab({
         })}
 
         {(filter === "helping" && !q ? shownJobs.length === 0 : shownBookings.length === 0 && shownJobs.length === 0) && (
-          <li className="rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
+          <li className="col-span-full rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
             {q ? "Nothing matches your search." : filter === "enquiries" ? "No open enquiries." : filter === "helping" ? "You are not helping anyone right now." : filter === "upcoming" ? "No upcoming bookings yet." : "Nothing here yet."}
           </li>
         )}
       </ul>
+    </div>
+  );
 
-      {/* Share link */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white">
-        <p className="text-sm font-bold">Get more bookings</p>
-        <p className="mt-0.5 text-xs text-amber-100/80">Share your booking link on WhatsApp or Instagram.</p>
-        <p className="mt-2 truncate rounded-lg bg-white/10 px-3 py-2 text-xs">{bookingUrl}</p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer"
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold">
-            <MessageCircle className="h-4 w-4" />WhatsApp
-          </a>
-          <button onClick={() => { navigator.clipboard.writeText(bookingUrl).then(() => showToast("Link copied")); }}
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/15 text-sm font-semibold">
-            <Copy className="h-4 w-4" />Copy link
-          </button>
+  return (
+    <>
+      {/* One set of blocks, arranged by screen size:
+          phones/tablets → greeting, numbers + invitations, list, share link
+          laptops        → list on the left; numbers, invitations, share link on the right */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-6 lg:[grid-template-areas:'greet_greet'_'list_top'_'list_share']">
+        <div className="lg:[grid-area:greet]">
+          <p className="text-sm text-stone-500">Namaste,</p>
+          <p className="text-2xl font-bold leading-tight text-stone-900 md:text-3xl">{profile.displayName}</p>
         </div>
+        <div className="space-y-5 lg:[grid-area:top]">
+          {stats}
+          {invitations}
+        </div>
+        <div className="lg:[grid-area:list]">{list}</div>
+        <div className="lg:[grid-area:share] lg:self-start">{share}</div>
       </div>
 
       {creating && (
@@ -243,7 +262,7 @@ export default function HomeTab({
           <NewBookingForm showToast={showToast} onCancel={() => setCreating(false)} onDone={() => { setCreating(false); setFilter("enquiries"); reload(); }} />
         </Modal>
       )}
-    </div>
+    </>
   );
 }
 
