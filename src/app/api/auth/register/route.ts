@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
-import { clientIp, isUniqueViolation, jsonError, parseBody } from "@/lib/api";
+import { clientIp, configErrorResponse, isUniqueViolation, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
 
 const registerSchema = z.object({
@@ -89,6 +89,8 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (err) {
+    const config = configErrorResponse(err);
+    if (config) return config;
     console.error("Register error:", err);
     return jsonError("Registration failed", 500);
   }

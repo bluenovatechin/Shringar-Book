@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSession, LEGACY_SESSION_COOKIE } from "@/lib/auth";
-import { clientIp, jsonError, parseBody } from "@/lib/api";
+import { clientIp, configErrorResponse, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
 
 const loginSchema = z.object({
@@ -64,6 +64,8 @@ export async function POST(req: Request) {
     res.cookies.delete(LEGACY_SESSION_COOKIE);
     return res;
   } catch (err) {
+    const config = configErrorResponse(err);
+    if (config) return config;
     console.error("Login error:", err);
     return jsonError("Login failed", 500);
   }

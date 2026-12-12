@@ -62,6 +62,15 @@ export function clientIp(req: Request): string {
   return req.headers.get("x-real-ip") ?? "unknown";
 }
 
+/** Server setup problem (e.g. JWT_SECRET missing) → clear 503 instead of a vague 500. */
+export function configErrorResponse(err: unknown) {
+  if (err instanceof Error && err.message.includes("JWT_SECRET")) {
+    console.error("CONFIG ERROR:", err.message);
+    return jsonError("Login is not set up on the server yet: JWT_SECRET is missing. Add it in Vercel → Settings → Environment Variables, then redeploy.", 503);
+  }
+  return null;
+}
+
 /** True for Prisma unique-constraint violations. */
 export function isUniqueViolation(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
