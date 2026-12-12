@@ -30,7 +30,6 @@ export default function HelperJobSheet({
   }, [onClose]);
 
   const accepted = job.invites.filter((i) => i.status === "ACCEPTED" || i.status === "COMPLETED");
-  const events = accepted.map((i) => i.event);
 
   async function withdraw(id: string) {
     if (!confirm("Withdraw from this day? The main artist will be told.")) return;
@@ -67,10 +66,10 @@ export default function HelperJobSheet({
             ))}
           </div>
           <div className="space-y-2">
-            <p className="text-sm font-bold text-stone-900">People you made ready</p>
-            <p className="text-xs text-stone-500">{job.mainArtist?.displayName} sees these in their client record and approves them.</p>
-            {events.length ? (
-              <PeopleServices mode="helper" events={events} services={services} myArtistId={myArtistId} showToast={showToast} />
+            <p className="text-sm font-bold text-stone-900">People made ready for this client</p>
+            <p className="text-xs text-stone-500">Add the people you made ready under the same event names. You see the whole team’s list; {job.mainArtist?.displayName} approves your entries.</p>
+            {accepted.length ? (
+              <PeopleServices bookingId={job.key} services={services} myArtistId={myArtistId} showToast={showToast} />
             ) : (
               <p className="text-sm text-stone-400">Accept a day first to add people.</p>
             )}

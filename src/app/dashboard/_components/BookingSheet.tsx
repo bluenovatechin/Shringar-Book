@@ -54,8 +54,8 @@ function QuoteEditor({
   const [items, setItems] = useState<QItem[]>(
     initial?.items.length
       ? initial.items.map((i) => ({ serviceName: i.serviceName, participant: i.participant ?? "", quantity: i.quantity, unitPrice: i.unitPrice }))
-      : records.filter((r) => r.approvalStatus !== "REJECTED").length
-        ? records.filter((r) => r.approvalStatus !== "REJECTED").map((r) => ({ serviceName: r.serviceName, participant: r.participant ?? "", quantity: r.quantity, unitPrice: r.actualAmount }))
+      : records.filter((r) => r.approvalStatus !== "REJECTED" && r.serviceName).length
+        ? records.filter((r) => r.approvalStatus !== "REJECTED" && r.serviceName).map((r) => ({ serviceName: r.serviceName, participant: r.participant ?? "", quantity: r.quantity, unitPrice: r.actualAmount }))
         : [{ serviceName: "", participant: "", quantity: 1, unitPrice: 0 }]
   );
   const [discount, setDiscount] = useState(initial?.discount ?? 0);
@@ -73,8 +73,8 @@ function QuoteEditor({
   const listId = `svc-${bookingId}`;
 
   function fillFromPeople() {
-    const usable = records.filter((r) => r.approvalStatus !== "REJECTED");
-    if (usable.length === 0) { showToast("No people added yet — add them in the People tab"); return; }
+    const usable = records.filter((r) => r.approvalStatus !== "REJECTED" && r.serviceName);
+    if (usable.length === 0) { showToast("No services noted yet — add a service to people in the People tab"); return; }
     setItems(usable.map((r) => ({ serviceName: r.serviceName, participant: r.participant ?? "", quantity: r.quantity, unitPrice: r.actualAmount })));
   }
 
@@ -510,8 +510,8 @@ export default function BookingSheet({
           {/* ── PEOPLE ── */}
           {section === "people" && (
             <div className="space-y-3">
-              <p className="text-sm text-stone-600">Everyone made ready for this booking — by you and your helpers.</p>
-              <PeopleServices mode="main" bookingId={b.id} events={b.events} services={services} myArtistId={myArtistId} showToast={showToast} onRecords={setRecords} />
+              <p className="text-sm text-stone-600">Everyone made ready for this client — by you and your helpers, under the same event names.</p>
+              <PeopleServices bookingId={b.id} services={services} myArtistId={myArtistId} showToast={showToast} onRecords={setRecords} onEventsChanged={reload} />
             </div>
           )}
 

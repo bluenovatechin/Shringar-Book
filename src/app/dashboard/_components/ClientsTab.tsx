@@ -176,7 +176,7 @@ function ClientDetail({
             </div>
             {isOpen && (
               <div className="border-t border-stone-100 bg-stone-50/50 p-4">
-                <PeopleServices mode="main" bookingId={b.id} events={b.events} services={services} myArtistId={myArtistId} showToast={showToast} onRecords={() => {}} />
+                <PeopleServices bookingId={b.id} services={services} myArtistId={myArtistId} showToast={showToast} onEventsChanged={reload} />
               </div>
             )}
           </Card>
@@ -237,7 +237,7 @@ function HelperJobs({ invites, services, myArtistId, showToast }: { invites: Col
               </p>
             </div>
             <div className="p-4 bg-stone-50/50">
-              <PeopleServices mode="helper" events={g.events} services={services} myArtistId={myArtistId} showToast={showToast} />
+              <PeopleServices bookingId={g.key} services={services} myArtistId={myArtistId} showToast={showToast} />
             </div>
           </Card>
         ))

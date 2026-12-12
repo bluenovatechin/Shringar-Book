@@ -162,8 +162,9 @@ export async function POST(req: Request) {
       include: { artist: { select: { displayName: true } } },
       orderBy: { createdAt: "asc" },
     });
-    items = records.map((r) => ({
-      serviceName: r.serviceName,
+    // Names recorded without a price are part of the head-count, not the bill.
+    items = records.filter((r) => r.actualAmount > 0).map((r) => ({
+      serviceName: r.serviceName || "Make-ready",
       artistName: r.artist.displayName,
       participant: r.participant,
       quantity: r.quantity,
