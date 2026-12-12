@@ -10,18 +10,22 @@ import { api, errMsg, Btn, DatesPicker, Input, Select, Textarea } from "../_lib/
  */
 export default function NewBookingForm({
   client,
+  title,
   onDone,
   onCancel,
   showToast,
 }: {
   client?: { id: string; name: string; phone: string };
-  onDone: () => void;
+  /** Heading override, e.g. "New client". */
+  title?: string;
+  onDone: (created: { bookingId: string; clientId: string | null }) => void;
   onCancel: () => void;
   showToast: (m: string) => void;
 }) {
   const [form, setForm] = useState({
     clientName: "",
     clientPhone: "",
+    clientEmail: "",
     occasion: OCCASION_OPTIONS[0] ?? "Wedding",
     eventTitle: "",
     venue: "",
@@ -36,10 +40,11 @@ export default function NewBookingForm({
     e.preventDefault();
     setSaving(true);
     try {
-      const b = await api<{ booking: { id: string } }>("/api/bookings", "POST", {
+      const b = await api<{ booking: { id: string; clientId: string | null } }>("/api/bookings", "POST", {
         clientId: client?.id ?? null,
         clientName: client?.name ?? form.clientName,
-        clientPhone: client?.phone ?? form.clientPhone,
+        clientPhone: client?.phone ?? form.clientPhone.replace(/[\s()-]/g, ""),
+        clientEmail: client ? undefined : form.clientEmail.trim() || undefined,
         occasion: form.occasion,
         city: form.city || null,
         eventAddress: form.venue || null,
@@ -57,8 +62,8 @@ export default function NewBookingForm({
         });
         if (!ev.ok) showToast(errMsg(ev, "Booking saved, but the dates could not be added"));
       }
-      showToast("Booking added");
-      onDone();
+      showToast(client ? "Booking added" : "Client and booking added");
+      onDone({ bookingId: b.data.booking.id, clientId: b.data.booking.clientId ?? null });
     } finally {
       setSaving(false);
     }
@@ -66,11 +71,12 @@ export default function NewBookingForm({
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="text-lg font-bold text-stone-900">{client ? `New event for ${client.name}` : "New booking"}</p>
+      <p className="text-lg font-bold text-stone-900">{title ?? (client ? `New event for ${client.name}` : "New booking")}</p>
       {!client && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Client name *" required value={form.clientName} onChange={(e) => setForm((p) => ({ ...p, clientName: e.target.value }))} placeholder="e.g. Priya Shah" />
           <Input label="Client phone *" required type="tel" inputMode="tel" value={form.clientPhone} onChange={(e) => setForm((p) => ({ ...p, clientPhone: e.target.value }))} placeholder="9876543210" />
+          <Input label="Client email (optional)" type="email" className="sm:col-span-2" value={form.clientEmail} onChange={(e) => setForm((p) => ({ ...p, clientEmail: e.target.value }))} placeholder="For sending quotes by email" />
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">

@@ -170,28 +170,28 @@ export const fieldCls = "w-full rounded-xl border border-stone-200 bg-white px-3
 
 export function Input({ label, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
   return (
-    <div className={`space-y-1 ${className}`}>
-      {label && <label className="block text-xs font-semibold text-stone-600">{label}</label>}
+    <label className={`block space-y-1 ${className}`}>
+      {label && <span className="block text-xs font-semibold text-stone-600">{label}</span>}
       <input {...props} className={fieldCls} />
-    </div>
+    </label>
   );
 }
 
 export function Select({ label, children, className = "", ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
   return (
-    <div className={`space-y-1 ${className}`}>
-      {label && <label className="block text-xs font-semibold text-stone-600">{label}</label>}
+    <label className={`block space-y-1 ${className}`}>
+      {label && <span className="block text-xs font-semibold text-stone-600">{label}</span>}
       <select {...props} className={fieldCls}>{children}</select>
-    </div>
+    </label>
   );
 }
 
 export function Textarea({ label, className = "", ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string }) {
   return (
-    <div className={`space-y-1 ${className}`}>
-      {label && <label className="block text-xs font-semibold text-stone-600">{label}</label>}
+    <label className={`block space-y-1 ${className}`}>
+      {label && <span className="block text-xs font-semibold text-stone-600">{label}</span>}
       <textarea {...props} rows={props.rows ?? 3} className={`${fieldCls} resize-none`} />
-    </div>
+    </label>
   );
 }
 

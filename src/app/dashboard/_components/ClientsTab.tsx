@@ -76,8 +76,8 @@ function ClientBookingCard({
   return (
     <article className={`overflow-hidden rounded-2xl border border-l-4 border-stone-200 bg-white shadow-sm ${accent}`}>
       <div className="space-y-3 p-4">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <div className="min-w-44 flex-1">
             <h3 className="text-base font-bold leading-snug text-stone-900">{b.occasion ?? "Event"}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-stone-500">
               {b.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{b.city}</span>}
@@ -196,9 +196,9 @@ function ClientDetail({
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2">
           {[["Events", String(stats.events)], ["People", String(stats.people)], ["Budget", stats.budget ? fmtMoney(stats.budget) : "—"]].map(([label, value]) => (
-            <div key={label} className="rounded-xl border border-stone-100 bg-stone-50 px-3 py-2">
+            <div key={label} className="rounded-xl border border-stone-100 bg-stone-50 px-2.5 py-2 min-[360px]:px-3">
               <p className="text-[11px] text-stone-500">{label}</p>
-              <p className="truncate text-base font-bold text-stone-900">{value}</p>
+              <p className="truncate text-sm font-bold text-stone-900 min-[360px]:text-base">{value}</p>
             </div>
           ))}
         </div>
@@ -391,26 +391,11 @@ export default function ClientsTab({
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", email: "", city: "", notes: "" });
-  const [saving, setSaving] = useState(false);
 
   const helperCount = receivedInvites.filter((i) => i.status === "ACCEPTED" || i.status === "COMPLETED").length;
   const selected = clients.find((c) => c.id === selectedId) ?? null;
   const q = search.trim().toLowerCase();
   const filtered = clients.filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q));
-
-  async function addClient(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    const r = await api<{ client: { id: string } }>("/api/clients", "POST", form);
-    setSaving(false);
-    if (!r.ok || !r.data?.client) { showToast(errMsg(r, "Could not add client")); return; }
-    showToast("Client added — now add their event");
-    setShowForm(false);
-    setForm({ name: "", phone: "", email: "", city: "", notes: "" });
-    setSelectedId(r.data.client.id);
-    reload();
-  }
 
   if (view === "mine" && selected) {
     return (
@@ -445,23 +430,14 @@ export default function ClientsTab({
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone" type="search"
                 className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-8 pr-3 text-base sm:text-sm focus:outline-none focus:border-[#6b0f2b]" />
             </div>
-            <Btn onClick={() => setShowForm((v) => !v)}><Plus className="h-4 w-4" />Add client</Btn>
+            <Btn onClick={() => setShowForm(true)}><Plus className="h-4 w-4" />Add client</Btn>
           </div>
 
           {showForm && (
-            <Card className="p-5">
-              <form onSubmit={addClient} className="grid gap-3 sm:grid-cols-2">
-                <Input label="Full name *" required value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. Priya Shah" />
-                <Input label="Phone *" required type="tel" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} placeholder="9876543210" />
-                <Input label="Email" type="email" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
-                <Input label="City" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
-                <Textarea label="Notes" className="sm:col-span-2" rows={2} value={form.notes} onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))} />
-                <div className="sm:col-span-2 flex gap-2">
-                  <Btn type="submit" disabled={saving}>{saving ? "Saving…" : "Save client"}</Btn>
-                  <Btn variant="ghost" onClick={() => setShowForm(false)}>Cancel</Btn>
-                </div>
-              </form>
-            </Card>
+            <Modal onClose={() => setShowForm(false)} wide>
+              <NewBookingForm title="New client" showToast={showToast} onCancel={() => setShowForm(false)}
+                onDone={({ clientId }) => { setShowForm(false); if (clientId) setSelectedId(clientId); reload(); }} />
+            </Modal>
           )}
 
           {filtered.length === 0 ? (

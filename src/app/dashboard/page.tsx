@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
   MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, UserPlus, HandHelping,
+  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2,
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
@@ -16,7 +16,7 @@ import ClientsTab from "./_components/ClientsTab";
 import CalendarTab from "./_components/CalendarTab";
 import InstallApp from "./_components/InstallApp";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, SameDayList, SectionTitle, Select, Textarea,
+  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, Modal, SameDayList, SectionTitle, Select, Textarea,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
   type InvoiceRecord, type NavSection, type Notification, type Profile, type ServiceItem,
 } from "./_lib/ui";
@@ -426,6 +426,36 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
     reload();
   }
 
+  // edit an existing service: rename, change price / unit, or delete
+  const [editing, setEditing] = useState<ServiceItem | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", price: "", pricingUnit: "per person" });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const startEdit = (s: ServiceItem) => { setEditing(s); setEditForm({ name: s.name, price: String(s.price), pricingUnit: s.pricingUnit || "per person" }); };
+
+  async function saveEdit() {
+    if (!editing) return;
+    const name = editForm.name.trim();
+    const price = Math.round(Number(editForm.price));
+    if (name.length < 2) { showToast("Enter a service name"); return; }
+    if (!Number.isFinite(price) || price < 0) { showToast("Enter a valid price"); return; }
+    setSavingEdit(true);
+    const r = await api("/api/services", "PATCH", { serviceId: editing.id, name, price, pricingUnit: editForm.pricingUnit });
+    setSavingEdit(false);
+    if (!r.ok) { showToast(errMsg(r, "Could not save service")); return; }
+    showToast("Service updated");
+    setEditing(null);
+    reload();
+  }
+
+  async function deleteService() {
+    if (!editing || !confirm(`Delete "${editing.name}"? Old quotes and bills keep it as written.`)) return;
+    const r = await api(`/api/services?id=${encodeURIComponent(editing.id)}`, "DELETE");
+    if (!r.ok) { showToast(errMsg(r, "Could not delete service")); return; }
+    showToast("Service deleted");
+    setEditing(null);
+    reload();
+  }
+
   async function toggleActive(id: string, isActive: boolean) {
     const res = await authFetch("/api/services", {
       method: "PATCH",
@@ -452,7 +482,7 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-stone-900 md:hidden">My Services &amp; Pricing</h2>
-          <p className="text-xs text-stone-400 mt-0.5">Toggle the eye icon to show or hide a service from your public profile.</p>
+          <p className="text-xs text-stone-400 mt-0.5">Tap the pencil to rename or change a price. The eye shows or hides a service on your public profile.</p>
         </div>
         <Btn onClick={() => setShowForm(!showForm)}>
           <Plus className="h-4 w-4" />Add Service
@@ -523,14 +553,18 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
                 </div>
                 <div className="divide-y divide-stone-100">
                   {items.map((s) => (
-                    <div key={s.id} className={`flex items-center justify-between gap-3 px-5 py-3.5 transition ${!s.isActive ? "opacity-40" : "hover:bg-stone-50/60"}`}>
-                      <div className="flex-1 min-w-0">
+                    <div key={s.id} className={`flex items-center justify-between gap-2 py-2.5 pl-4 pr-2 transition sm:pl-5 ${s.isActive ? "hover:bg-stone-50/60" : "bg-stone-50/60"}`}>
+                      <div className={`flex-1 min-w-0 ${s.isActive ? "" : "opacity-50"}`}>
                         <p className="text-sm font-semibold text-stone-800 leading-snug">{s.name}</p>
                         <p className="mt-0.5 text-xs text-stone-400">{s.isCustom ? "Custom" : "Standard"} {" · "} {s.pricingUnit}</p>
                       </div>
-                      <div className="flex items-center gap-3 flex-shrink-0">
-                        <span className="text-base font-bold text-[#6b0f2b]">{fmtMoney(s.price)}</span>
-                        <button onClick={() => toggleActive(s.id, s.isActive)} title={s.isActive ? "Hide from public profile" : "Show on public profile"} className={`rounded-lg p-1.5 transition ${s.isActive ? "hover:bg-stone-100 text-stone-400 hover:text-stone-600" : "text-stone-300 hover:bg-stone-50"}`}>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <span className="mr-1 text-base font-bold text-[#6b0f2b]">{fmtMoney(s.price)}</span>
+                        <button onClick={() => startEdit(s)} aria-label={`Edit ${s.name}`} title="Edit name or price"
+                          className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 hover:text-[#6b0f2b]">
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => toggleActive(s.id, s.isActive)} aria-label={s.isActive ? "Hide from public profile" : "Show on public profile"} title={s.isActive ? "Hide from public profile" : "Show on public profile"} className={`flex h-10 w-10 items-center justify-center rounded-full transition ${s.isActive ? "hover:bg-stone-100 text-stone-400 hover:text-stone-600" : "text-stone-300 hover:bg-stone-50"}`}>
                           {s.isActive ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                         </button>
                       </div>
@@ -541,6 +575,29 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
             );
           })}
         </div>
+      )}
+
+      {editing && (
+        <Modal onClose={() => setEditing(null)}>
+          <p className="text-lg font-bold text-stone-900">Edit service</p>
+          <p className="mb-4 text-xs text-stone-500">New quotes use the new name and price. Old quotes and bills stay as they were.</p>
+          <div className="space-y-3">
+            <Input label="Service name" value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Price (₹)" type="number" inputMode="numeric" min="0" value={editForm.price} onChange={(e) => setEditForm((p) => ({ ...p, price: e.target.value }))} />
+              <Select label="Pricing unit" value={editForm.pricingUnit} onChange={(e) => setEditForm((p) => ({ ...p, pricingUnit: e.target.value }))}>
+                {[...new Set(["per person", "per hand", "per figure", "per event", "per hour", editForm.pricingUnit])].map((u) => <option key={u}>{u}</option>)}
+              </Select>
+            </div>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <Btn disabled={savingEdit} onClick={saveEdit}>{savingEdit ? "Saving…" : "Save"}</Btn>
+            <Btn variant="ghost" onClick={() => setEditing(null)}>Cancel</Btn>
+          </div>
+          <button onClick={deleteService} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50">
+            <Trash2 className="h-4 w-4" />Delete this service
+          </button>
+        </Modal>
       )}
     </div>
   );
