@@ -1,136 +1,149 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-
-const eventSchema = z.object({
-  bookingId: z.string(),
-  title: z.string().min(2),
-  eventDate: z.string(),
-  startTime: z.string().optional().default("00:00"),
-  endTime: z.string().optional().default("23:59"),
-  venue: z.string().optional(),
-  notes: z.string().optional(),
-});
-
-// Schema for creating multiple events at once
-const multiEventSchema = z.object({
-  bookingId: z.string(),
-  titlePrefix: z.string().min(2),
-  dates: z.array(z.string()).min(1).max(30),
-  venue: z.string().optional(),
-  notes: z.string().optional(),
-});
+import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
+import { findSameDayCommitments } from "@/lib/conflicts";
+import { notifyArtist } from "@/lib/notify";
 
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
 
-  const { searchParams } = new URL(req.url);
-  const bookingId = searchParams.get("bookingId");
-
-  const where = bookingId
-    ? { bookingId, mainArtistId: session.artistId }
-    : { mainArtistId: session.artistId };
-
+  const bookingId = new URL(req.url).searchParams.get("bookingId") || undefined;
   const events = await prisma.event.findMany({
-    where,
+    where: { mainArtistId: artistId, ...(bookingId ? { bookingId } : {}) },
     include: {
-      helperInvitations: {
-        include: { helper: { select: { displayName: true, username: true } } },
-      },
+      helperInvitations: { include: { helper: { select: { displayName: true, username: true } } } },
       serviceRecords: true,
       booking: { select: { clientName: true, clientPhone: true, occasion: true, status: true } },
     },
     orderBy: { eventDate: "asc" },
+    take: 1000,
   });
-
   return NextResponse.json({ events });
 }
 
+const createSchema = z.object({
+  bookingId: z.string().min(1),
+  titlePrefix: z.string().trim().min(2, "Enter the event name").max(120),
+  dates: z.array(dateOnlySchema).min(1, "Select at least one date").max(30),
+  venue: z.string().trim().max(300).optional().nullable(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+});
+
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, createSchema);
+  if (!body.ok) return body.res;
+  const { bookingId, titlePrefix, venue, notes } = body.data;
 
-  const body = await req.json();
+  const booking = await prisma.booking.findFirst({ where: { id: bookingId, artistId } });
+  if (!booking) return jsonError("Booking not found", 404);
 
-  // Multi-date creation
-  if (body.dates && Array.isArray(body.dates)) {
-    const parsed = multiEventSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid input" }, { status: 400 });
-    }
+  const dates = [...new Set(body.data.dates.map((d) => d.slice(0, 10)))]
+    .sort()
+    .map((d) => parseDateOnly(d)!);
+  const total = dates.length;
 
-    const { bookingId, titlePrefix, dates, venue, notes } = parsed.data;
+  const created = await prisma.$transaction(
+    dates.map((date, idx) =>
+      prisma.event.create({
+        data: {
+          bookingId,
+          mainArtistId: artistId,
+          title: total > 1 ? `${titlePrefix} (Day ${idx + 1}/${total})` : titlePrefix,
+          eventDate: date,
+          startTime: "00:00",
+          endTime: "23:59",
+          venue: venue || null,
+          notes: notes || null,
+        },
+      })
+    )
+  );
 
-    const booking = await prisma.booking.findFirst({
-      where: { id: bookingId, artistId: session.artistId },
-    });
-    if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  // For an already-confirmed booking, tell the artist what else is on those days
+  // (information only — nothing is blocked).
+  const sameDay =
+    booking.status === "CONFIRMED"
+      ? await findSameDayCommitments(artistId, dates, { excludeBookingId: booking.id })
+      : [];
 
-    const sortedDates = [...dates].sort();
-    const total = sortedDates.length;
+  return NextResponse.json({ events: created, sameDay }, { status: 201 });
+}
 
-    const created = await prisma.$transaction(
-      sortedDates.map((date, idx) =>
-        prisma.event.create({
-          data: {
-            bookingId,
-            mainArtistId: session.artistId,
-            title: total > 1 ? `${titlePrefix} (Day ${idx + 1}/${total})` : titlePrefix,
-            eventDate: new Date(date),
-            startTime: "00:00",
-            endTime: "23:59",
-            venue: venue || null,
-            notes: notes || null,
-          },
-        })
-      )
-    );
+const patchSchema = z.object({
+  eventId: z.string().min(1),
+  title: z.string().trim().min(2).max(120).optional(),
+  eventDate: dateOnlySchema.optional(),
+  venue: z.string().trim().max(300).optional().nullable(),
+  notes: z.string().trim().max(2000).optional().nullable(),
+});
 
-    return NextResponse.json({ events: created }, { status: 201 });
-  }
+export async function PATCH(req: Request) {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, patchSchema);
+  if (!body.ok) return body.res;
+  const { eventId, title, eventDate, venue, notes } = body.data;
 
-  // Single event creation
-  const parsed = eventSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid input" }, { status: 400 });
-  }
-
-  const { bookingId, title, eventDate, startTime, endTime, venue, notes } = parsed.data;
-
-  const booking = await prisma.booking.findFirst({
-    where: { id: bookingId, artistId: session.artistId },
+  const event = await prisma.event.findFirst({
+    where: { id: eventId, mainArtistId: artistId },
+    include: {
+      booking: { select: { id: true, status: true } },
+      helperInvitations: { where: { status: { in: ["PENDING", "ACCEPTED"] } }, select: { helperId: true } },
+    },
   });
-  if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  if (!event) return jsonError("Event not found", 404);
 
-  const event = await prisma.event.create({
+  const newDate = eventDate ? parseDateOnly(eventDate)! : undefined;
+  const updated = await prisma.event.update({
+    where: { id: event.id },
     data: {
-      bookingId,
-      mainArtistId: session.artistId,
-      title,
-      eventDate: new Date(eventDate),
-      startTime: startTime || "00:00",
-      endTime: endTime || "23:59",
-      venue: venue || null,
-      notes: notes || null,
+      ...(title !== undefined ? { title } : {}),
+      ...(newDate ? { eventDate: newDate } : {}),
+      ...(venue !== undefined ? { venue: venue || null } : {}),
+      ...(notes !== undefined ? { notes: notes || null } : {}),
     },
   });
 
-  return NextResponse.json({ event }, { status: 201 });
+  const dateChanged = newDate && newDate.getTime() !== event.eventDate.getTime();
+  if (dateChanged) {
+    for (const inv of event.helperInvitations) {
+      await notifyArtist(inv.helperId, "Event date changed", `@${auth.session.username} moved "${updated.title}" to ${eventDate}.`);
+    }
+  }
+  const sameDay =
+    dateChanged && event.booking.status === "CONFIRMED"
+      ? await findSameDayCommitments(artistId, [newDate], { excludeBookingId: event.booking.id })
+      : [];
+
+  return NextResponse.json({ event: updated, sameDay });
 }
 
-export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const deleteSchema = z.object({ eventId: z.string().min(1) });
 
-  const { eventId } = await req.json();
+export async function DELETE(req: Request) {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, deleteSchema);
+  if (!body.ok) return body.res;
 
   const event = await prisma.event.findFirst({
-    where: { id: eventId, mainArtistId: session.artistId },
+    where: { id: body.data.eventId, mainArtistId: artistId },
+    include: { helperInvitations: { where: { status: { in: ["PENDING", "ACCEPTED"] } }, select: { helperId: true } } },
   });
-  if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  if (!event) return jsonError("Event not found", 404);
 
-  await prisma.event.delete({ where: { id: eventId } });
+  await prisma.event.delete({ where: { id: event.id } });
+  for (const inv of event.helperInvitations) {
+    await notifyArtist(inv.helperId, "Event removed", `@${auth.session.username} removed "${event.title}" that you were helping with.`);
+  }
   return NextResponse.json({ ok: true });
 }

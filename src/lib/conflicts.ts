@@ -1,96 +1,90 @@
 import { prisma } from "./prisma";
-
-function toMinutes(timeStr: string): number {
-  const [h, m] = timeStr.split(":").map(Number);
-  return (h || 0) * 60 + (m || 0);
-}
-
-function rangesOverlap(startA: string, endA: string, startB: string, endB: string): boolean {
-  return toMinutes(startA) < toMinutes(endB) && toMinutes(startB) < toMinutes(endA);
-}
-
-export interface ConflictResult {
-  hasConflict: boolean;
-  reason?: string;
-}
+import { addDaysUTC, dateKey } from "./dates";
 
 /**
- * Checks whether an artist has any overlapping confirmed events,
- * accepted helper assignments, or manual availability blocks on a given date & time range.
+ * Same-day commitments for an artist.
+ *
+ * Artists often take 2–3 clients on the same day, so this NEVER blocks
+ * anything. It only reports what else is already on those dates, and the
+ * artist decides whether to go ahead. Comparison is by calendar date only —
+ * times are not used anywhere in the product.
  */
-export async function checkArtistConflict(
+export interface SameDayItem {
+  date: string; // YYYY-MM-DD
+  kind: "BOOKING" | "HELPER" | "BLOCKED";
+  label: string;
+  bookingId?: string;
+}
+
+export async function findSameDayCommitments(
   artistId: string,
-  eventDate: Date,
-  startTime: string,
-  endTime: string,
-  excludeEventId?: string
-): Promise<ConflictResult> {
-  const dayStart = new Date(eventDate);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(eventDate);
-  dayEnd.setHours(23, 59, 59, 999);
+  dates: Date[],
+  opts: { excludeBookingId?: string; excludeEventIds?: string[] } = {}
+): Promise<SameDayItem[]> {
+  if (dates.length === 0) return [];
+  const keys = new Set(dates.map(dateKey));
+  const sorted = [...dates].sort((a, b) => a.getTime() - b.getTime());
+  const range = { gte: sorted[0], lt: addDaysUTC(sorted[sorted.length - 1], 1) };
+  const excludeEventIds = opts.excludeEventIds ?? [];
 
-  // 1. Check manual availability blocks
-  const blocks = await prisma.availabilityBlock.findMany({
-    where: {
-      artistId,
-      blockDate: { gte: dayStart, lte: dayEnd },
-    },
-  });
-
-  for (const block of blocks) {
-    if (!block.startTime || !block.endTime) {
-      return { hasConflict: true, reason: `Full day blocked: ${block.reason || "Unavailable"}` };
-    }
-    if (rangesOverlap(startTime, endTime, block.startTime, block.endTime)) {
-      return {
-        hasConflict: true,
-        reason: `Blocked time (${block.startTime} - ${block.endTime}): ${block.reason || "Unavailable"}`,
-      };
-    }
-  }
-
-  // 2. Check confirmed Main Artist events
-  const mainEvents = await prisma.event.findMany({
-    where: {
-      mainArtistId: artistId,
-      eventDate: { gte: dayStart, lte: dayEnd },
-      id: excludeEventId ? { not: excludeEventId } : undefined,
-      booking: { status: "CONFIRMED" },
-    },
-    select: { title: true, startTime: true, endTime: true },
-  });
-
-  for (const ev of mainEvents) {
-    if (rangesOverlap(startTime, endTime, ev.startTime, ev.endTime)) {
-      return {
-        hasConflict: true,
-        reason: `Overlaps with confirmed event "${ev.title}" (${ev.startTime} - ${ev.endTime})`,
-      };
-    }
-  }
-
-  // 3. Check accepted Helper assignments
-  const helperAssignments = await prisma.helperInvitation.findMany({
-    where: {
-      helperId: artistId,
-      status: "ACCEPTED",
-      event: {
-        eventDate: { gte: dayStart, lte: dayEnd },
-        id: excludeEventId ? { not: excludeEventId } : undefined,
+  const [blocks, events, helperJobs] = await Promise.all([
+    prisma.availabilityBlock.findMany({
+      where: { artistId, blockDate: range },
+      select: { blockDate: true, reason: true },
+    }),
+    prisma.event.findMany({
+      where: {
+        mainArtistId: artistId,
+        eventDate: range,
+        booking: {
+          status: "CONFIRMED",
+          ...(opts.excludeBookingId ? { id: { not: opts.excludeBookingId } } : {}),
+        },
+        ...(excludeEventIds.length ? { id: { notIn: excludeEventIds } } : {}),
       },
-    },
-    include: { event: { select: { title: true, startTime: true, endTime: true } } },
-  });
+      select: {
+        eventDate: true,
+        title: true,
+        booking: { select: { id: true, clientName: true } },
+      },
+    }),
+    prisma.helperInvitation.findMany({
+      where: {
+        helperId: artistId,
+        status: "ACCEPTED",
+        event: {
+          eventDate: range,
+          ...(excludeEventIds.length ? { id: { notIn: excludeEventIds } } : {}),
+        },
+      },
+      select: {
+        event: {
+          select: {
+            eventDate: true,
+            title: true,
+            mainArtist: { select: { displayName: true } },
+          },
+        },
+      },
+    }),
+  ]);
 
-  for (const inv of helperAssignments) {
-    if (rangesOverlap(startTime, endTime, inv.event.startTime, inv.event.endTime)) {
-      return {
-        hasConflict: true,
-        reason: `Overlaps with helper assignment "${inv.event.title}" (${inv.event.startTime} - ${inv.event.endTime})`,
-      };
+  const out: SameDayItem[] = [];
+  for (const b of blocks) {
+    const date = dateKey(b.blockDate);
+    if (keys.has(date)) out.push({ date, kind: "BLOCKED", label: `You marked this day unavailable${b.reason ? ` (${b.reason})` : ""}` });
+  }
+  for (const e of events) {
+    const date = dateKey(e.eventDate);
+    if (keys.has(date)) {
+      out.push({ date, kind: "BOOKING", label: `${e.booking.clientName} · ${e.title}`, bookingId: e.booking.id });
     }
   }
-
-  return { hasConflict: false };
+  for (const h of helperJobs) {
+    const date = dateKey(h.event.eventDate);
+    if (keys.has(date)) {
+      out.push({ date, kind: "HELPER", label: `Helping ${h.event.mainArtist.displayName} · ${h.event.title}` });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }

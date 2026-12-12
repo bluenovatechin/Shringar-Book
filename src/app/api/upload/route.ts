@@ -1,27 +1,33 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { jsonError, requireArtist } from "@/lib/api";
 
-// File upload — S3 storage not yet configured.
-// Returns a placeholder response. Connect an S3-compatible bucket to enable real uploads.
+// File upload — object storage is not configured yet.
+// Returns a placeholder response until an S3-compatible bucket is connected.
 
 export async function GET() {
   return NextResponse.json({ ok: true, buckets: [], message: "Storage not configured" });
 }
 
+const MAX_BYTES = 10 * 1024 * 1024;
+
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
 
   try {
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-    if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 });
+    const file = formData.get("file");
+    if (!(file instanceof File)) return jsonError("No file provided", 400);
+    if (file.size > MAX_BYTES) return jsonError("File is larger than 10 MB", 413);
 
-    // TODO: upload to S3-compatible storage when configured
-    // For now return a placeholder key
-    const key = `artists/${session.artistId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    return NextResponse.json({ ok: true, key, url: null, message: "Storage not configured — file not saved" }, { status: 201 });
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
+    const key = `artists/${auth.session.artistId}/${Date.now()}-${safeName}`;
+    return NextResponse.json(
+      { ok: true, key, url: null, message: "Storage not configured — file not saved" },
+      { status: 201 }
+    );
   } catch (err) {
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    console.error("Upload error:", err);
+    return jsonError("Upload failed", 500);
   }
 }

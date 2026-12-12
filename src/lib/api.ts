@@ -1,0 +1,68 @@
+import { NextResponse } from "next/server";
+import type { z } from "zod";
+import { getSession, type SessionInfo } from "./auth";
+
+export type ArtistSession = SessionInfo & { artistId: string; username: string };
+
+type Guard<T> = { ok: true; session: T } | { ok: false; res: NextResponse };
+
+export function jsonError(message: string, status: number, extra?: Record<string, unknown>) {
+  return NextResponse.json({ error: message, ...(extra ?? {}) }, { status });
+}
+
+/** Any logged-in user. */
+export async function requireUser(req: Request): Promise<Guard<SessionInfo>> {
+  const session = await getSession(req);
+  if (!session) return { ok: false, res: jsonError("Unauthorized", 401) };
+  return { ok: true, session };
+}
+
+/**
+ * Logged-in user who has an artist profile. Guarantees `artistId` is a real id,
+ * so a Prisma filter like `{ artistId }` can never become "no filter".
+ */
+export async function requireArtist(req: Request): Promise<Guard<ArtistSession>> {
+  const session = await getSession(req);
+  if (!session) return { ok: false, res: jsonError("Unauthorized", 401) };
+  if (!session.artistId || !session.username) {
+    return { ok: false, res: jsonError("Artist profile required", 403) };
+  }
+  return { ok: true, session: session as ArtistSession };
+}
+
+export async function requireAdmin(req: Request): Promise<Guard<SessionInfo>> {
+  const session = await getSession(req);
+  if (!session) return { ok: false, res: jsonError("Unauthorized", 401) };
+  if (session.role !== "ADMIN") return { ok: false, res: jsonError("Forbidden", 403) };
+  return { ok: true, session };
+}
+
+/** Parse and validate a JSON body. Returns the data, or a 400 response. */
+export async function parseBody<S extends z.ZodType>(
+  req: Request,
+  schema: S
+): Promise<{ ok: true; data: z.infer<S> } | { ok: false; res: NextResponse }> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    return { ok: false, res: jsonError("Invalid JSON body", 400) };
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, res: jsonError(parsed.error.issues[0]?.message || "Invalid input", 400) };
+  }
+  return { ok: true, data: parsed.data };
+}
+
+/** Best-effort client IP (Vercel sets x-forwarded-for). */
+export function clientIp(req: Request): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim();
+  return req.headers.get("x-real-ip") ?? "unknown";
+}
+
+/** True for Prisma unique-constraint violations. */
+export function isUniqueViolation(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
+}

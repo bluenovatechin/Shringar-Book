@@ -1,97 +1,71 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { jsonError, parseBody, requireArtist } from "@/lib/api";
 
 const serviceSchema = z.object({
-  name: z.string().min(2),
-  description: z.string().optional(),
-  price: z.number().int().min(0),
-  pricingUnit: z.string().default("per person"),
-  durationMinutes: z.number().int().min(15).default(60),
+  name: z.string().trim().min(2, "Enter a service name").max(150),
+  description: z.string().trim().max(1000).optional(),
+  price: z.number().int().min(0).max(10_000_000),
+  pricingUnit: z.string().trim().max(40).default("per person"),
+  durationMinutes: z.number().int().min(15).max(24 * 60).default(60),
   isCustom: z.boolean().default(true),
 });
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function GET(req: Request) {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
 
   const services = await prisma.artistService.findMany({
-    where: { artistId: session.artistId },
+    where: { artistId: auth.session.artistId },
     orderBy: { createdAt: "desc" },
   });
-
   return NextResponse.json({ services });
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const body = await req.json();
-  const parsed = serviceSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid service data" }, { status: 400 });
-  }
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, serviceSchema);
+  if (!body.ok) return body.res;
 
   const existing = await prisma.artistService.findFirst({
-    where: {
-      artistId: session.artistId,
-      name: { equals: parsed.data.name.trim(), mode: "insensitive" },
-    },
+    where: { artistId, name: { equals: body.data.name, mode: "insensitive" } },
   });
-  if (existing) {
-    return NextResponse.json(
-      { error: "No, the data is already pushed here." },
-      { status: 409 }
-    );
-  }
+  if (existing) return jsonError("You already have a service with this name", 409);
 
-  const service = await prisma.artistService.create({
-    data: {
-      artistId: session.artistId,
-      ...parsed.data,
-    },
-  });
-
+  const service = await prisma.artistService.create({ data: { artistId, ...body.data } });
   return NextResponse.json({ service }, { status: 201 });
 }
 
+const patchSchema = z.object({
+  serviceId: z.string().min(1),
+  isActive: z.boolean().optional(),
+  price: z.number().int().min(0).max(10_000_000).optional(),
+  pricingUnit: z.string().trim().max(40).optional(),
+});
+
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const body = await parseBody(req, patchSchema);
+  if (!body.ok) return body.res;
+  const { serviceId, ...data } = body.data;
 
-  const { serviceId, isActive, price, pricingUnit } = await req.json();
-  if (!serviceId) return NextResponse.json({ error: "serviceId required" }, { status: 400 });
+  const service = await prisma.artistService.findFirst({ where: { id: serviceId, artistId: auth.session.artistId } });
+  if (!service) return jsonError("Service not found", 404);
 
-  const service = await prisma.artistService.findFirst({
-    where: { id: serviceId, artistId: session.artistId },
-  });
-  if (!service) return NextResponse.json({ error: "Service not found" }, { status: 404 });
-
-  const updated = await prisma.artistService.update({
-    where: { id: serviceId },
-    data: {
-      ...(isActive !== undefined ? { isActive } : {}),
-      ...(price !== undefined ? { price: Number(price) } : {}),
-      ...(pricingUnit !== undefined ? { pricingUnit } : {}),
-    },
-  });
-
+  const updated = await prisma.artistService.update({ where: { id: service.id }, data });
   return NextResponse.json({ service: updated });
 }
 
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const id = new URL(req.url).searchParams.get("id");
+  if (!id) return jsonError("Missing service id", 400);
 
-  const { searchParams } = new URL(req.url);
-  const id = searchParams.get("id");
-  if (!id) return NextResponse.json({ error: "Missing service id" }, { status: 400 });
-
-  await prisma.artistService.deleteMany({
-    where: { id, artistId: session.artistId },
-  });
-
+  await prisma.artistService.deleteMany({ where: { id, artistId: auth.session.artistId } });
   return NextResponse.json({ ok: true });
 }

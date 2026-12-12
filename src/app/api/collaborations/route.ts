@@ -1,124 +1,169 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkArtistConflict } from "@/lib/conflicts";
+import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { findSameDayCommitments } from "@/lib/conflicts";
+import { notifyArtist } from "@/lib/notify";
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function GET(req: Request) {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
 
-  const receivedInvites = await prisma.helperInvitation.findMany({
-    where: { helperId: session.artistId },
-    include: {
-      event: {
-        include: {
-          mainArtist: { select: { displayName: true, username: true } },
-          booking: { select: { occasion: true, city: true, clientName: true } },
+  const [receivedInvites, sentInvites] = await Promise.all([
+    prisma.helperInvitation.findMany({
+      where: { helperId: artistId },
+      include: {
+        event: {
+          select: {
+            id: true,
+            title: true,
+            eventDate: true,
+            venue: true,
+            mainArtist: { select: { displayName: true, username: true } },
+            booking: { select: { id: true, occasion: true, city: true, clientName: true } },
+          },
         },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  const sentInvites = await prisma.helperInvitation.findMany({
-    where: { event: { mainArtistId: session.artistId } },
-    include: {
-      helper: { select: { displayName: true, username: true } },
-      event: {
-        select: {
-          title: true,
-          eventDate: true,
-          startTime: true,
-          endTime: true,
-          booking: { select: { clientName: true, occasion: true, city: true } },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    }),
+    prisma.helperInvitation.findMany({
+      where: { event: { mainArtistId: artistId } },
+      include: {
+        helper: { select: { displayName: true, username: true } },
+        event: {
+          select: {
+            id: true,
+            title: true,
+            eventDate: true,
+            venue: true,
+            booking: { select: { id: true, clientName: true, occasion: true, city: true } },
+          },
         },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    }),
+  ]);
 
-  return NextResponse.json({ receivedInvites, sentInvites });
+  // For invitations still waiting, show the helper what else they have that day.
+  const pending = receivedInvites.filter((i) => i.status === "PENDING");
+  const sameDay = pending.length
+    ? await findSameDayCommitments(artistId, pending.map((i) => i.event.eventDate), {
+        excludeEventIds: pending.map((i) => i.event.id),
+      })
+    : [];
+
+  return NextResponse.json({ receivedInvites, sentInvites, sameDay });
 }
 
+const respondSchema = z.object({
+  action: z.literal("RESPOND"),
+  invitationId: z.string().min(1),
+  status: z.enum(["ACCEPTED", "REJECTED"]),
+});
+const withdrawSchema = z.object({ action: z.literal("WITHDRAW"), invitationId: z.string().min(1) });
+const cancelSchema = z.object({ action: z.literal("CANCEL"), invitationId: z.string().min(1) });
+const inviteSchema = z.object({
+  eventId: z.string().min(1),
+  helperUsername: z.string().trim().toLowerCase().min(3).max(40),
+  assignedWork: z.string().trim().min(1, "Describe the work").max(300),
+  agreedPay: z.number().int().min(0).max(10_000_000).default(0),
+});
+
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId, username } = auth.session;
+  const body = await parseBody(req, z.union([respondSchema, withdrawSchema, cancelSchema, inviteSchema]));
+  if (!body.ok) return body.res;
+  const data = body.data;
 
-  const { action, eventId, helperUsername, assignedWork, agreedPay, invitationId, status, forceAccept } =
-    await req.json();
-
-  // ── RESPOND to an invitation ────────────────────────────────────────────────
-  if (action === "RESPOND" && invitationId) {
+  // ── Helper accepts / declines ────────────────────────────────────────────
+  if ("action" in data && data.action === "RESPOND") {
     const invite = await prisma.helperInvitation.findFirst({
-      where: { id: invitationId, helperId: session.artistId },
-      include: { event: true },
+      where: { id: data.invitationId, helperId: artistId },
+      include: { event: { select: { title: true, mainArtistId: true } } },
     });
-    if (!invite) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+    if (!invite) return jsonError("Invitation not found", 404);
+    if (invite.status !== "PENDING") return jsonError("You have already responded to this invitation", 400);
 
-    // Never block acceptance due to schedule conflict — the helper decides.
-    // We just accept unconditionally. The main artist and helper can coordinate.
+    // The helper decides about same-day work; we never block acceptance.
     const updated = await prisma.helperInvitation.update({
       where: { id: invite.id },
-      data: { status },
+      data: { status: data.status },
     });
+    await notifyArtist(
+      invite.event.mainArtistId,
+      data.status === "ACCEPTED" ? "Helper accepted" : "Helper declined",
+      `@${username} ${data.status === "ACCEPTED" ? "accepted" : "declined"} "${invite.event.title}".`
+    );
     return NextResponse.json({ invitation: updated });
   }
 
-  // ── SEND new invitation ─────────────────────────────────────────────────────
-  const event = await prisma.event.findFirst({
-    where: { id: eventId, mainArtistId: session.artistId },
-  });
-  if (!event) return NextResponse.json({ error: "Event not found" }, { status: 404 });
-
-  const helper = await prisma.artistProfile.findUnique({
-    where: { username: String(helperUsername).toLowerCase() },
-  });
-  if (!helper) return NextResponse.json({ error: "Helper artist not found" }, { status: 404 });
-  if (helper.id === session.artistId) {
-    return NextResponse.json({ error: "Cannot invite yourself" }, { status: 400 });
+  // ── Helper backs out of an accepted job ──────────────────────────────────
+  if ("action" in data && data.action === "WITHDRAW") {
+    const invite = await prisma.helperInvitation.findFirst({
+      where: { id: data.invitationId, helperId: artistId },
+      include: { event: { select: { title: true, mainArtistId: true } } },
+    });
+    if (!invite) return jsonError("Invitation not found", 404);
+    if (invite.status !== "ACCEPTED") return jsonError("Only accepted jobs can be withdrawn", 400);
+    const updated = await prisma.helperInvitation.update({ where: { id: invite.id }, data: { status: "CANCELLED" } });
+    await notifyArtist(invite.event.mainArtistId, "Helper withdrew", `@${username} can no longer help with "${invite.event.title}".`);
+    return NextResponse.json({ invitation: updated });
   }
 
-  // Check helper's own conflict — warn but still allow sending
-  const helperConflict = await checkArtistConflict(
-    helper.id,
-    event.eventDate,
-    event.startTime,
-    event.endTime,
-    event.id
-  );
+  // ── Main artist cancels an invitation ────────────────────────────────────
+  if ("action" in data && data.action === "CANCEL") {
+    const invite = await prisma.helperInvitation.findFirst({
+      where: { id: data.invitationId, event: { mainArtistId: artistId } },
+      include: { event: { select: { title: true } } },
+    });
+    if (!invite) return jsonError("Invitation not found", 404);
+    if (invite.status === "CANCELLED") return NextResponse.json({ invitation: invite });
+    const updated = await prisma.helperInvitation.update({ where: { id: invite.id }, data: { status: "CANCELLED" } });
+    await notifyArtist(invite.helperId, "Invitation cancelled", `@${username} cancelled your invitation for "${invite.event.title}".`);
+    return NextResponse.json({ invitation: updated });
+  }
+
+  // ── Main artist sends a new invitation ───────────────────────────────────
+  const invite = data as z.infer<typeof inviteSchema>;
+  const event = await prisma.event.findFirst({
+    where: { id: invite.eventId, mainArtistId: artistId },
+    include: { booking: { select: { clientName: true } } },
+  });
+  if (!event) return jsonError("Event not found", 404);
+
+  const helper = await prisma.artistProfile.findUnique({
+    where: { username: invite.helperUsername },
+    include: { user: { select: { status: true } } },
+  });
+  if (!helper || helper.user.status !== "ACTIVE") return jsonError("Helper artist not found", 404);
+  if (helper.id === artistId) return jsonError("Cannot invite yourself", 400);
 
   const existing = await prisma.helperInvitation.findUnique({
     where: { eventId_helperId: { eventId: event.id, helperId: helper.id } },
   });
-  if (existing) {
-    return NextResponse.json(
-      { error: "already_invited", invitation: existing },
-      { status: 200 }
-    );
+  if (existing && existing.status !== "CANCELLED" && existing.status !== "REJECTED") {
+    return NextResponse.json({ error: "already_invited", invitation: existing }, { status: 200 });
   }
 
-  try {
-    const invitation = await prisma.helperInvitation.create({
-      data: {
-        eventId: event.id,
-        helperId: helper.id,
-        assignedWork: assignedWork || "Event Support",
-        agreedPay: Number(agreedPay || 0),
-      },
-    });
-    return NextResponse.json(
-      {
-        invitation,
-        // Let the client know if there's a schedule conflict for the helper
-        helperConflict: helperConflict.hasConflict ? helperConflict.reason : null,
-      },
-      { status: 201 }
-    );
-  } catch {
-    const existing2 = await prisma.helperInvitation.findUnique({
-      where: { eventId_helperId: { eventId: event.id, helperId: helper.id } },
-    });
-    if (existing2) return NextResponse.json({ error: "already_invited", invitation: existing2 }, { status: 200 });
-    return NextResponse.json({ error: "Could not create invitation" }, { status: 500 });
-  }
+  // Re-inviting after a cancel/decline reuses the row.
+  const invitation = existing
+    ? await prisma.helperInvitation.update({
+        where: { id: existing.id },
+        data: { status: "PENDING", assignedWork: invite.assignedWork, agreedPay: invite.agreedPay },
+      })
+    : await prisma.helperInvitation.create({
+        data: { eventId: event.id, helperId: helper.id, assignedWork: invite.assignedWork, agreedPay: invite.agreedPay },
+      });
+
+  await notifyArtist(
+    helper.id,
+    "New helper invitation",
+    `@${username} invited you to help with ${event.booking.clientName} · ${event.title}: ${invite.assignedWork}.`
+  );
+  return NextResponse.json({ invitation }, { status: 201 });
 }

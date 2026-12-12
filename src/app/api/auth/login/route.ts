@@ -2,81 +2,61 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { signSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { createSession, LEGACY_SESSION_COOKIE } from "@/lib/auth";
+import { clientIp, jsonError, parseBody } from "@/lib/api";
+import { rateLimit } from "@/lib/rateLimit";
 
 const loginSchema = z.object({
-  identifier: z.string().min(3), // email or phone
-  password: z.string().min(1),
-  // If set, the response includes the raw token so the client can store it
-  // in localStorage for multi-account tab isolation (?account=<slot>)
-  slot: z.string().max(10).optional(),
+  identifier: z.string().trim().min(3).max(200), // email or phone
+  password: z.string().min(1).max(200),
 });
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const parsed = loginSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid credentials" }, { status: 400 });
-    }
+    const body = await parseBody(req, loginSchema);
+    if (!body.ok) return jsonError("Invalid credentials", 400);
+    const { identifier, password } = body.data;
 
-    const { identifier, password, slot } = parsed.data;
+    // Brute-force protection: per IP and per account.
+    const ip = clientIp(req);
+    const [ipOk, idOk] = await Promise.all([
+      rateLimit(`login:ip:${ip}`, 30, 15 * 60),
+      rateLimit(`login:id:${identifier.toLowerCase()}`, 10, 15 * 60),
+    ]);
+    if (!ipOk || !idOk) {
+      return jsonError("Too many login attempts. Please wait 15 minutes and try again.", 429);
+    }
 
     const user = await prisma.user.findFirst({
       where: { OR: [{ email: identifier }, { phone: identifier }] },
-      include: { artistProfile: true },
+      include: { artistProfile: { select: { username: true } } },
     });
 
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      return NextResponse.json({ error: "Invalid email/phone or password" }, { status: 401 });
+      return jsonError("Invalid email/phone or password", 401);
     }
-
     if (user.status === "SUSPENDED") {
-      return NextResponse.json(
-        { error: "Your account has been suspended. Please contact support." },
-        { status: 403 }
-      );
+      return jsonError("Your account has been suspended. Please contact support.", 403);
     }
 
-    const token = await signSessionToken({
-      userId: user.id,
-      artistId: user.artistProfile?.id || "",
-      username: user.artistProfile?.username || "",
-      role: user.role,
-    });
+    const token = await createSession(user.id, req.headers.get("user-agent"));
 
-    const responseBody: Record<string, unknown> = {
+    // The token goes only to this tab (it stores it in its own slot).
+    // No cookie is set: a cookie is shared by all tabs and would mix accounts.
+    const res = NextResponse.json({
+      token,
       user: {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
         role: user.role,
-        username: user.artistProfile?.username,
+        username: user.artistProfile?.username ?? null,
       },
-    };
-
-    // When a slot is requested, include the raw token in the response body
-    // so the browser can store it in localStorage for tab isolation.
-    // The cookie is still set for the default (no-slot) flow.
-    if (slot) {
-      responseBody.token = token;
-      responseBody.slot = slot;
-    }
-
-    const res = NextResponse.json(responseBody);
-
-    // Always set the cookie — it only "wins" when no Authorization header is sent
-    res.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
     });
-
+    res.cookies.delete(LEGACY_SESSION_COOKIE);
     return res;
   } catch (err) {
     console.error("Login error:", err);
-    return NextResponse.json({ error: "Login failed" }, { status: 500 });
+    return jsonError("Login failed", 500);
   }
 }

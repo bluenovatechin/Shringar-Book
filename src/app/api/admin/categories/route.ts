@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { isUniqueViolation, jsonError, parseBody, requireAdmin } from "@/lib/api";
 
 export async function GET() {
   const categories = await prisma.serviceCategory.findMany({
@@ -10,42 +11,42 @@ export async function GET() {
   return NextResponse.json({ categories });
 }
 
-export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+const createSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(100),
+  description: z.string().trim().max(500).optional(),
+});
 
-  const { name, description } = await req.json();
-  if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
+export async function POST(req: Request) {
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.res;
+  const body = await parseBody(req, createSchema);
+  if (!body.ok) return body.res;
 
   try {
     const category = await prisma.serviceCategory.create({
-      data: { name, description: description || null },
+      data: { name: body.data.name, description: body.data.description || null },
     });
     return NextResponse.json({ category }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Category already exists" }, { status: 409 });
+  } catch (err) {
+    if (isUniqueViolation(err)) return jsonError("Category already exists", 409);
+    throw err;
   }
 }
 
+const patchSchema = z.object({
+  categoryId: z.string().min(1),
+  name: z.string().trim().min(1).max(100).optional(),
+  description: z.string().trim().max(500).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session || session.role !== "ADMIN") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireAdmin(req);
+  if (!auth.ok) return auth.res;
+  const body = await parseBody(req, patchSchema);
+  if (!body.ok) return body.res;
+  const { categoryId, ...data } = body.data;
 
-  const { categoryId, name, description, isActive } = await req.json();
-  if (!categoryId) return NextResponse.json({ error: "Category ID required" }, { status: 400 });
-
-  const updated = await prisma.serviceCategory.update({
-    where: { id: categoryId },
-    data: {
-      ...(name ? { name } : {}),
-      ...(description !== undefined ? { description } : {}),
-      ...(isActive !== undefined ? { isActive } : {}),
-    },
-  });
-
+  const updated = await prisma.serviceCategory.update({ where: { id: categoryId }, data });
   return NextResponse.json({ category: updated });
 }

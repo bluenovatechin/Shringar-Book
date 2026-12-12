@@ -1,24 +1,18 @@
 "use client";
 
-import { useState, Suspense, useEffect } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
-import { getOrCreateTabSlot, setSlotToken } from "@/lib/session";
+import { setTabToken } from "@/lib/session";
 
 function LoginForm() {
   const router = useRouter();
-  const [slot, setSlot] = useState<string | null>(null);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  // Assign this tab its own slot on mount (sessionStorage is tab-isolated)
-  useEffect(() => {
-    setSlot(getOrCreateTabSlot());
-  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,19 +22,16 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier, password, slot: slot ?? "default" }),
+        body: JSON.stringify({ identifier: identifier.trim(), password }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
         setError(data.error || "Login failed");
         return;
       }
-      // Store the token in this tab's localStorage slot
-      if (slot && data.token) {
-        setSlotToken(slot, data.token);
-      }
-      router.push("/dashboard");
-      router.refresh();
+      // Logs in THIS tab only. Other tabs keep their own accounts.
+      await setTabToken(data.token);
+      router.replace("/dashboard");
     } catch {
       setError("Network error. Please try again.");
     } finally {

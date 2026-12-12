@@ -1,136 +1,249 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { checkArtistConflict } from "@/lib/conflicts";
+import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { findSameDayCommitments } from "@/lib/conflicts";
+import { BOOKING_STATUSES, canTransition, isOpenStatus } from "@/lib/bookingStatus";
+import { lockKey, notifyArtist } from "@/lib/notify";
 
-const VALID_STATUSES = [
-  "NEW_ENQUIRY", "UNDER_REVIEW", "AVAILABILITY_APPROVED", "QUOTATION_DRAFT",
-  "QUOTATION_SENT", "NEGOTIATION", "AWAITING_CONFIRMATION", "CONFIRMED",
-  "COMPLETED", "CANCELLED", "REJECTED",
-];
+const bookingInclude = {
+  events: {
+    orderBy: { eventDate: "asc" as const },
+    include: { _count: { select: { serviceRecords: true } } },
+  },
+  quotations: { orderBy: { version: "desc" as const }, take: 1, include: { items: true } },
+  invoices: { include: { payments: true }, orderBy: { createdAt: "desc" as const } },
+  client: { select: { id: true, name: true, phone: true } },
+};
 
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
 
   const { searchParams } = new URL(req.url);
-  const status = searchParams.get("status");
-  const clientId = searchParams.get("clientId");
+  const statusParam = searchParams.get("status");
+  const status = (BOOKING_STATUSES as readonly string[]).includes(statusParam ?? "")
+    ? (statusParam as (typeof BOOKING_STATUSES)[number])
+    : undefined;
+  const clientId = searchParams.get("clientId") || undefined;
 
   const bookings = await prisma.booking.findMany({
-    where: {
-      artistId: session.artistId,
-      ...(status ? { status: status as "CONFIRMED" } : {}),
-      ...(clientId ? { clientId } : {}),
-    },
-    include: {
-      events: true,
-      quotations: { orderBy: { version: "desc" }, take: 1 },
-      invoices: { include: { payments: true }, take: 1 },
-      client: { select: { id: true, name: true } },
-    },
+    where: { artistId, ...(status ? { status } : {}), ...(clientId ? { clientId } : {}) },
+    include: bookingInclude,
     orderBy: { createdAt: "desc" },
+    take: 500,
   });
 
   return NextResponse.json({ bookings });
 }
 
+const optText = (max: number) => z.string().trim().max(max).optional().nullable();
+const phone = z.string().trim().min(10, "Enter a valid phone number").max(15).regex(/^\+?[0-9]+$/, "Phone number must contain only digits");
+const budget = z.number().int().min(0).max(100_000_000).optional().nullable();
+
+const createSchema = z.object({
+  clientId: z.string().optional().nullable(),
+  clientName: z.string().trim().min(2, "Client name is required").max(100),
+  clientPhone: phone,
+  clientEmail: z.string().trim().email().max(200).optional().nullable().or(z.literal("")),
+  occasion: optText(100),
+  city: optText(100),
+  eventAddress: optText(300),
+  requirements: optText(3000),
+  notes: optText(3000),
+  budget,
+});
+
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, createSchema);
+  if (!body.ok) return body.res;
+  const d = body.data;
 
-  const body = await req.json();
-  const { clientName, clientPhone, clientEmail, occasion, city, eventAddress, requirements, notes, clientId } = body;
+  const booking = await prisma.$transaction(async (tx) => {
+    // Every booking is linked to one of THIS artist's clients.
+    let clientId: string;
+    if (d.clientId) {
+      const owned = await tx.client.findFirst({ where: { id: d.clientId, artistId }, select: { id: true } });
+      if (!owned) return null;
+      clientId = owned.id;
+    } else {
+      const client = await tx.client.upsert({
+        where: { artistId_phone: { artistId, phone: d.clientPhone } },
+        update: {},
+        create: {
+          artistId,
+          name: d.clientName,
+          phone: d.clientPhone,
+          email: d.clientEmail || null,
+          city: d.city || null,
+          address: d.eventAddress || null,
+        },
+      });
+      clientId = client.id;
+    }
 
-  if (!clientName || !clientPhone) {
-    return NextResponse.json({ error: "Client name and phone are required" }, { status: 400 });
-  }
-
-  const booking = await prisma.booking.create({
-    data: {
-      artistId: session.artistId,
-      clientId: clientId || null,
-      clientName,
-      clientPhone,
-      clientEmail: clientEmail || null,
-      occasion: occasion || null,
-      city: city || null,
-      eventAddress: eventAddress || null,
-      requirements: requirements || null,
-      notes: notes || null,
-      status: "NEW_ENQUIRY",
-    },
+    return tx.booking.create({
+      data: {
+        artistId,
+        clientId,
+        clientName: d.clientName,
+        clientPhone: d.clientPhone,
+        clientEmail: d.clientEmail || null,
+        occasion: d.occasion || null,
+        city: d.city || null,
+        eventAddress: d.eventAddress || null,
+        requirements: d.requirements || null,
+        notes: d.notes || null,
+        budget: d.budget ?? null,
+        status: "NEW_ENQUIRY",
+      },
+      include: bookingInclude,
+    });
   });
 
+  if (!booking) return jsonError("Client not found", 404);
   return NextResponse.json({ booking }, { status: 201 });
 }
 
+const patchSchema = z.object({
+  bookingId: z.string().min(1),
+  status: z.enum(BOOKING_STATUSES).optional(),
+  /** Artist saw the same-day warning and chose to go ahead anyway. */
+  forceOverride: z.boolean().optional(),
+  clientId: z.string().optional(),
+  clientName: z.string().trim().min(2).max(100).optional(),
+  clientPhone: phone.optional(),
+  clientEmail: z.string().trim().email().max(200).nullable().optional().or(z.literal("")),
+  occasion: optText(100),
+  city: optText(100),
+  eventAddress: optText(300),
+  requirements: optText(3000),
+  notes: optText(3000),
+  budget,
+});
+
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, patchSchema);
+  if (!body.ok) return body.res;
+  const { bookingId, status, forceOverride, clientId, ...details } = body.data;
 
-  const { bookingId, status, forceOverride, notes, clientId } = await req.json();
+  type Result =
+    | { kind: "error"; message: string; code: number }
+    | { kind: "sameDay"; items: Awaited<ReturnType<typeof findSameDayCommitments>> }
+    | { kind: "ok"; booking: unknown; releasedHelpers: string[] };
 
-  const booking = await prisma.booking.findFirst({
-    where: { id: bookingId, artistId: session.artistId },
-    include: { events: true },
-  });
-  if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  const result: Result = await prisma.$transaction(async (tx) => {
+    // One status change per artist at a time, so two tabs confirming at the
+    // same moment both see each other's booking in the same-day check.
+    if (status === "CONFIRMED") await lockKey(tx, `artist:${artistId}`);
 
-  if (status && !VALID_STATUSES.includes(status)) {
-    return NextResponse.json({ error: "Invalid status" }, { status: 400 });
-  }
+    const booking = await tx.booking.findFirst({
+      where: { id: bookingId, artistId },
+      include: { events: { select: { id: true, eventDate: true } } },
+    });
+    if (!booking) return { kind: "error", message: "Booking not found", code: 404 };
 
-  if (status === "CONFIRMED" && !forceOverride) {
-    for (const ev of booking.events) {
-      const conflict = await checkArtistConflict(
-        session.artistId, ev.eventDate, ev.startTime, ev.endTime, ev.id
-      );
-      if (conflict.hasConflict) {
-        return NextResponse.json(
-          { error: `Schedule conflict: ${conflict.reason}`, conflict: true },
-          { status: 409 }
-        );
+    if (status && status !== booking.status && !canTransition(booking.status, status)) {
+      return { kind: "error", message: `Cannot change a ${booking.status.replace(/_/g, " ").toLowerCase()} booking to ${status.replace(/_/g, " ").toLowerCase()}`, code: 400 };
+    }
+
+    if (clientId !== undefined) {
+      const owned = await tx.client.findFirst({ where: { id: clientId, artistId }, select: { id: true } });
+      if (!owned) return { kind: "error", message: "Client not found", code: 404 };
+    }
+
+    // Double/triple bookings are allowed — the artist just has to confirm knowingly.
+    if (status === "CONFIRMED" && booking.status !== "CONFIRMED" && !forceOverride) {
+      const items = await findSameDayCommitments(artistId, booking.events.map((e) => e.eventDate), {
+        excludeBookingId: booking.id,
+      });
+      if (items.length > 0) return { kind: "sameDay", items };
+    }
+
+    const updated = await tx.booking.update({
+      where: { id: booking.id },
+      data: {
+        ...(status ? { status } : {}),
+        ...(clientId !== undefined ? { clientId } : {}),
+        ...(details.clientName !== undefined ? { clientName: details.clientName } : {}),
+        ...(details.clientPhone !== undefined ? { clientPhone: details.clientPhone } : {}),
+        ...(details.clientEmail !== undefined ? { clientEmail: details.clientEmail || null } : {}),
+        ...(details.occasion !== undefined ? { occasion: details.occasion || null } : {}),
+        ...(details.city !== undefined ? { city: details.city || null } : {}),
+        ...(details.eventAddress !== undefined ? { eventAddress: details.eventAddress || null } : {}),
+        ...(details.requirements !== undefined ? { requirements: details.requirements || null } : {}),
+        ...(details.notes !== undefined ? { notes: details.notes || null } : {}),
+        ...(details.budget !== undefined ? { budget: details.budget } : {}),
+      },
+      include: bookingInclude,
+    });
+
+    // Cancelling/rejecting a booking releases any helpers booked for it.
+    let releasedHelpers: string[] = [];
+    if (status === "CANCELLED" || status === "REJECTED") {
+      const invites = await tx.helperInvitation.findMany({
+        where: { event: { bookingId: booking.id }, status: { in: ["PENDING", "ACCEPTED"] } },
+        select: { id: true, helperId: true },
+      });
+      if (invites.length) {
+        await tx.helperInvitation.updateMany({
+          where: { id: { in: invites.map((i) => i.id) } },
+          data: { status: "CANCELLED" },
+        });
+        releasedHelpers = [...new Set(invites.map((i) => i.helperId))];
       }
     }
-  }
-
-  const updated = await prisma.booking.update({
-    where: { id: booking.id },
-    data: {
-      ...(status ? { status } : {}),
-      ...(notes !== undefined ? { notes } : {}),
-      ...(clientId !== undefined ? { clientId } : {}),
-    },
-    include: {
-      events: true,
-      quotations: { orderBy: { version: "desc" }, take: 1 },
-      invoices: { include: { payments: true }, take: 1 },
-    },
+    return { kind: "ok", booking: updated, releasedHelpers };
   });
 
-  return NextResponse.json({ booking: updated });
-}
-
-export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const { bookingId } = await req.json();
-  if (!bookingId) return NextResponse.json({ error: "bookingId required" }, { status: 400 });
-
-  const booking = await prisma.booking.findFirst({
-    where: { id: bookingId, artistId: session.artistId },
-  });
-  if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
-
-  if (booking.status === "CONFIRMED") {
+  if (result.kind === "error") return jsonError(result.message, result.code);
+  if (result.kind === "sameDay") {
     return NextResponse.json(
-      { error: "Cannot delete a confirmed booking. Cancel it first from status actions." },
-      { status: 400 }
+      {
+        error: "You already have work on this day. Confirm anyway?",
+        needsConfirmation: true,
+        sameDay: result.items,
+      },
+      { status: 409 }
     );
   }
 
-  await prisma.booking.delete({ where: { id: bookingId } });
+  for (const helperId of result.releasedHelpers) {
+    await notifyArtist(helperId, "Helper booking cancelled", `@${auth.session.username} cancelled a booking you were helping with.`);
+  }
+  return NextResponse.json({ booking: result.booking });
+}
+
+const deleteSchema = z.object({ bookingId: z.string().min(1) });
+
+export async function DELETE(req: Request) {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, deleteSchema);
+  if (!body.ok) return body.res;
+
+  const booking = await prisma.booking.findFirst({
+    where: { id: body.data.bookingId, artistId },
+    include: { _count: { select: { invoices: true } } },
+  });
+  if (!booking) return jsonError("Booking not found", 404);
+
+  // Never destroy billing history: deleting a booking would cascade to invoices & payments.
+  if (booking._count.invoices > 0) {
+    return jsonError("This booking has invoices, so it can't be deleted. Cancel it instead.", 400);
+  }
+  if (!isOpenStatus(booking.status) && booking.status !== "CANCELLED" && booking.status !== "REJECTED") {
+    return jsonError("Confirmed or completed bookings can't be deleted. Cancel it first.", 400);
+  }
+
+  await prisma.booking.delete({ where: { id: booking.id } });
   return NextResponse.json({ ok: true });
 }

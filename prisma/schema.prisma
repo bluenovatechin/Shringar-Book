@@ -92,6 +92,28 @@ model User {
 
   artistProfile ArtistProfile?
   notifications Notification[]
+  sessions      Session[]
+}
+
+// One row per login (per browser tab). Lets us revoke a single tab's login,
+// or every login of a user (password change, reset, suspension).
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  @@index([userId])
+}
+
+// Fixed-window counters for rate limiting public endpoints (login, enquiries...).
+model RateLimit {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime @default(now())
 }
 
 model ArtistProfile {
@@ -150,6 +172,8 @@ model ArtistService {
   isActive        Boolean          @default(true)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
+
+  @@index([artistId])
 }
 
 model PortfolioImage {
@@ -189,6 +213,8 @@ model BookingLink {
   label     String?
   isActive  Boolean       @default(true)
   createdAt DateTime      @default(now())
+
+  @@index([artistId])
 }
 
 model Booking {
@@ -205,6 +231,7 @@ model Booking {
   occasion     String?
   requirements String?
   notes        String?
+  budget       Int?
   status       BookingStatus @default(NEW_ENQUIRY)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
@@ -212,6 +239,9 @@ model Booking {
   events     Event[]
   quotations Quotation[]
   invoices   Invoice[]
+
+  @@index([artistId, status])
+  @@index([clientId])
 }
 
 model Event {
@@ -231,6 +261,9 @@ model Event {
 
   helperInvitations HelperInvitation[]
   serviceRecords    ServiceExecutionRecord[]
+
+  @@index([mainArtistId, eventDate])
+  @@index([bookingId])
 }
 
 model AvailabilityBlock {
@@ -242,6 +275,8 @@ model AvailabilityBlock {
   endTime   String?
   reason    String?
   createdAt DateTime      @default(now())
+
+  @@index([artistId, blockDate])
 }
 
 model HelperInvitation {
@@ -258,6 +293,7 @@ model HelperInvitation {
   updatedAt    DateTime           @updatedAt
 
   @@unique([eventId, helperId])
+  @@index([helperId, status])
 }
 
 model ServiceExecutionRecord {
@@ -278,6 +314,9 @@ model ServiceExecutionRecord {
   approvedAt     DateTime?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
+
+  @@index([eventId])
+  @@index([artistId])
 }
 
 model Quotation {
@@ -299,6 +338,9 @@ model Quotation {
   updatedAt   DateTime        @updatedAt
 
   items QuotationItem[]
+
+  @@unique([bookingId, version])
+  @@index([artistId])
 }
 
 model QuotationItem {
@@ -314,7 +356,7 @@ model QuotationItem {
 
 model Invoice {
   id            String        @id @default(cuid())
-  invoiceNumber String        @unique
+  invoiceNumber String
   bookingId     String
   booking       Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   artistId      String
@@ -333,6 +375,10 @@ model Invoice {
 
   items    InvoiceItem[]
   payments Payment[]
+
+  // Invoice numbers run per artist (INV-2026-0001, INV-2026-0002 ...)
+  @@unique([artistId, invoiceNumber])
+  @@index([bookingId])
 }
 
 model InvoiceItem {
@@ -357,6 +403,8 @@ model Payment {
   notes       String?
   paymentDate DateTime      @default(now())
   createdAt   DateTime      @default(now())
+
+  @@index([invoiceId])
 }
 
 model Notification {
@@ -368,4 +416,6 @@ model Notification {
   isRead    Boolean  @default(false)
   link      String?
   createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
 }

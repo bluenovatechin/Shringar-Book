@@ -1,186 +1,214 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { lockKey } from "@/lib/notify";
+import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
 import { formatWhatsAppBillMessage, buildWhatsAppShareUrl } from "@/lib/whatsapp";
 
+const invoiceInclude = {
+  booking: { select: { clientName: true, clientPhone: true, occasion: true, city: true } },
+  items: true,
+  payments: { orderBy: { paymentDate: "asc" as const } },
+};
+
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const { searchParams } = new URL(req.url);
-  const bookingId = searchParams.get("bookingId");
-
-  const where = bookingId
-    ? { artistId: session.artistId, bookingId }
-    : { artistId: session.artistId };
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const bookingId = new URL(req.url).searchParams.get("bookingId") || undefined;
 
   const invoices = await prisma.invoice.findMany({
-    where,
-    include: {
-      booking: { select: { clientName: true, clientPhone: true, occasion: true, city: true } },
-      items: true,
-      payments: true,
-    },
+    where: { artistId, ...(bookingId ? { bookingId } : {}) },
+    include: invoiceInclude,
     orderBy: { createdAt: "desc" },
+    take: 500,
   });
-
   return NextResponse.json({ invoices });
 }
 
+const itemSchema = z.object({
+  serviceName: z.string().trim().min(1).max(150),
+  artistName: z.string().trim().max(100).optional().nullable(),
+  participant: z.string().trim().max(100).optional().nullable(),
+  quantity: z.number().int().min(1).max(1000).default(1),
+  unitPrice: z.number().int().min(0).max(10_000_000),
+});
+
+const createSchema = z.object({
+  bookingId: z.string().min(1),
+  /** Leave empty to build the invoice from the approved people & services. */
+  items: z.array(itemSchema).max(300).optional(),
+  discount: z.number().int().min(0).max(100_000_000).default(0),
+  travelFee: z.number().int().min(0).max(100_000_000).default(0),
+});
+
+const paymentSchema = z.object({
+  action: z.literal("RECORD_PAYMENT"),
+  invoiceId: z.string().min(1),
+  payment: z.object({
+    amount: z.coerce.number().int("Amount must be a whole number").min(1, "Amount must be more than 0").max(100_000_000),
+    method: z.enum(["CASH", "UPI", "BANK_TRANSFER", "OTHER"]).default("CASH"),
+    reference: z.string().trim().max(100).optional().nullable(),
+    notes: z.string().trim().max(500).optional().nullable(),
+    paymentDate: dateOnlySchema.optional().or(z.literal("")),
+  }),
+});
+
+const simpleAction = z.object({
+  action: z.enum(["FINALIZE", "WHATSAPP", "CANCEL"]),
+  invoiceId: z.string().min(1),
+});
+
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, z.union([paymentSchema, simpleAction, createSchema]));
+  if (!body.ok) return body.res;
+  const data = body.data;
 
-  const body = await req.json();
+  // ── Record a payment ──────────────────────────────────────────────────────
+  if ("action" in data && data.action === "RECORD_PAYMENT") {
+    const p = data.payment;
+    const result = await prisma.$transaction(async (tx) => {
+      // Lock this invoice so two payments saved at the same moment can't
+      // overwrite each other's total.
+      await lockKey(tx, `invoice:${data.invoiceId}`);
+      const invoice = await tx.invoice.findFirst({ where: { id: data.invoiceId, artistId } });
+      if (!invoice) return { error: "Invoice not found", code: 404 } as const;
+      if (invoice.status === "CANCELLED") return { error: "This invoice is cancelled", code: 400 } as const;
 
-  // Record a payment
-  if (body.action === "RECORD_PAYMENT" && body.invoiceId && body.payment) {
-    const invoice = await prisma.invoice.findFirst({
-      where: { id: body.invoiceId, artistId: session.artistId },
-      include: { payments: true },
+      await tx.payment.create({
+        data: {
+          invoiceId: invoice.id,
+          amount: p.amount,
+          method: p.method,
+          reference: p.reference || null,
+          notes: p.notes || null,
+          paymentDate: p.paymentDate ? parseDateOnly(p.paymentDate)! : new Date(),
+        },
+      });
+      const agg = await tx.payment.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } });
+      const totalPaid = agg._sum.amount ?? 0;
+      const balanceDue = invoice.grandTotal - totalPaid;
+      const status = balanceDue <= 0 ? "PAID" : "PARTIALLY_PAID";
+
+      const updated = await tx.invoice.update({
+        where: { id: invoice.id },
+        data: { amountPaid: totalPaid, balanceDue: Math.max(0, balanceDue), status },
+        include: invoiceInclude,
+      });
+      return { invoice: updated } as const;
     });
-    if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
-
-    await prisma.payment.create({
-      data: {
-        invoiceId: invoice.id,
-        amount: Number(body.payment.amount),
-        method: body.payment.method || "CASH",
-        reference: body.payment.reference || null,
-        notes: body.payment.notes || null,
-        paymentDate: body.payment.paymentDate ? new Date(body.payment.paymentDate) : new Date(),
-      },
-    });
-
-    const allPayments = await prisma.payment.findMany({ where: { invoiceId: invoice.id } });
-    const totalPaid = allPayments.reduce((s, p) => s + p.amount, 0);
-    const balanceDue = invoice.grandTotal - totalPaid;
-    const newStatus =
-      balanceDue <= 0 ? "PAID" : totalPaid > 0 ? "PARTIALLY_PAID" : invoice.status;
-
-    const updated = await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: { amountPaid: totalPaid, balanceDue: Math.max(0, balanceDue), status: newStatus },
-      include: { items: true, payments: true },
-    });
-    return NextResponse.json({ invoice: updated });
+    if ("error" in result) return jsonError(result.error!, result.code!);
+    return NextResponse.json({ invoice: result.invoice });
   }
 
-  // Finalize invoice
-  if (body.action === "FINALIZE" && body.invoiceId) {
+  if ("action" in data) {
     const invoice = await prisma.invoice.findFirst({
-      where: { id: body.invoiceId, artistId: session.artistId },
+      where: { id: data.invoiceId, artistId },
+      include: { ...invoiceInclude, artist: { select: { displayName: true } } },
     });
-    if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (!invoice) return jsonError("Invoice not found", 404);
 
-    const updated = await prisma.invoice.update({
-      where: { id: invoice.id },
-      data: { status: "FINALIZED", finalizedAt: new Date() },
-      include: { items: true, payments: true, booking: { select: { clientName: true, clientPhone: true, occasion: true, city: true } } },
-    });
-    return NextResponse.json({ invoice: updated });
-  }
+    if (data.action === "FINALIZE") {
+      if (invoice.status !== "DRAFT") return jsonError("Only draft invoices can be finalized", 400);
+      const updated = await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: { status: "FINALIZED", finalizedAt: new Date() },
+        include: invoiceInclude,
+      });
+      return NextResponse.json({ invoice: updated });
+    }
 
-  // Generate WhatsApp message
-  if (body.action === "WHATSAPP" && body.invoiceId) {
-    const invoice = await prisma.invoice.findFirst({
-      where: { id: body.invoiceId, artistId: session.artistId },
-      include: {
-        items: true,
-        payments: true,
-        booking: { select: { clientName: true, clientPhone: true, occasion: true, city: true } },
-        artist: { select: { displayName: true } },
-      },
-    });
-    if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    if (data.action === "CANCEL") {
+      // Invoices are never deleted — they are cancelled and kept for records.
+      if (invoice.payments.length > 0) {
+        return jsonError("This invoice has payments recorded, so it can't be cancelled", 400);
+      }
+      const updated = await prisma.invoice.update({
+        where: { id: invoice.id },
+        data: { status: "CANCELLED" },
+        include: invoiceInclude,
+      });
+      return NextResponse.json({ invoice: updated });
+    }
 
+    // WHATSAPP
     const message = formatWhatsAppBillMessage({
       clientName: invoice.booking.clientName,
       clientPhone: invoice.booking.clientPhone,
       eventDate: invoice.booking.occasion ?? "Event",
       eventLocation: invoice.booking.city ?? "Venue",
       artistName: invoice.artist.displayName,
-      items: invoice.items.map((item) => ({
-        serviceName: item.serviceName,
-        artistName: item.artistName,
-        totalPrice: item.totalPrice,
-      })),
+      items: invoice.items.map((i) => ({ serviceName: i.serviceName, artistName: i.artistName, totalPrice: i.totalPrice })),
       grandTotal: invoice.grandTotal,
       amountPaid: invoice.amountPaid,
     });
-
-    const url = buildWhatsAppShareUrl(invoice.booking.clientPhone, message);
-    return NextResponse.json({ message, url });
+    return NextResponse.json({ message, url: buildWhatsAppShareUrl(invoice.booking.clientPhone, message) });
   }
 
-  // Create invoice from booking (from service records OR manual items)
-  const { bookingId, items, discount = 0, travelFee = 0 } = body;
-  if (!bookingId) return NextResponse.json({ error: "bookingId required" }, { status: 400 });
+  // ── Create invoice ────────────────────────────────────────────────────────
+  const booking = await prisma.booking.findFirst({ where: { id: data.bookingId, artistId } });
+  if (!booking) return jsonError("Booking not found", 404);
+  const artist = await prisma.artistProfile.findUnique({ where: { id: artistId }, select: { displayName: true } });
 
-  const booking = await prisma.booking.findFirst({
-    where: { id: bookingId, artistId: session.artistId },
-  });
-  if (!booking) return NextResponse.json({ error: "Booking not found" }, { status: 404 });
-
-  const artist = await prisma.artistProfile.findUnique({
-    where: { id: session.artistId },
-    select: { displayName: true },
-  });
-
-  // If no items provided, build from approved service records
-  let invoiceItems = items;
-  if (!invoiceItems || invoiceItems.length === 0) {
-    const events = await prisma.event.findMany({ where: { bookingId } });
-    const eventIds = events.map((e) => e.id);
+  let items = (data.items ?? []).filter((i) => i.unitPrice > 0);
+  if (items.length === 0) {
+    // Build from approved people & services (main artist + helpers).
     const records = await prisma.serviceExecutionRecord.findMany({
-      where: { eventId: { in: eventIds }, approvalStatus: "APPROVED" },
+      where: { event: { bookingId: booking.id }, approvalStatus: "APPROVED" },
       include: { artist: { select: { displayName: true } } },
+      orderBy: { createdAt: "asc" },
     });
-    invoiceItems = records.map((r) => ({
+    items = records.map((r) => ({
       serviceName: r.serviceName,
       artistName: r.artist.displayName,
-      participant: r.participant || null,
+      participant: r.participant,
       quantity: r.quantity,
       unitPrice: r.actualAmount,
     }));
   }
+  if (items.length === 0) return jsonError("No items to invoice. Add services, or approve people & services first.", 400);
 
-  if (!invoiceItems || invoiceItems.length === 0) {
-    return NextResponse.json({ error: "No items to invoice" }, { status: 400 });
-  }
+  const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
+  const grandTotal = subtotal - data.discount + data.travelFee;
+  if (grandTotal < 0) return jsonError("Discount can't be more than the total", 400);
 
-  const subtotal = invoiceItems.reduce(
-    (sum: number, item: { unitPrice: number; quantity: number }) =>
-      sum + item.unitPrice * (item.quantity ?? 1),
-    0
-  );
-  const grandTotal = subtotal - discount + travelFee;
-  const invoiceNumber = `INV-${Date.now()}`;
+  const invoice = await prisma.$transaction(async (tx) => {
+    // Sequential per-artist numbers: INV-2026-0001, INV-2026-0002, ...
+    await lockKey(tx, `invoice-number:${artistId}`);
+    const year = new Date().getUTCFullYear();
+    const prefix = `INV-${year}-`;
+    const count = await tx.invoice.count({ where: { artistId, invoiceNumber: { startsWith: prefix } } });
+    const invoiceNumber = `${prefix}${String(count + 1).padStart(4, "0")}`;
 
-  const invoice = await prisma.invoice.create({
-    data: {
-      invoiceNumber,
-      bookingId,
-      artistId: session.artistId,
-      subtotal,
-      discount,
-      travelFee,
-      grandTotal,
-      amountPaid: 0,
-      balanceDue: grandTotal,
-      status: "DRAFT",
-      items: {
-        create: invoiceItems.map((item: { serviceName: string; artistName?: string; participant?: string; quantity?: number; unitPrice: number }) => ({
-          serviceName: item.serviceName,
-          artistName: item.artistName || artist?.displayName || "Artist",
-          participant: item.participant || null,
-          quantity: item.quantity ?? 1,
-          unitPrice: item.unitPrice,
-          totalPrice: item.unitPrice * (item.quantity ?? 1),
-        })),
+    return tx.invoice.create({
+      data: {
+        invoiceNumber,
+        bookingId: booking.id,
+        artistId,
+        subtotal,
+        discount: data.discount,
+        travelFee: data.travelFee,
+        grandTotal,
+        amountPaid: 0,
+        balanceDue: grandTotal,
+        status: "DRAFT",
+        items: {
+          create: items.map((i) => ({
+            serviceName: i.serviceName,
+            artistName: i.artistName || artist?.displayName || "Artist",
+            participant: i.participant || null,
+            quantity: i.quantity,
+            unitPrice: i.unitPrice,
+            totalPrice: i.unitPrice * i.quantity,
+          })),
+        },
       },
-    },
-    include: { items: true, payments: true },
+      include: invoiceInclude,
+    });
   });
 
   return NextResponse.json({ invoice }, { status: 201 });

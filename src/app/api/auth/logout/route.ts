@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME } from "@/lib/auth";
+import { getSession, revokeSession, LEGACY_SESSION_COOKIE } from "@/lib/auth";
 
-export async function POST() {
+/** Logs out only the tab that sent this request. Other tabs stay logged in. */
+export async function POST(req: Request) {
+  const session = await getSession(req);
+  if (session) await revokeSession(session.sessionId);
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete(SESSION_COOKIE_NAME);
+  res.cookies.delete(LEGACY_SESSION_COOKIE);
   return res;
 }

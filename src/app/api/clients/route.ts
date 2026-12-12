@@ -1,82 +1,126 @@
 ﻿import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isUniqueViolation, jsonError, parseBody, requireArtist } from "@/lib/api";
+
+const phone = z.string().trim().min(10, "Enter a valid phone number").max(15).regex(/^\+?[0-9]+$/, "Phone number must contain only digits");
+const optText = (max: number) => z.string().trim().max(max).optional().nullable();
 
 const clientSchema = z.object({
-  name: z.string().min(2),
-  phone: z.string().min(10),
-  email: z.string().email().optional().or(z.literal("")),
-  address: z.string().optional(),
-  city: z.string().optional(),
-  notes: z.string().optional(),
+  name: z.string().trim().min(2, "Name is required").max(100),
+  phone,
+  email: z.string().trim().email().max(200).optional().nullable().or(z.literal("")),
+  address: optText(300),
+  city: optText(100),
+  notes: optText(3000),
 });
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function GET(req: Request) {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+
   const clients = await prisma.client.findMany({
-    where: { artistId: session.artistId },
+    where: { artistId },
     include: {
       bookings: {
-        select: { id: true, occasion: true, status: true, createdAt: true },
+        select: {
+          id: true,
+          occasion: true,
+          status: true,
+          budget: true,
+          city: true,
+          createdAt: true,
+          events: {
+            select: { id: true, title: true, eventDate: true, venue: true, _count: { select: { serviceRecords: true } } },
+            orderBy: { eventDate: "asc" },
+          },
+          invoices: { select: { grandTotal: true, amountPaid: true, status: true } },
+        },
         orderBy: { createdAt: "desc" },
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: { updatedAt: "desc" },
+    take: 1000,
   });
   return NextResponse.json({ clients });
 }
 
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = await req.json();
-  const parsed = clientSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid input" }, { status: 400 });
-  }
-  const { name, phone, email, address, city, notes } = parsed.data;
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, clientSchema);
+  if (!body.ok) return body.res;
+  const d = body.data;
+
   try {
     const client = await prisma.client.create({
-      data: { artistId: session.artistId, name, phone, email: email || null, address: address || null, city: city || null, notes: notes || null },
+      data: {
+        artistId,
+        name: d.name,
+        phone: d.phone,
+        email: d.email || null,
+        address: d.address || null,
+        city: d.city || null,
+        notes: d.notes || null,
+      },
     });
     return NextResponse.json({ client }, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Client with this phone number already exists" }, { status: 409 });
+  } catch (err) {
+    if (isUniqueViolation(err)) return jsonError("A client with this phone number already exists", 409);
+    throw err;
   }
 }
 
+const patchSchema = clientSchema.partial().extend({ clientId: z.string().min(1) });
+
 export async function PATCH(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = await req.json();
-  const { clientId, ...data } = body;
-  const client = await prisma.client.findFirst({ where: { id: clientId, artistId: session.artistId } });
-  if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
-  const updated = await prisma.client.update({
-    where: { id: clientId },
-    data: {
-      name: data.name ?? client.name,
-      phone: data.phone ?? client.phone,
-      email: data.email ?? client.email,
-      address: data.address ?? client.address,
-      city: data.city ?? client.city,
-      notes: data.notes ?? client.notes,
-    },
-  });
-  return NextResponse.json({ client: updated });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, patchSchema);
+  if (!body.ok) return body.res;
+  const { clientId, ...d } = body.data;
+
+  const client = await prisma.client.findFirst({ where: { id: clientId, artistId } });
+  if (!client) return jsonError("Client not found", 404);
+
+  try {
+    const updated = await prisma.client.update({
+      where: { id: client.id },
+      data: {
+        ...(d.name !== undefined ? { name: d.name } : {}),
+        ...(d.phone !== undefined ? { phone: d.phone } : {}),
+        ...(d.email !== undefined ? { email: d.email || null } : {}),
+        ...(d.address !== undefined ? { address: d.address || null } : {}),
+        ...(d.city !== undefined ? { city: d.city || null } : {}),
+        ...(d.notes !== undefined ? { notes: d.notes || null } : {}),
+      },
+    });
+    return NextResponse.json({ client: updated });
+  } catch (err) {
+    if (isUniqueViolation(err)) return jsonError("Another client already has this phone number", 409);
+    throw err;
+  }
 }
 
+const deleteSchema = z.object({ clientId: z.string().min(1) });
+
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { clientId } = await req.json();
-  if (!clientId) return NextResponse.json({ error: "clientId required" }, { status: 400 });
-  const client = await prisma.client.findFirst({ where: { id: clientId, artistId: session.artistId } });
-  if (!client) return NextResponse.json({ error: "Client not found" }, { status: 404 });
-  // Nullify clientId on bookings to preserve history, then delete client
-  await prisma.booking.updateMany({ where: { clientId, artistId: session.artistId }, data: { clientId: null } });
-  await prisma.client.delete({ where: { id: clientId } });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, deleteSchema);
+  if (!body.ok) return body.res;
+
+  const client = await prisma.client.findFirst({ where: { id: body.data.clientId, artistId } });
+  if (!client) return jsonError("Client not found", 404);
+
+  // Keep booking history: unlink bookings, then delete the client — all or nothing.
+  await prisma.$transaction([
+    prisma.booking.updateMany({ where: { clientId: client.id, artistId }, data: { clientId: null } }),
+    prisma.client.delete({ where: { id: client.id } }),
+  ]);
   return NextResponse.json({ ok: true });
 }

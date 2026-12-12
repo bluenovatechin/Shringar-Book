@@ -1,96 +1,91 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
 
-const blockSchema = z.object({
-  blockDate: z.string(),
-  startTime: z.string().optional(),
-  endTime: z.string().optional(),
-  reason: z.string().optional(),
-});
-
+/** Calendar month: blocked days + events (own and helper jobs). All dates in UTC days. */
 export async function GET(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
 
   const { searchParams } = new URL(req.url);
-  const year = parseInt(searchParams.get("year") ?? String(new Date().getFullYear()));
-  const month = parseInt(searchParams.get("month") ?? String(new Date().getMonth() + 1));
-
-  const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 0, 23, 59, 59);
+  const now = new Date();
+  const year = Number(searchParams.get("year")) || now.getUTCFullYear();
+  const monthRaw = Number(searchParams.get("month")) || now.getUTCMonth() + 1;
+  const month = Math.min(12, Math.max(1, monthRaw));
+  const range = { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) };
 
   const [blocks, events] = await Promise.all([
     prisma.availabilityBlock.findMany({
-      where: {
-        artistId: session.artistId,
-        blockDate: { gte: start, lte: end },
-      },
+      where: { artistId, blockDate: range },
       orderBy: { blockDate: "asc" },
     }),
     prisma.event.findMany({
       where: {
+        eventDate: range,
         OR: [
-          { mainArtistId: session.artistId },
-          {
-            helperInvitations: {
-              some: { helperId: session.artistId, status: "ACCEPTED" },
-            },
-          },
+          { mainArtistId: artistId, booking: { status: { notIn: ["CANCELLED", "REJECTED"] } } },
+          { helperInvitations: { some: { helperId: artistId, status: "ACCEPTED" } } },
         ],
-        eventDate: { gte: start, lte: end },
       },
-      include: {
-        booking: { select: { clientName: true, occasion: true, status: true } },
-        helperInvitations: {
-          where: { helperId: session.artistId },
-          select: { status: true },
-        },
+      select: {
+        id: true,
+        title: true,
+        eventDate: true,
+        venue: true,
+        mainArtistId: true,
+        mainArtist: { select: { displayName: true } },
+        booking: { select: { id: true, clientName: true, occasion: true, status: true } },
+        _count: { select: { serviceRecords: true } },
       },
       orderBy: { eventDate: "asc" },
     }),
   ]);
 
-  return NextResponse.json({ blocks, events });
+  return NextResponse.json({
+    blocks,
+    events: events.map((e) => ({
+      ...e,
+      role: e.mainArtistId === artistId ? "MAIN" : "HELPER",
+    })),
+  });
 }
 
+const blockSchema = z.object({
+  blockDate: dateOnlySchema,
+  reason: z.string().trim().max(200).optional().nullable(),
+});
+
 export async function POST(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, blockSchema);
+  if (!body.ok) return body.res;
 
-  const body = await req.json();
-  const parsed = blockSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid input" }, { status: 400 });
-  }
+  const blockDate = parseDateOnly(body.data.blockDate)!;
+  const existing = await prisma.availabilityBlock.findFirst({ where: { artistId, blockDate } });
+  if (existing) return jsonError("This day is already blocked", 409);
 
-  const { blockDate, startTime, endTime, reason } = parsed.data;
-
+  // Whole-day blocks only (times are not used in the product).
   const block = await prisma.availabilityBlock.create({
-    data: {
-      artistId: session.artistId,
-      blockDate: new Date(blockDate),
-      startTime: startTime || null,
-      endTime: endTime || null,
-      reason: reason || null,
-    },
+    data: { artistId, blockDate, startTime: null, endTime: null, reason: body.data.reason || null },
   });
-
   return NextResponse.json({ block }, { status: 201 });
 }
 
+const deleteSchema = z.object({ blockId: z.string().min(1) });
+
 export async function DELETE(req: Request) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth.res;
+  const { artistId } = auth.session;
+  const body = await parseBody(req, deleteSchema);
+  if (!body.ok) return body.res;
 
-  const { blockId } = await req.json();
-
-  const block = await prisma.availabilityBlock.findFirst({
-    where: { id: blockId, artistId: session.artistId },
-  });
-  if (!block) return NextResponse.json({ error: "Block not found" }, { status: 404 });
-
-  await prisma.availabilityBlock.delete({ where: { id: blockId } });
+  const result = await prisma.availabilityBlock.deleteMany({ where: { id: body.data.blockId, artistId } });
+  if (result.count === 0) return jsonError("Block not found", 404);
   return NextResponse.json({ ok: true });
 }

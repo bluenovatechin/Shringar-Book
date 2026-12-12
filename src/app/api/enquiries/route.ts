@@ -1,121 +1,133 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
+import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
+import { clientIp, jsonError, parseBody } from "@/lib/api";
+import { rateLimit } from "@/lib/rateLimit";
+import { addDaysUTC, dateKey, dateOnlySchema, parseDateOnly } from "@/lib/dates";
 
 const enquirySchema = z.object({
-  username: z.string().min(1),
-  token: z.string().optional(),
-  clientName: z.string().min(2),
-  clientPhone: z.string().min(10),
-  clientEmail: z.string().email().optional().or(z.literal("")),
-  eventAddress: z.string().optional(),
-  city: z.string().optional(),
-  occasion: z.string().min(2),
-  eventDate: z.string().min(1),
-  endDate: z.string().optional(),
+  username: z.string().trim().min(1).max(40),
+  token: z.string().trim().max(64).optional(),
+  clientName: z.string().trim().min(2, "Please enter your name").max(100),
+  clientPhone: z.string().trim().min(10, "Please enter a valid phone number").max(15).regex(/^\+?[0-9]+$/, "Phone number must contain only digits"),
+  clientEmail: z.string().trim().email().max(200).optional().or(z.literal("")),
+  eventAddress: z.string().trim().max(300).optional(),
+  city: z.string().trim().max(100).optional(),
+  occasion: z.string().trim().min(2).max(100),
+  eventDate: dateOnlySchema,
   days: z.number().int().min(1).max(15).default(1),
-  startTime: z.string().default("09:00"),
-  endTime: z.string().default("13:00"),
-  requirements: z.string().optional(),
-  notes: z.string().optional(),
+  requirements: z.string().trim().max(3000).optional(),
+  notes: z.string().trim().max(2000).optional(),
 });
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const parsed = enquirySchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid enquiry data" },
-        { status: 400 }
-      );
+    if (!(await rateLimit(`enquiry:ip:${clientIp(req)}`, 10, 60 * 60))) {
+      return jsonError("Too many enquiries from this network. Please try again later.", 429);
     }
 
-    const data = parsed.data;
+    const body = await parseBody(req, enquirySchema);
+    if (!body.ok) return body.res;
+    const data = body.data;
+
     const artist = await prisma.artistProfile.findUnique({
       where: { username: data.username.toLowerCase() },
-      include: { user: { select: { id: true, email: true, fullName: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true, status: true } } },
     });
+    if (!artist || artist.user.status !== "ACTIVE") return jsonError("Artist not found", 404);
 
-    if (!artist) {
-      return NextResponse.json({ error: "Artist not found" }, { status: 404 });
+    // A specific booking link was used: it must belong to this artist and still be on.
+    if (data.token) {
+      const link = await prisma.bookingLink.findUnique({ where: { token: data.token } });
+      if (!link || link.artistId !== artist.id || !link.isActive) {
+        return jsonError("This booking link is no longer active. Please contact the artist directly.", 410);
+      }
     }
 
-    // Upsert client for this artist (tenant-isolated by artistId + phone)
-    const client = await prisma.client.upsert({
-      where: {
-        artistId_phone: { artistId: artist.id, phone: data.clientPhone },
-      },
-      update: {
-        name: data.clientName,
-        email: data.clientEmail || undefined,
-        address: data.eventAddress || undefined,
-        city: data.city || undefined,
-      },
-      create: {
-        artistId: artist.id,
-        name: data.clientName,
-        phone: data.clientPhone,
-        email: data.clientEmail || null,
-        address: data.eventAddress || null,
-        city: data.city || null,
-      },
-    });
+    const start = parseDateOnly(data.eventDate)!;
+    const today = parseDateOnly(new Date().toISOString())!;
+    if (start.getTime() < addDaysUTC(today, -1).getTime()) {
+      return jsonError("Please choose a date in the future", 400);
+    }
+    const dates = Array.from({ length: data.days }, (_, i) => addDaysUTC(start, i));
 
-    const numDays = Math.max(1, Math.min(15, data.days || 1));
-    const start = new Date(data.eventDate);
-    const eventCreates = Array.from({ length: numDays }, (_, i) => {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      return {
-        mainArtistId: artist.id,
-        title: numDays > 1 ? `${data.occasion} (Day ${i + 1}/${numDays})` : data.occasion,
-        eventDate: d,
-        startTime: data.startTime,
-        endTime: data.endTime,
-        venue: data.eventAddress || data.city || null,
-      };
+    // Days the artist explicitly marked unavailable can't be requested.
+    const blocked = await prisma.availabilityBlock.findMany({
+      where: { artistId: artist.id, blockDate: { gte: dates[0], lt: addDaysUTC(dates[dates.length - 1], 1) } },
+      select: { blockDate: true },
     });
+    if (blocked.length > 0) {
+      const list = [...new Set(blocked.map((b) => dateKey(b.blockDate)))].join(", ");
+      return jsonError(`The artist is not available on ${list}. Please choose another date.`, 409);
+    }
 
-    const booking = await prisma.booking.create({
-      data: {
-        artistId: artist.id,
-        clientId: client.id,
-        clientName: data.clientName,
-        clientPhone: data.clientPhone,
-        clientEmail: data.clientEmail || null,
-        eventAddress: data.eventAddress || null,
-        city: data.city || null,
-        occasion: data.occasion,
-        requirements: data.requirements || null,
-        notes: data.notes || null,
-        status: "NEW_ENQUIRY",
-        events: {
-          create: eventCreates,
+    const booking = await prisma.$transaction(async (tx) => {
+      const client = await tx.client.upsert({
+        where: { artistId_phone: { artistId: artist.id, phone: data.clientPhone } },
+        update: {
+          name: data.clientName,
+          email: data.clientEmail || undefined,
+          address: data.eventAddress || undefined,
+          city: data.city || undefined,
         },
-      },
-    });
+        create: {
+          artistId: artist.id,
+          name: data.clientName,
+          phone: data.clientPhone,
+          email: data.clientEmail || null,
+          address: data.eventAddress || null,
+          city: data.city || null,
+        },
+      });
 
-    await prisma.notification.create({
-      data: {
-        userId: artist.user.id,
-        title: "New Booking Enquiry",
-        message: `${data.clientName} sent an enquiry for ${data.occasion} on ${data.eventDate}.`,
-        link: "/dashboard/bookings",
-      },
+      const created = await tx.booking.create({
+        data: {
+          artistId: artist.id,
+          clientId: client.id,
+          clientName: data.clientName,
+          clientPhone: data.clientPhone,
+          clientEmail: data.clientEmail || null,
+          eventAddress: data.eventAddress || null,
+          city: data.city || null,
+          occasion: data.occasion,
+          requirements: data.requirements || null,
+          notes: data.notes || null,
+          status: "NEW_ENQUIRY",
+          events: {
+            create: dates.map((d, i) => ({
+              mainArtistId: artist.id,
+              title: dates.length > 1 ? `${data.occasion} (Day ${i + 1}/${dates.length})` : data.occasion,
+              eventDate: d,
+              startTime: "00:00",
+              endTime: "23:59",
+              venue: data.eventAddress || data.city || null,
+            })),
+          },
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: artist.user.id,
+          title: "New Booking Enquiry",
+          message: `${data.clientName} sent an enquiry for ${data.occasion} on ${data.eventDate}.`,
+          link: "/dashboard",
+        },
+      });
+      return created;
     });
 
     await sendBrevoEmail({
       toEmail: artist.user.email,
       toName: artist.user.fullName,
-      subject: `New Booking Enquiry from ${data.clientName}`,
-      htmlContent: `<p>Hi ${artist.displayName},</p><p>You received a new enquiry for <strong>${data.occasion}</strong> on <strong>${data.eventDate}</strong> from ${data.clientName} (${data.clientPhone}).</p>`,
+      subject: `New Booking Enquiry from ${data.clientName.slice(0, 60)}`,
+      htmlContent: `<p>Hi ${escapeHtml(artist.displayName)},</p><p>You received a new enquiry for <strong>${escapeHtml(data.occasion)}</strong> on <strong>${escapeHtml(data.eventDate)}</strong> from ${escapeHtml(data.clientName)} (${escapeHtml(data.clientPhone)}).</p>`,
     });
 
     return NextResponse.json({ bookingId: booking.id, status: booking.status }, { status: 201 });
   } catch (err) {
     console.error("Enquiry error:", err);
-    return NextResponse.json({ error: "Failed to submit enquiry" }, { status: 500 });
+    return jsonError("Failed to submit enquiry", 500);
   }
 }

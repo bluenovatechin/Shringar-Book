@@ -1,64 +1,168 @@
 import { SignJWT, jwtVerify } from "jose";
-import { cookies, headers } from "next/headers";
+import { createHash } from "crypto";
+import { prisma } from "./prisma";
 
-const secret = new TextEncoder().encode(
-  process.env.JWT_SECRET || "dev-secret-change-in-production-min-32-chars"
-);
+/**
+ * Authentication model (per-tab multi-account):
+ *
+ * - Each login creates a row in the `Session` table and returns a signed token
+ *   that carries only the session id. The browser tab keeps it in its own
+ *   storage slot and sends it as `Authorization: Bearer <token>`.
+ * - There is deliberately NO cookie fallback. Cookies are shared by every tab,
+ *   so falling back to one is exactly what made tabs silently switch accounts.
+ * - Every request re-checks the session row and the user, so logout, password
+ *   change/reset and admin suspension take effect immediately.
+ */
 
-export const SESSION_COOKIE_NAME = "bma_session";
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ISSUER = "bookmyartist";
+const SESSION_AUDIENCE = "bma:session";
+const RESET_AUDIENCE = "bma:password-reset";
 
-export interface SessionPayload {
+/** Legacy cookie name — only used to clear old cookies. */
+export const LEGACY_SESSION_COOKIE = "bma_session";
+
+function getSecret(purpose: "session" | "reset"): Uint8Array {
+  const raw = process.env.JWT_SECRET;
+  if (!raw || raw.length < 32) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET is missing or shorter than 32 characters");
+    }
+    // Local development only. Production refuses to run without a real secret.
+    return new TextEncoder().encode(`local-dev-only-insecure-secret-0000000000:${purpose}`);
+  }
+  // Different key per purpose, so a reset token can never be used as a login.
+  return new TextEncoder().encode(`${raw}:${purpose}`);
+}
+
+export interface SessionInfo {
+  sessionId: string;
   userId: string;
-  artistId: string;
-  username: string;
   role: "ARTIST" | "ADMIN";
+  artistId: string | null;
+  username: string | null;
 }
 
-export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ ...payload })
+/** Create a session row and the bearer token that points to it. */
+export async function createSession(userId: string, userAgent?: string | null): Promise<string> {
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const session = await prisma.session.create({
+    data: { userId, userAgent: userAgent?.slice(0, 250) ?? null, expiresAt },
+  });
+  return new SignJWT({ sid: session.id })
     .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuer(ISSUER)
+    .setAudience(SESSION_AUDIENCE)
     .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(secret);
+    .setExpirationTime(expiresAt)
+    .sign(getSecret("session"));
 }
 
-export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+function bearerToken(req: Request): string | null {
+  const auth = req.headers.get("authorization");
+  if (!auth || !auth.startsWith("Bearer ")) return null;
+  const token = auth.slice(7).trim();
+  return token || null;
+}
+
+/** Resolve the session for this request, or null. Never reads cookies. */
+export async function getSession(req: Request): Promise<SessionInfo | null> {
+  const token = bearerToken(req);
+  if (!token) return null;
+
+  let sid: string;
+  let sub: string;
   try {
-    const { payload } = await jwtVerify(token, secret);
-    return payload as unknown as SessionPayload;
+    const { payload } = await jwtVerify(token, getSecret("session"), {
+      issuer: ISSUER,
+      audience: SESSION_AUDIENCE,
+    });
+    if (typeof payload.sid !== "string" || typeof payload.sub !== "string") return null;
+    sid = payload.sid;
+    sub = payload.sub;
   } catch {
     return null;
   }
+
+  const session = await prisma.session.findUnique({
+    where: { id: sid },
+    include: {
+      user: {
+        select: {
+          id: true,
+          role: true,
+          status: true,
+          artistProfile: { select: { id: true, username: true } },
+        },
+      },
+    },
+  });
+
+  if (!session || session.userId !== sub) return null;
+  if (session.revokedAt || session.expiresAt.getTime() < Date.now()) return null;
+  if (session.user.status !== "ACTIVE") return null;
+
+  return {
+    sessionId: session.id,
+    userId: session.user.id,
+    role: session.user.role,
+    artistId: session.user.artistProfile?.id ?? null,
+    username: session.user.artistProfile?.username ?? null,
+  };
 }
 
-/**
- * Reads the session from:
- * 1. Authorization: Bearer <token>  header  (used by multi-account tabs via localStorage)
- * 2. bma_session cookie              (used by default single-account flow)
- *
- * Header takes precedence so a tab with ?account=b never accidentally uses
- * another tab's cookie session.
- */
-export async function getSession(): Promise<SessionPayload | null> {
-  // 1. Try Authorization header (multi-account localStorage tokens)
-  try {
-    const headerStore = await headers();
-    const auth = headerStore.get("authorization");
-    if (auth?.startsWith("Bearer ")) {
-      const token = auth.slice(7);
-      const session = await verifySessionToken(token);
-      if (session) return session;
-    }
-  } catch {
-    // headers() throws outside of a request context — ignore
-  }
+export async function revokeSession(sessionId: string) {
+  await prisma.session.updateMany({
+    where: { id: sessionId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+}
 
-  // 2. Fall back to cookie
+/** Log a user out everywhere (optionally keeping the current tab logged in). */
+export async function revokeAllSessions(userId: string, exceptSessionId?: string) {
+  await prisma.session.updateMany({
+    where: {
+      userId,
+      revokedAt: null,
+      ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}),
+    },
+    data: { revokedAt: new Date() },
+  });
+}
+
+// ─── Password reset tokens ───────────────────────────────────────────────────
+
+/** Fingerprint of the current password hash: the token dies once the password changes. */
+function passwordFingerprint(passwordHash: string) {
+  return createHash("sha256").update(passwordHash).digest("hex").slice(0, 24);
+}
+
+export async function signResetToken(userId: string, passwordHash: string): Promise<string> {
+  return new SignJWT({ pf: passwordFingerprint(passwordHash) })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuer(ISSUER)
+    .setAudience(RESET_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime("15m")
+    .sign(getSecret("reset"));
+}
+
+/** Returns the userId if the token is valid and unused, otherwise null. */
+export async function verifyResetToken(token: string): Promise<string | null> {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    if (!token) return null;
-    return verifySessionToken(token);
+    const { payload } = await jwtVerify(token, getSecret("reset"), {
+      issuer: ISSUER,
+      audience: RESET_AUDIENCE,
+    });
+    if (typeof payload.sub !== "string" || typeof payload.pf !== "string") return null;
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, passwordHash: true },
+    });
+    if (!user || passwordFingerprint(user.passwordHash) !== payload.pf) return null;
+    return user.id;
   } catch {
     return null;
   }

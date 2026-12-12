@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import { Ban, ChevronLeft, ChevronRight, ExternalLink, UsersRound } from "lucide-react";
+import {
+  api, errMsg, fmtDay, Badge, Btn, Card, Input, SectionTitle,
+  type AvailBlock, type CalEvent,
+} from "../_lib/ui";
+
+/**
+ * Month view by calendar day. No times anywhere — a day can hold several
+ * clients, and the artist decides how many to take.
+ */
+function chipColor(e: CalEvent) {
+  if (e.role === "HELPER") return "bg-violet-200 text-violet-900";
+  if (e.booking.status === "CONFIRMED" || e.booking.status === "COMPLETED") return "bg-emerald-200 text-emerald-900";
+  return "bg-amber-100 text-amber-900";
+}
+
+export default function CalendarTab({
+  calMonth, setCalMonth, calBlocks, calEvents, showToast, reload, openBooking,
+}: {
+  calMonth: Date; setCalMonth: (m: Date) => void; calBlocks: AvailBlock[]; calEvents: CalEvent[];
+  showToast: (m: string) => void; reload: () => void; openBooking: (bookingId: string) => void;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+
+  const year = calMonth.getFullYear();
+  const month = calMonth.getMonth();
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthName = calMonth.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+  const keyOf = (day: number) => `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const eventsOn = (key: string) => calEvents.filter((e) => e.eventDate.startsWith(key));
+  const blocksOn = (key: string) => calBlocks.filter((b) => b.blockDate.startsWith(key));
+
+  async function block(key: string) {
+    const r = await api("/api/availability", "POST", { blockDate: key, reason: reason || null });
+    if (!r.ok) { showToast(errMsg(r, "Could not block day")); return; }
+    setReason("");
+    showToast("Day marked unavailable");
+    reload();
+  }
+  async function unblock(id: string) {
+    const r = await api("/api/availability", "DELETE", { blockId: id });
+    if (!r.ok) { showToast(errMsg(r, "Could not unblock")); return; }
+    reload();
+  }
+
+  const selEvents = selected ? eventsOn(selected) : [];
+  const selBlocks = selected ? blocksOn(selected) : [];
+  const selClients = new Set(selEvents.map((e) => e.booking.id)).size;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <SectionTitle>Calendar</SectionTitle>
+        <div className="ml-auto flex items-center gap-2">
+          <button aria-label="Previous month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month - 1, 1)); }} className="rounded-xl border border-stone-200 p-2 hover:bg-stone-50"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="text-sm font-semibold text-stone-700 w-36 text-center">{monthName}</span>
+          <button aria-label="Next month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month + 1, 1)); }} className="rounded-xl border border-stone-200 p-2 hover:bg-stone-50"><ChevronRight className="h-4 w-4" /></button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+        <Card className="p-3 sm:p-4">
+          <div className="grid grid-cols-7 mb-1">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+              <div key={d} className="text-center text-xs font-semibold text-stone-400 py-1.5">{d}</div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-1">
+            {Array.from({ length: firstDay }).map((_, i) => <div key={`e-${i}`} />)}
+            {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+              const key = keyOf(day);
+              const evs = eventsOn(key);
+              const blocked = blocksOn(key).length > 0;
+              const clients = new Set(evs.map((e) => e.booking.id)).size;
+              const isToday = key === todayStr;
+              const isSel = key === selected;
+              return (
+                <button key={day} onClick={() => setSelected(isSel ? null : key)}
+                  className={`min-h-[72px] rounded-xl border p-1 text-left text-xs transition ${isSel ? "ring-2 ring-[#6b0f2b]" : ""} ${blocked ? "border-red-200 bg-red-50" : isToday ? "border-[#6b0f2b] bg-[#6b0f2b]/5" : evs.length ? "border-emerald-100 bg-white" : "border-stone-100 bg-white/60 hover:border-stone-200"}`}>
+                  <div className="flex items-center justify-between">
+                    <span className={`font-bold ${isToday ? "text-[#6b0f2b]" : "text-stone-700"}`}>{day}</span>
+                    {clients > 1 && <span className="rounded-full bg-[#6b0f2b] px-1.5 text-[10px] font-bold text-white">{clients}</span>}
+                    {blocked && <Ban className="h-3 w-3 text-red-500" />}
+                  </div>
+                  {evs.slice(0, 2).map((e) => (
+                    <div key={e.id} className={`mt-0.5 truncate rounded px-1 text-[10px] ${chipColor(e)}`}>{e.booking.clientName}</div>
+                  ))}
+                  {evs.length > 2 && <div className="mt-0.5 text-[10px] text-stone-500">+{evs.length - 2} more</div>}
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
+        {/* Day panel */}
+        <Card className="p-4 h-fit">
+          {!selected ? (
+            <p className="text-sm text-stone-500">Tap a day to see who is booked and to mark it unavailable.</p>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <p className="font-bold text-stone-900">{fmtDay(selected)}</p>
+                <p className="text-xs text-stone-500">{selClients === 0 ? "Free day" : `${selClients} client${selClients > 1 ? "s" : ""} on this day`}</p>
+              </div>
+              {selEvents.map((e) => (
+                <div key={e.id} className="rounded-xl border border-stone-200 bg-white p-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-stone-900 truncate">{e.booking.clientName}</p>
+                    {e.role === "HELPER" ? <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Helping</span> : <Badge status={e.booking.status} />}
+                  </div>
+                  <p className="text-xs text-stone-500 mt-0.5">{e.title}{e.venue ? ` · ${e.venue}` : ""}</p>
+                  {e.role === "HELPER" && <p className="text-xs text-stone-500">for {e.mainArtist.displayName}</p>}
+                  <div className="mt-1.5 flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1 text-stone-500"><UsersRound className="h-3 w-3" />{e._count.serviceRecords} people/services</span>
+                    {e.role === "MAIN" && (
+                      <button onClick={() => openBooking(e.booking.id)} className="inline-flex items-center gap-1 font-semibold text-[#6b0f2b] hover:underline">Open<ExternalLink className="h-3 w-3" /></button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {selBlocks.map((b) => (
+                <div key={b.id} className="flex items-center justify-between rounded-xl bg-red-50 border border-red-100 px-3 py-2 text-xs text-red-700">
+                  <span>Unavailable{b.reason ? ` · ${b.reason}` : ""}</span>
+                  <button onClick={() => unblock(b.id)} className="font-semibold hover:underline">Unblock</button>
+                </div>
+              ))}
+              {selBlocks.length === 0 && (
+                <div className="space-y-2 pt-2 border-t border-stone-100">
+                  <Input placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <Btn variant="ghost" className="w-full" onClick={() => block(selected)}><Ban className="h-3.5 w-3.5" />Mark day unavailable</Btn>
+                  <p className="text-[11px] text-stone-400">Clients can&apos;t send enquiries for unavailable days.</p>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className="flex flex-wrap gap-4 text-xs text-stone-600">
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-emerald-200" />Confirmed</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-amber-100 border border-amber-200" />Enquiry / not confirmed</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-violet-200" />Helping another artist</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-red-100 border border-red-200" />Unavailable</span>
+        <span className="flex items-center gap-1.5"><span className="rounded-full bg-[#6b0f2b] px-1.5 text-[10px] font-bold text-white">2</span>Clients that day</span>
+      </div>
+    </div>
+  );
+}

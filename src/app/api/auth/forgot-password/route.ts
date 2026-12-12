@@ -1,31 +1,31 @@
 import { NextResponse } from "next/server";
-import { SignJWT } from "jose";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { sendBrevoEmail } from "@/lib/brevo";
+import { signResetToken } from "@/lib/auth";
+import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
+import { clientIp, jsonError, parseBody } from "@/lib/api";
+import { rateLimit } from "@/lib/rateLimit";
 
-const secret = new TextEncoder().encode(
-  process.env.JWT_SECRET || "dev-secret-change-in-production-min-32-chars"
-);
+const schema = z.object({ email: z.string().trim().toLowerCase().email("Enter a valid email") });
+const GENERIC = { ok: true, message: "If an account exists with that email, a reset link has been sent." };
 
 export async function POST(req: Request) {
-  const { email } = await req.json();
-  if (!email) return NextResponse.json({ error: "Email is required" }, { status: 400 });
+  const body = await parseBody(req, schema);
+  if (!body.ok) return body.res;
+  const { email } = body.data;
 
-  const user = await prisma.user.findUnique({ where: { email: String(email).trim() } });
-  // Always return ok to prevent email enumeration
-  if (!user) {
-    return NextResponse.json({
-      ok: true,
-      message: "If an account exists with that email, a reset link has been sent.",
-    });
-  }
+  const [ipOk, emailOk] = await Promise.all([
+    rateLimit(`forgot:ip:${clientIp(req)}`, 10, 60 * 60),
+    rateLimit(`forgot:email:${email}`, 3, 60 * 60),
+  ]);
+  if (!ipOk) return jsonError("Too many requests. Please try again later.", 429);
+  // Per-email limit: answer the same way so it can't be used to probe accounts.
+  if (!emailOk) return NextResponse.json(GENERIC);
 
-  const resetToken = await new SignJWT({ userId: user.id, purpose: "password-reset" })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("15m")
-    .sign(secret);
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) return NextResponse.json(GENERIC);
 
+  const resetToken = await signResetToken(user.id, user.passwordHash);
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   const resetUrl = `${baseUrl}/reset-password?token=${encodeURIComponent(resetToken)}`;
 
@@ -33,11 +33,8 @@ export async function POST(req: Request) {
     toEmail: user.email,
     toName: user.fullName,
     subject: "Reset your Shringar Book password",
-    htmlContent: `<p>Hi ${user.fullName},</p><p>Click the link below to reset your password (valid for 15 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+    htmlContent: `<p>Hi ${escapeHtml(user.fullName)},</p><p>Click the link below to reset your password (valid for 15 minutes, works once):</p><p><a href="${escapeHtml(resetUrl)}">Reset my password</a></p>`,
   });
 
-  return NextResponse.json({
-    ok: true,
-    message: "If an account exists with that email, a reset link has been sent.",
-  });
+  return NextResponse.json(GENERIC);
 }
