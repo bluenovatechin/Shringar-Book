@@ -224,14 +224,19 @@ export function Modal({ children, onClose, wide = false }: { children: React.Rea
 }
 
 /** Horizontal, scrollable segmented control (thumb-friendly). */
-export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { key: T; label: string; count?: number }[] }) {
+export function Segmented<T extends string>({ value, onChange, options, tone = "light" }: { value: T; onChange: (v: T) => void; options: { key: T; label: string; count?: number }[]; tone?: "light" | "dark" }) {
+  const on = tone === "dark" ? "bg-white text-[#6b0f2b] shadow-sm" : "bg-[#6b0f2b] text-white shadow-sm";
+  const off = tone === "dark" ? "bg-white/10 text-amber-50 hover:bg-white/20" : "border border-stone-200 bg-white text-stone-600 hover:border-stone-300";
+  const onCount = tone === "dark" ? "text-[#6b0f2b]/60" : "text-white/70";
+  const offCount = tone === "dark" ? "text-amber-50/60" : "text-stone-400";
   return (
     <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
       <div className="inline-flex gap-1.5">
         {options.map((o) => (
           <button key={o.key} type="button" onClick={() => onChange(o.key)}
-            className={`whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition ${value === o.key ? "bg-[#6b0f2b] text-white shadow-sm" : "border border-stone-200 bg-white text-stone-600"}`}>
-            {o.label}{o.count !== undefined && <span className={`ml-1 ${value === o.key ? "text-white/70" : "text-stone-400"}`}>{o.count}</span>}
+            aria-pressed={value === o.key}
+            className={`min-h-9 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition ${value === o.key ? on : off}`}>
+            {o.label}{o.count !== undefined && <span className={`ml-1 ${value === o.key ? onCount : offCount}`}>{o.count}</span>}
           </button>
         ))}
       </div>

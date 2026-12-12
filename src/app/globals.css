@@ -54,3 +54,19 @@ body {
   outline: 2px solid #c8963e;
   outline-offset: 2px;
 }
+
+/* Responsive safety rules
+   - Grid children may shrink to the screen: a long word or a scrolling row of
+     chips can never stretch the page wider than the phone.
+   - Long words/links wrap instead of pushing the layout sideways. */
+.grid > * {
+  min-width: 0;
+}
+body {
+  overflow-wrap: break-word;
+}
+img,
+svg,
+video {
+  max-width: 100%;
+}

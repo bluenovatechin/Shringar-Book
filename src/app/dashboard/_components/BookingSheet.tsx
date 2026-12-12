@@ -7,8 +7,8 @@ import {
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
-import { canTransition } from "@/lib/bookingStatus";
 import PeopleServices from "./PeopleServices";
+import StatusPanel from "./StatusPanel";
 import {
   api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, DatesPicker, Input, Modal, SameDayList, Segmented, Select, Textarea, fieldCls,
   type BookingItem, type CollabItem, type Quotation, type RecordItem, type SameDayItem, type ServiceItem,
@@ -21,26 +21,6 @@ import {
  */
 
 type Section = "details" | "people" | "quote" | "payments" | "helpers";
-
-const STATUS_ACTIONS: { to: string; label: string; variant: "primary" | "ghost" | "danger" }[] = [
-  { to: "CONFIRMED", label: "Confirm booking", variant: "primary" },
-  { to: "COMPLETED", label: "Mark completed", variant: "primary" },
-  { to: "UNDER_REVIEW", label: "Mark reviewing", variant: "ghost" },
-  { to: "CONFIRMED", label: "Undo completed", variant: "ghost" },
-  { to: "NEW_ENQUIRY", label: "Reopen", variant: "ghost" },
-  { to: "REJECTED", label: "Reject", variant: "ghost" },
-  { to: "CANCELLED", label: "Cancel booking", variant: "danger" },
-];
-
-function actionsFor(status: string) {
-  return STATUS_ACTIONS.filter((a) => {
-    if (!canTransition(status, a.to)) return false;
-    if (a.label === "Undo completed") return status === "COMPLETED";
-    if (a.label === "Confirm booking") return status !== "COMPLETED";
-    if (a.to === "UNDER_REVIEW") return status === "NEW_ENQUIRY";
-    return true;
-  });
-}
 
 // ─── Quotation editor ────────────────────────────────────────────────────────
 interface QItem { serviceName: string; participant: string; quantity: number; unitPrice: number }
@@ -216,7 +196,8 @@ export default function BookingSheet({
   const invoiced = liveInvoices.reduce((s, i) => s + i.grandTotal, 0);
   const paid = liveInvoices.reduce((s, i) => s + i.amountPaid, 0);
   const currentQuotes = quotes.filter((q) => q.status !== "REVISED");
-  const latestQuote = currentQuotes[0];
+  // Use the list's copy of the latest quote until the full list has loaded.
+  const latestQuote = currentQuotes[0] ?? b.quotations.find((q) => q.status !== "REVISED");
   const myInvites = sentInvites.filter((i) => i.event.booking?.id === b.id);
   const expected = latestQuote?.totalAmount ?? invoiced;
 
@@ -383,7 +364,7 @@ export default function BookingSheet({
             <a href={buildWhatsAppShareUrl(b.clientPhone, `Hello ${b.clientName},`)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp client" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><MessageCircle className="h-5 w-5" /></a>
           </div>
           <div className="px-4 pb-3">
-            <Segmented value={section} onChange={setSection} options={tabs} />
+            <Segmented value={section} onChange={setSection} options={tabs} tone="dark" />
           </div>
         </div>
 
@@ -392,21 +373,8 @@ export default function BookingSheet({
           {/* ── DETAILS ── */}
           {section === "details" && (
             <>
-              <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge status={b.status} />
-                  <span className="text-xs text-stone-400">Received {fmt(b.createdAt)}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {actionsFor(b.status).map((a) => (
-                    <Btn key={a.label} variant={a.variant} disabled={busy}
-                      className={a.label === "Confirm booking" || a.label === "Mark completed" ? "col-span-2" : ""}
-                      onClick={() => { if (a.to === "CANCELLED" && !confirm("Cancel this booking? Its helpers are released.")) return; void changeStatus(a.to); }}>
-                      {a.label}
-                    </Btn>
-                  ))}
-                </div>
-              </div>
+              <StatusPanel status={b.status} busy={busy} eventsCount={b.events.length}
+                onChange={(to) => void changeStatus(to)} onQuote={() => setSection("quote")} />
 
               <div className="grid grid-cols-3 gap-2">
                 {[["Budget", b.budget != null ? fmtMoney(b.budget) : "—"], ["Quote", latestQuote ? fmtMoney(latestQuote.totalAmount) : "—"], ["Paid", fmtMoney(paid)]].map(([k, v]) => (
@@ -444,6 +412,7 @@ export default function BookingSheet({
                     {(b.eventAddress || b.city) && <div className="flex gap-2"><MapPin className="h-4 w-4 mt-0.5 text-stone-400 shrink-0" /><span className="text-stone-800">{[b.eventAddress, b.city].filter(Boolean).join(", ")}</span></div>}
                     {b.requirements && <div><dt className="text-xs text-stone-400">Requirements</dt><dd className="whitespace-pre-line text-stone-700">{b.requirements}</dd></div>}
                     {b.notes && <div><dt className="text-xs text-stone-400">Private notes</dt><dd className="whitespace-pre-line text-stone-700">{b.notes}</dd></div>}
+                    <p className="text-xs text-stone-400">Enquiry received {fmt(b.createdAt)}</p>
                   </dl>
                 )}
               </div>

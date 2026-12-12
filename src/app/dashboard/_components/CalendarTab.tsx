@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, ExternalLink, UsersRound } from "lucide-react";
 import {
-  api, errMsg, fmtDay, Badge, Btn, Card, Input, SectionTitle,
+  api, errMsg, fmtDay, Badge, Btn, Card, Input,
   type AvailBlock, type CalEvent,
 } from "../_lib/ui";
 
@@ -57,16 +57,16 @@ export default function CalendarTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <SectionTitle>Calendar</SectionTitle>
-        <div className="ml-auto flex items-center gap-2">
-          <button aria-label="Previous month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month - 1, 1)); }} className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white"><ChevronLeft className="h-4 w-4" /></button>
-          <span className="text-sm font-semibold text-stone-700 w-32 sm:w-36 text-center">{monthName}</span>
-          <button aria-label="Next month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month + 1, 1)); }} className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white"><ChevronRight className="h-4 w-4" /></button>
-        </div>
+      {/* Month switcher — full width on phones */}
+      <div className="flex items-center gap-2">
+        <button aria-label="Previous month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month - 1, 1)); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white hover:bg-stone-50"><ChevronLeft className="h-5 w-5" /></button>
+        <p className="min-w-0 flex-1 truncate text-center text-base font-bold text-stone-900 md:flex-none md:text-left md:text-lg">{monthName}</p>
+        <button aria-label="Next month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month + 1, 1)); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white hover:bg-stone-50"><ChevronRight className="h-5 w-5" /></button>
+        <button onClick={() => { const n = new Date(); setSelected(todayStr); setCalMonth(new Date(n.getFullYear(), n.getMonth(), 1)); }}
+          className="h-11 shrink-0 rounded-full border border-stone-200 bg-white px-4 text-sm font-semibold text-[#6b0f2b] hover:bg-stone-50 md:ml-auto">Today</button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="p-2 sm:p-4">
           <div className="grid grid-cols-7 mb-1">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (

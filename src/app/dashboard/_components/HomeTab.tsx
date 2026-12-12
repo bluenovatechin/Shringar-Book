@@ -244,10 +244,10 @@ export default function HomeTab({
       {/* One set of blocks, arranged by screen size:
           phones/tablets → greeting, numbers + invitations, list, share link
           laptops        → list on the left; numbers, invitations, share link on the right */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-6 lg:[grid-template-areas:'greet_greet'_'list_top'_'list_share']">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-6 lg:[grid-template-areas:'greet_greet'_'list_top'_'list_share']">
         <div className="lg:[grid-area:greet]">
           <p className="text-sm text-stone-500">Namaste,</p>
-          <p className="text-2xl font-bold leading-tight text-stone-900 md:text-3xl">{profile.displayName}</p>
+          <p className="text-2xl font-bold leading-tight text-stone-900 break-words md:text-3xl">{profile.displayName}</p>
         </div>
         <div className="space-y-5 lg:[grid-area:top]">
           {stats}
