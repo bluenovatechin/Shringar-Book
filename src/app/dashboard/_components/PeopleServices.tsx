@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Edit3, Plus, Trash2, UserRound, XCircle } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
 import {
-  api, errMsg, fmtDay, fmtMoney, Badge, Btn, Input, Select,
+  api, errMsg, fmtDay, fmtMoney, fieldCls, Badge, Btn, Input, Select,
   type BookingEvent, type RecordItem, type ServiceItem,
 } from "../_lib/ui";
 
@@ -48,7 +48,7 @@ function ServiceSelect({ value, onChange, services }: { value: string; onChange:
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 focus:border-[#6b0f2b] focus:outline-none"
+      className={fieldCls}
     >
       <option value="">Choose service…</option>
       {mine.length > 0 && (
@@ -214,7 +214,7 @@ export default function PeopleServices({ mode, bookingId, events, services, myAr
           <button onClick={approveAllPending} className="font-semibold text-emerald-700 hover:underline">Approve all</button>
         )}
         <span className="ml-auto">
-          <Btn variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" />Add person</Btn>
+          <Btn size="sm" onClick={() => setAdding((v) => !v)}><Plus className="h-3.5 w-3.5" />Add person</Btn>
         </span>
       </div>
 
@@ -246,7 +246,7 @@ export default function PeopleServices({ mode, bookingId, events, services, myAr
                   />
                   {row.serviceName === CUSTOM && (
                     <input value={row.customName} onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, customName: e.target.value } : x)))}
-                      placeholder="Service name" className="mt-1 w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm" />
+                      placeholder="Service name" className={`mt-1 ${fieldCls}`} />
                   )}
                 </div>
                 <Input className="col-span-4 sm:col-span-2" label={idx === 0 ? "Qty" : undefined} type="number" min={1} value={String(row.quantity)}
@@ -262,7 +262,7 @@ export default function PeopleServices({ mode, bookingId, events, services, myAr
             ))}
             <button onClick={() => setRows((p) => [...p, { serviceName: "", customName: "", quantity: 1, rate: 0 }])} className="text-xs font-semibold text-[#6b0f2b] hover:underline">+ Another service for this person</button>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Btn onClick={save} disabled={saving}>{saving ? "Saving…" : "Save person"}</Btn>
             <Btn variant="ghost" onClick={() => { resetForm(false); setAdding(false); }}>Close</Btn>
             {mode === "helper" && <p className="text-xs text-stone-500 self-center">The main artist will see and approve these.</p>}
@@ -298,27 +298,27 @@ export default function PeopleServices({ mode, bookingId, events, services, myAr
                         {rec.approvalStatus !== "APPROVED" && <Badge status={rec.approvalStatus} />}
                         <span className="ml-auto flex items-center gap-1">
                           {mode === "main" && rec.approvalStatus !== "APPROVED" && (
-                            <button onClick={() => decide(rec, "APPROVE")} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-emerald-700 hover:bg-emerald-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
+                            <button onClick={() => decide(rec, "APPROVE")} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-emerald-50 px-3 font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
                           )}
                           {mode === "main" && rec.approvalStatus === "PENDING" && (
-                            <button onClick={() => decide(rec, "REJECT")} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-red-600 hover:bg-red-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
+                            <button onClick={() => decide(rec, "REJECT")} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-red-50 px-3 font-semibold text-red-600"><XCircle className="h-3.5 w-3.5" />Reject</button>
                           )}
                           {canChange(rec) && (
                             <>
-                              <button aria-label="Edit" onClick={() => { setEditing(rec); setEditForm({ participant: rec.participant ?? "", serviceName: rec.serviceName, quantity: rec.quantity, actualAmount: rec.actualAmount }); }} className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"><Edit3 className="h-3.5 w-3.5" /></button>
-                              <button aria-label="Remove" onClick={() => remove(rec)} className="rounded-lg p-1.5 text-red-400 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+                              <button aria-label="Edit" onClick={() => { setEditing(rec); setEditForm({ participant: rec.participant ?? "", serviceName: rec.serviceName, quantity: rec.quantity, actualAmount: rec.actualAmount }); }} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700"><Edit3 className="h-3.5 w-3.5" /></button>
+                              <button aria-label="Remove" onClick={() => remove(rec)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-400 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
                             </>
                           )}
                         </span>
                         {editing?.id === rec.id && (
-                          <div className="basis-full grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg bg-stone-50 p-2 mt-1">
-                            <Input value={editForm.participant} onChange={(e) => setEditForm((p) => ({ ...p, participant: e.target.value }))} placeholder="Person" />
+                          <div className="basis-full grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-xl bg-stone-50 p-3 mt-1">
+                            <Input className="col-span-2 sm:col-span-1" value={editForm.participant} onChange={(e) => setEditForm((p) => ({ ...p, participant: e.target.value }))} placeholder="Person" />
                             <Input value={editForm.serviceName} onChange={(e) => setEditForm((p) => ({ ...p, serviceName: e.target.value }))} placeholder="Service" className="sm:col-span-2" />
                             <Input type="number" min={1} value={String(editForm.quantity)} onChange={(e) => setEditForm((p) => ({ ...p, quantity: Number(e.target.value) }))} />
                             <Input type="number" min={0} value={String(editForm.actualAmount)} onChange={(e) => setEditForm((p) => ({ ...p, actualAmount: Number(e.target.value) }))} />
-                            <div className="col-span-2 sm:col-span-5 flex gap-2">
-                              <Btn className="!py-1.5 !text-xs" onClick={saveEdit}>Save</Btn>
-                              <Btn variant="ghost" className="!py-1.5 !text-xs" onClick={() => setEditing(null)}>Cancel</Btn>
+                            <div className="col-span-2 sm:col-span-5 grid grid-cols-2 gap-2 sm:flex">
+                              <Btn size="sm" onClick={saveEdit}>Save</Btn>
+                              <Btn size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Btn>
                             </div>
                           </div>
                         )}

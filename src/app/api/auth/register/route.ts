@@ -11,7 +11,11 @@ import { rateLimit } from "@/lib/rateLimit";
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   email: z.string().trim().toLowerCase().email().max(200),
-  phone: z.string().trim().min(10).max(15).regex(/^\+?[0-9]+$/, "Phone number must contain only digits"),
+  // Store the plain 10-digit mobile number so login works however it is typed.
+  phone: z
+    .string()
+    .transform((v) => v.replace(/\D/g, "").replace(/^(?:91|0)(?=\d{10}$)/, ""))
+    .pipe(z.string().regex(/^\d{10,13}$/, "Enter a valid mobile number")),
   username: z
     .string()
     .trim()

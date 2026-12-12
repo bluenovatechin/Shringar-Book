@@ -41,7 +41,7 @@ function LoginForm() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-8 shadow-md">
+      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-5 sm:p-8 shadow-md">
         <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
           <Sparkles className="h-5 w-5" />
           <span>Shringar Book</span>
@@ -63,11 +63,13 @@ function LoginForm() {
             <label className="block text-sm font-medium text-stone-700">Email or Mobile Number</label>
             <input
               type="text"
+              autoComplete="username"
+              autoCapitalize="none"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="you@example.com or 9876543210"
-              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#6b0f2b] focus:ring-2 focus:ring-[#6b0f2b]/10"
+              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b] focus:ring-2 focus:ring-[#6b0f2b]/10"
             />
           </div>
           <div>
@@ -80,10 +82,11 @@ function LoginForm() {
             <div className="relative mt-1">
               <input
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#6b0f2b] focus:ring-2 focus:ring-[#6b0f2b]/10"
+                className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 pr-10 text-base sm:text-sm outline-none focus:border-[#6b0f2b] focus:ring-2 focus:ring-[#6b0f2b]/10"
               />
               <button
                 type="button"
@@ -98,7 +101,7 @@ function LoginForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#6b0f2b] py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c] disabled:opacity-50 transition"
+            className="w-full min-h-12 rounded-xl bg-[#6b0f2b] py-2.5 text-base font-semibold text-white hover:bg-[#4a081c] disabled:opacity-50 transition"
           >
             {loading ? "Signing in..." : "Sign In"}
           </button>

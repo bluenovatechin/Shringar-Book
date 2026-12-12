@@ -3,14 +3,15 @@ import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase,
-  MessageCircle, UserCog, Bell, Plus,
-  Copy, Check, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, AlertCircle, TrendingUp, Link2, UserPlus,
+  Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
+  MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
+  CheckCircle2, XCircle, FileText, UserPlus,
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
-import BookingsTab from "./_components/BookingsTab";
+import HomeTab, { helperJobs } from "./_components/HomeTab";
+import BookingSheet from "./_components/BookingSheet";
+import HelperJobSheet from "./_components/HelperJobSheet";
 import ClientsTab from "./_components/ClientsTab";
 import CalendarTab from "./_components/CalendarTab";
 import {
@@ -24,22 +25,20 @@ async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T |
   try { const t = await res.text(); return t.trim() ? (JSON.parse(t) as T) : null; } catch { return null; }
 }
 
-const NAV: [NavSection, string, typeof Home][] = [
-  ["overview", "Overview", Home],
-  ["bookings", "Bookings", Calendar],
-  ["clients", "Clients", Users],
-  ["calendar", "Calendar", Calendar],
-  ["services", "Services", Briefcase],
-  ["collaborations", "Helpers", Users],
-  ["billing", "Billing", IndianRupee],
-  ["profile", "Profile", UserCog],
-];
-
 // --- Main Component -----------------------------------------------------------
+const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
+  ["home", "Home", Home],
+  ["calendar", "Calendar", Calendar],
+  ["clients", "Clients", Users],
+  ["more", "More", Menu],
+];
+const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "billing", "profile"];
+
 function ArtistDashboardInner() {
   const router = useRouter();
-  const [nav, setNav] = useState<NavSection>("overview");
-  const [focusBookingId, setFocusBookingId] = useState<string | null>(null);
+  const [nav, setNav] = useState<NavSection>("home");
+  const [sheet, setSheet] = useState<{ bookingId: string } | null>(null);
+  const [helperSheet, setHelperSheet] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [clients, setClients] = useState<ClientItem[]>([]);
@@ -51,7 +50,6 @@ function ArtistDashboardInner() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
-  const [copied, setCopied] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [calMonth, setCalMonth] = useState<Date>(() => {
     const n = new Date();
@@ -123,7 +121,6 @@ function ArtistDashboardInner() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, goToLogin);
   }, [goToLogin]);
 
-  // Calendar data when the calendar is open / month changes.
   useEffect(() => {
     if (nav !== "calendar") return;
     let cancelled = false;
@@ -134,8 +131,7 @@ function ArtistDashboardInner() {
     return () => { cancelled = true; };
   }, [nav, calMonth]);
 
-  // Live-ish updates: refresh every 60s while this tab is visible, and right
-  // away when the user comes back to the tab.
+  // Refresh every 60s while this tab is visible, and when the user returns to it.
   useEffect(() => {
     const tick = () => { if (document.visibilityState === "visible") void loadAll(true); };
     const id = setInterval(tick, 60000);
@@ -143,11 +139,9 @@ function ArtistDashboardInner() {
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
   }, [loadAll]);
 
-  const openBooking = useCallback((bookingId: string) => {
-    setFocusBookingId(bookingId);
-    setNav("bookings");
-    window.scrollTo({ top: 0 });
-  }, []);
+  const openBooking = useCallback((bookingId: string) => setSheet({ bookingId }), []);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const closeHelperSheet = useCallback(() => setHelperSheet(null), []);
 
   async function logout() {
     await authFetch("/api/auth/logout", { method: "POST" }).catch(() => null);
@@ -164,12 +158,18 @@ function ArtistDashboardInner() {
     }
   }
 
+  function go(section: NavSection) {
+    setNav(section);
+    setShowNotifs(false);
+    window.scrollTo({ top: 0 });
+  }
+
   if (loading || !profile) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-shringar-pattern">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-shringar-pattern">
         <div className="text-center space-y-3">
           <Sparkles className="h-10 w-10 text-[#c8963e] mx-auto animate-pulse" />
-          <p className="text-stone-500 text-sm">Loading your CRM...</p>
+          <p className="text-stone-500 text-sm">Loading…</p>
         </div>
       </div>
     );
@@ -177,230 +177,177 @@ function ArtistDashboardInner() {
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bookingUrl = typeof window !== "undefined" ? `${window.location.origin}/book/${profile.username}` : `/book/${profile.username}`;
-  const confirmedBookings = bookings.filter((b) => b.status === "CONFIRMED");
-  const newEnquiries = bookings.filter((b) => b.status === "NEW_ENQUIRY");
-  const liveInvoices = invoices.filter((i) => i.status !== "CANCELLED");
-  const totalRevenue = liveInvoices.reduce((s, i) => s + i.grandTotal, 0);
-  const totalCollected = liveInvoices.reduce((s, i) => s + i.amountPaid, 0);
-  const pendingHelperInvites = collabs.receivedInvites.filter((c) => c.status === "PENDING");
+  const sheetBooking = sheet ? bookings.find((b) => b.id === sheet.bookingId) : undefined;
+  const jobs = helperJobs(collabs);
+  const sheetJob = helperSheet ? jobs.find((j) => j.key === helperSheet) : undefined;
+  const pendingInvites = collabs.receivedInvites.filter((i) => i.status === "PENDING").length;
+  const activeBottom = MORE_SECTIONS.includes(nav) ? "more" : nav;
 
   return (
-    <div className="min-h-screen bg-shringar-pattern text-[#2a181d]">
+    <div className="min-h-[100dvh] bg-shringar-pattern text-[#2a181d]">
       {toast && (
-        <div role="status" className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-2xl bg-[#6b0f2b] px-5 py-3 text-sm font-semibold text-white shadow-xl max-w-[90vw] text-center">
+        <div role="status" className="fixed left-1/2 z-[80] -translate-x-1/2 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] md:bottom-6 rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white shadow-xl max-w-[90vw] text-center">
           {toast}
         </div>
       )}
 
-      <header className="sticky top-0 z-30 border-b border-[#c8963e]/30 bg-[#6b0f2b]/95 backdrop-blur-md text-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <Link href="/" className="flex items-center gap-2 font-bold text-amber-100">
+      {/* Top bar */}
+      <header className="sticky top-0 z-30 bg-[#6b0f2b] text-white pt-[env(safe-area-inset-top)] shadow-sm">
+        <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 h-14">
+          <button onClick={() => go("home")} className="flex items-center gap-2 font-bold text-amber-100">
             <Sparkles className="h-5 w-5 text-[#c8963e]" />
-            <span className="hidden sm:inline">Shringar Book</span>
-          </Link>
-          <nav className="hidden md:flex items-center gap-1">
-            {NAV.map(([k, label, Icon]) => (
-              <button key={k} onClick={() => { setNav(k); setFocusBookingId(null); }}
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${nav === k ? "bg-white/20 text-white" : "text-amber-100/70 hover:bg-white/10 hover:text-white"}`}>
-                <Icon className="h-3.5 w-3.5" />{label}
+            <span className="text-base">Shringar</span>
+          </button>
+          <nav className="hidden md:flex items-center gap-1 ml-4">
+            {BOTTOM_NAV.map(([k, label, Icon]) => (
+              <button key={k} onClick={() => go(k)}
+                className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition ${activeBottom === k ? "bg-white/20 text-white" : "text-amber-100/70 hover:bg-white/10"}`}>
+                <Icon className="h-4 w-4" />{label}
               </button>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
-            {/* Which account THIS tab is using */}
-            <span className="rounded-lg bg-white/10 px-2 py-1 text-xs text-amber-100" title={profile.user.email}>@{profile.username}</span>
-            <button
-              onClick={() => window.open("/login", "_blank", "noopener")}
-              title="Log in another account in a new tab"
-              className="hidden sm:flex items-center gap-1 rounded-xl border border-white/20 px-2.5 py-1.5 text-xs font-semibold text-amber-100 hover:bg-white/10">
-              <UserPlus className="h-3.5 w-3.5" />Account
-            </button>
+          <div className="ml-auto flex items-center gap-1">
+            <span className="max-w-[9rem] truncate rounded-full bg-white/10 px-3 py-1 text-xs text-amber-100" title={`This tab is logged in as ${profile.user.email}`}>@{profile.username}</span>
             <div className="relative">
-              <button onClick={openNotifications} aria-label="Notifications" className="relative rounded-xl p-2 hover:bg-white/10">
-                <Bell className="h-4 w-4 text-amber-100" />
-                {unreadCount > 0 && <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center">{unreadCount}</span>}
+              <button onClick={openNotifications} aria-label="Notifications" className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">
+                <Bell className="h-5 w-5 text-amber-100" />
+                {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 h-4 min-w-4 px-1 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center">{unreadCount}</span>}
               </button>
               {showNotifs && (
-                <div className="absolute right-0 top-10 w-80 rounded-2xl border border-stone-200 bg-white shadow-xl z-50 text-stone-900">
-                  <div className="p-3 border-b border-stone-100 flex items-center justify-between">
-                    <span className="text-sm font-bold">Notifications</span>
-                    <button aria-label="Close" onClick={() => setShowNotifs(false)}><X className="h-4 w-4 text-stone-400" /></button>
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowNotifs(false)} />
+                  <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-80 z-50 rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl">
+                    <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
+                      <span className="text-sm font-bold">Notifications</span>
+                      <button aria-label="Close" onClick={() => setShowNotifs(false)} className="flex h-9 w-9 items-center justify-center"><X className="h-4 w-4 text-stone-400" /></button>
+                    </div>
+                    <div className="max-h-[60dvh] overflow-y-auto divide-y divide-stone-50">
+                      {notifications.length === 0 ? <p className="p-6 text-center text-sm text-stone-400">All caught up!</p> : notifications.map((n) => (
+                        <div key={n.id} className={`px-4 py-3 ${!n.isRead ? "bg-amber-50" : ""}`}>
+                          <p className="text-sm font-semibold text-stone-800">{n.title}</p>
+                          <p className="mt-0.5 text-xs text-stone-500">{n.message}</p>
+                          <p className="mt-0.5 text-[10px] text-stone-400">{fmt(n.createdAt)}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-stone-50">
-                    {notifications.length === 0 ? <p className="p-4 text-xs text-stone-400 text-center">All caught up!</p> : notifications.map((n) => (
-                      <div key={n.id} className={`px-4 py-3 ${!n.isRead ? "bg-amber-50" : ""}`}>
-                        <p className="text-xs font-semibold text-stone-800">{n.title}</p>
-                        <p className="text-xs text-stone-500 mt-0.5">{n.message}</p>
-                        <p className="text-[10px] text-stone-400 mt-0.5">{fmt(n.createdAt)}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                </>
               )}
             </div>
-            <button onClick={logout} title="Log out this tab only"
-              className="flex items-center gap-1.5 rounded-xl border border-white/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-white/10">
-              <LogOut className="h-3.5 w-3.5" /><span className="hidden sm:inline">Logout</span>
-            </button>
           </div>
-        </div>
-        <div className="flex overflow-x-auto gap-1 px-4 pb-2 md:hidden">
-          {NAV.map(([k, label, Icon]) => (
-            <button key={k} onClick={() => { setNav(k); setFocusBookingId(null); }}
-              className={`flex-shrink-0 flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${nav === k ? "bg-white/20 text-white" : "text-amber-100/60 hover:bg-white/10"}`}>
-              <Icon className="h-3.5 w-3.5" />{label}
-            </button>
-          ))}
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 space-y-6">
-        {nav === "overview" && <OverviewTab profile={profile} bookings={bookings} pendingHelperInvites={pendingHelperInvites} newEnquiries={newEnquiries} confirmedBookings={confirmedBookings} totalRevenue={totalRevenue} totalCollected={totalCollected} bookingUrl={bookingUrl} copied={copied} setCopied={setCopied} setNav={setNav} openBooking={openBooking} showToast={showToast} />}
-        {nav === "bookings" && <BookingsTab key={focusBookingId ?? "all"} bookings={bookings} services={services} myArtistId={profile.id} artistName={profile.displayName} showToast={showToast} reload={reloadEverything} focusBookingId={focusBookingId} />}
-        {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
+      <main className="mx-auto max-w-5xl px-4 pt-4 pb-bottom-nav space-y-5">
+        {nav === "home" && (
+          <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}
+            openBooking={openBooking} openHelperJob={setHelperSheet} />
+        )}
         {nav === "calendar" && <CalendarTab calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
+        {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
+        {nav === "more" && (
+          <MoreMenu
+            profile={profile}
+            pendingInvites={pendingInvites}
+            onGo={go}
+            onAddAccount={() => window.open("/login", "_blank", "noopener")}
+            onLogout={logout}
+          />
+        )}
+        {nav !== "more" && MORE_SECTIONS.includes(nav) && (
+          <button onClick={() => go("more")} className="-mt-1 flex items-center gap-1 text-sm font-semibold text-[#6b0f2b]"><ChevronLeft className="h-4 w-4" />More</button>
+        )}
         {nav === "services" && <ServicesTab services={services} showToast={showToast} reload={() => loadAll(true)} />}
-        {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => setNav("clients")} />}
+        {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
         {nav === "billing" && <BillingTab invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
         {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
       </main>
+
+      {/* Bottom navigation (phones) */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-4">
+          {BOTTOM_NAV.map(([k, label, Icon]) => {
+            const active = activeBottom === k;
+            const badge = k === "more" && pendingInvites > 0 ? pendingInvites : 0;
+            return (
+              <button key={k} onClick={() => go(k)} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : "text-stone-500"}`}>
+                <span className={`flex h-8 w-14 items-center justify-center rounded-full transition ${active ? "bg-[#6b0f2b]/10" : ""}`}><Icon className="h-5 w-5" /></span>
+                {label}
+                {badge > 0 && <span className="absolute top-2 right-[calc(50%-1.5rem)] h-4 min-w-4 rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{badge}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {sheetBooking && (
+        <BookingSheet key={sheetBooking.id} b={sheetBooking} services={services} myArtistId={profile.id} artistName={profile.displayName}
+          sentInvites={collabs.sentInvites} showToast={showToast} reload={reloadEverything} onClose={closeSheet} />
+      )}
+      {sheetJob && (
+        <HelperJobSheet key={sheetJob.key} job={sheetJob} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} onClose={closeHelperSheet} />
+      )}
     </div>
   );
 }
 
-// --- OVERVIEW TAB -------------------------------------------------------------
-function OverviewTab({ profile, bookings, pendingHelperInvites, newEnquiries, confirmedBookings, totalRevenue, totalCollected, bookingUrl, copied, setCopied, setNav, openBooking, showToast }: {
-  profile: Profile; bookings: BookingItem[]; pendingHelperInvites: CollabItem[]; newEnquiries: BookingItem[]; confirmedBookings: BookingItem[]; totalRevenue: number; totalCollected: number; bookingUrl: string; copied: boolean; setCopied: (v: boolean) => void; setNav: (n: NavSection) => void; openBooking: (id: string) => void; showToast: (m: string) => void;
+// --- MORE MENU ----------------------------------------------------------------
+function MoreMenu({ profile, pendingInvites, onGo, onAddAccount, onLogout }: {
+  profile: Profile; pendingInvites: number; onGo: (s: NavSection) => void; onAddAccount: () => void; onLogout: () => void;
 }) {
-  const today = todayKey();
-  const upcoming = bookings
-    .filter((b) => b.status === "CONFIRMED")
-    .flatMap((b) => b.events.filter((e) => e.eventDate.slice(0, 10) >= today).map((e) => ({ b, e })))
-    .sort((x, y) => x.e.eventDate.localeCompare(y.e.eventDate))
-    .slice(0, 6);
+  const items: { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number }[] = [
+    { key: "services", label: "My services & prices", hint: "What you offer and your rates", icon: Briefcase },
+    { key: "billing", label: "All bills & payments", hint: "Every invoice in one list", icon: IndianRupee },
+    { key: "collaborations", label: "Helpers", hint: "Invitations you sent and received", icon: Users, badge: pendingInvites },
+    { key: "profile", label: "Profile & password", hint: "Public profile, phone, security", icon: UserCog },
+  ];
   return (
-    <div className="space-y-6">
-      {/* Stats grid */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { label: "New Enquiries", value: newEnquiries.length, icon: Bell, color: "text-sky-600", bg: "bg-sky-50" },
-          { label: "Confirmed", value: confirmedBookings.length, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Total Invoiced", value: fmtMoney(totalRevenue), icon: TrendingUp, color: "text-[#6b0f2b]", bg: "bg-rose-50" },
-          { label: "Collected", value: fmtMoney(totalCollected), icon: IndianRupee, color: "text-amber-600", bg: "bg-amber-50" },
-        ].map((s) => (
-          <Card key={s.label} className="p-4">
-            <div className={`inline-flex rounded-xl p-2 ${s.bg} mb-3`}>
-              <s.icon className={`h-5 w-5 ${s.color}`} />
-            </div>
-            <p className="text-xs text-stone-500">{s.label}</p>
-            <p className="text-xl font-bold text-stone-900 mt-0.5">{s.value}</p>
-          </Card>
-        ))}
-      </div>
-      {/* Booking link */}
-      <Card className="p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-stone-900">Your Booking Link</p>
-            <p className="text-xs text-stone-500 mt-0.5">Share this on WhatsApp or Instagram so clients can send enquiries directly.</p>
-            <div className="mt-3 flex items-center gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2">
-              <Link2 className="h-3.5 w-3.5 text-stone-400 flex-shrink-0" />
-              <span className="flex-1 truncate text-xs text-stone-600">{bookingUrl}</span>
-              <button onClick={() => { navigator.clipboard.writeText(bookingUrl); setCopied(true); setTimeout(() => setCopied(false), 2000); showToast("Link copied!"); }}
-                className="flex-shrink-0 rounded-lg bg-[#6b0f2b] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4a081c]">
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              </button>
-            </div>
-          </div>
-          <div className="flex-shrink-0 text-right">
-            <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${profile.isPublished ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-              {profile.isPublished ? "Live on Marketplace" : "Profile Hidden"}
-            </span>
-            {profile.isPublished && (
-              <Link href={`/artist/${profile.username}`} target="_blank" className="mt-1.5 flex items-center justify-end gap-1 text-xs text-[#6b0f2b] hover:underline">
-                View profile <ExternalLink className="h-3 w-3" />
-              </Link>
-            )}
-          </div>
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 rounded-2xl bg-white border border-stone-200 p-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-lg font-bold text-[#6b0f2b]">{profile.displayName[0]?.toUpperCase()}</div>
+        <div className="min-w-0">
+          <p className="truncate font-bold text-stone-900">{profile.displayName}</p>
+          <p className="truncate text-xs text-stone-500">@{profile.username} · {profile.user.phone}</p>
         </div>
-      </Card>
-      {/* Quick actions */}
-      <div>
-        <p className="text-xs font-semibold text-stone-500 uppercase tracking-wider mb-3">Quick Actions</p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {([["bookings","View Enquiries",Calendar,"sky"],["clients","Add Client",Users,"teal"],["billing","Create Invoice",IndianRupee,"amber"],["services","Manage Services",Briefcase,"purple"]] as const).map(([section, label, Icon]) => (
-            <button key={section} onClick={() => setNav(section as NavSection)}
-              className="flex flex-col items-center gap-2 rounded-2xl border border-stone-200 bg-white/70 p-4 text-center hover:border-[#c8963e]/40 hover:bg-amber-50/40 transition">
-              <Icon className="h-6 w-6 text-[#6b0f2b]" />
-              <span className="text-xs font-semibold text-stone-700">{label}</span>
+      </div>
+      <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
+        {items.map((it) => (
+          <li key={it.key}>
+            <button onClick={() => onGo(it.key)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
+              <it.icon className="h-5 w-5 text-[#6b0f2b]" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-stone-900">{it.label}</span>
+                <span className="block truncate text-xs text-stone-500">{it.hint}</span>
+              </span>
+              {!!it.badge && <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">{it.badge}</span>}
+              <ChevronRight className="h-5 w-5 text-stone-300" />
             </button>
-          ))}
-        </div>
-      </div>
-      {/* Upcoming events */}
-      {upcoming.length > 0 && (
-        <Card className="p-5">
-          <SectionTitle>Upcoming Events</SectionTitle>
-          <div className="divide-y divide-stone-100">
-            {upcoming.map(({ b, e }) => (
-                  <button key={e.id} onClick={() => openBooking(b.id)} className="w-full text-left flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                    <div className="flex-shrink-0 rounded-xl bg-emerald-50 border border-emerald-100 p-2">
-                      <Calendar className="h-4 w-4 text-emerald-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-stone-900 leading-snug">
-                        {b.clientName} {" · "} {e.title}
-                      </p>
-                      <p className="text-xs text-stone-500 mt-0.5">
-                        {fmtDay(e.eventDate)}{e.venue ? " · " + e.venue : ""}{e._count?.serviceRecords ? ` · ${e._count.serviceRecords} people/services` : ""}
-                      </p>
-                    </div>
-                    <Badge status="CONFIRMED" />
-                  </button>
-            ))}
-          </div>
-        </Card>
-      )}
-      {/* New enquiries alert */}
-      {newEnquiries.length > 0 && (
-        <Card className="p-5 border-sky-200">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertCircle className="h-5 w-5 text-sky-600" />
-            <SectionTitle>New Enquiries Waiting</SectionTitle>
-          </div>
-          <div className="space-y-2">
-            {newEnquiries.slice(0, 3).map((b) => (
-              <div key={b.id} className="flex items-center justify-between rounded-xl bg-sky-50 px-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-stone-900">{b.clientName}</p>
-                  <p className="text-xs text-stone-500">{b.occasion} {" · "} {b.city}</p>
-                </div>
-                <button onClick={() => openBooking(b.id)} className="text-xs font-semibold text-sky-700 hover:underline">Review →</button>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-      {/* Pending helper invitations */}
-      {pendingHelperInvites.length > 0 && (
-        <Card className="p-5 border-amber-200">
-          <div className="flex items-center gap-2 mb-3">
-            <Bell className="h-5 w-5 text-amber-600" />
-            <SectionTitle>Helper Invitations Pending</SectionTitle>
-          </div>
-          <div className="space-y-2">
-            {pendingHelperInvites.map((inv) => (
-              <div key={inv.id} className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3">
-                <div>
-                  <p className="text-sm font-semibold text-stone-900">{inv.event.booking?.clientName ?? "Client"} {" · "} {inv.event.title}</p>
-                  <p className="text-xs text-stone-500">{fmtDay(inv.event.eventDate)} {" · "} {inv.assignedWork}</p>
-                </div>
-                <button onClick={() => setNav("collaborations")} className="text-xs font-semibold text-amber-700 hover:underline">View →</button>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+          </li>
+        ))}
+      </ul>
+      <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
+        {profile.isPublished && (
+          <li>
+            <Link href={`/artist/${profile.username}`} target="_blank" className="flex items-center gap-3 px-4 py-3.5 active:bg-stone-50">
+              <ExternalLink className="h-5 w-5 text-stone-500" /><span className="flex-1 text-[15px] font-semibold text-stone-900">View my public page</span>
+            </Link>
+          </li>
+        )}
+        <li>
+          <button onClick={onAddAccount} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
+            <UserPlus className="h-5 w-5 text-stone-500" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-stone-900">Log in another account</span>
+              <span className="block text-xs text-stone-500">Opens a new tab — this one stays logged in</span>
+            </span>
+          </button>
+        </li>
+        <li>
+          <button onClick={onLogout} className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-red-600 active:bg-red-50">
+            <LogOut className="h-5 w-5" /><span className="text-[15px] font-semibold">Log out of this tab</span>
+          </button>
+        </li>
+      </ul>
     </div>
   );
 }
@@ -686,7 +633,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                 <input value={helperUsername} required placeholder="e.g. priya_artist"
                   onChange={(e) => { setHelperUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "")); setLookupState("idle"); }}
                   onBlur={() => lookupHelper(helperUsername)}
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 pr-36 text-sm focus:border-[#6b0f2b] focus:outline-none" />
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 pr-36 text-base sm:text-sm focus:border-[#6b0f2b] focus:outline-none" />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs">
                   {lookupState === "loading" && <span className="text-stone-400">Looking up…</span>}
                   {lookupState === "found" && <span className="text-emerald-700 font-semibold">✓ {helperName}</span>}
@@ -897,10 +844,10 @@ function BillingTab({ invoices, bookings, profile, showToast, reload }: { invoic
               <div className="space-y-2">
                 {manualItems.map((item, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2">
-                    <input placeholder="Service" value={item.serviceName} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, serviceName: e.target.value } : x)))} className="col-span-12 sm:col-span-5 rounded-xl border border-stone-200 px-3 py-2 text-sm" />
-                    <input placeholder="For whom" value={item.participant} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, participant: e.target.value } : x)))} className="col-span-5 sm:col-span-3 rounded-xl border border-stone-200 px-3 py-2 text-sm" />
-                    <input type="number" min={1} aria-label="Quantity" value={item.quantity} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))} className="col-span-2 sm:col-span-1 rounded-xl border border-stone-200 px-2 py-2 text-sm" />
-                    <input type="number" min={0} aria-label="Price" value={item.unitPrice} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: Number(e.target.value) } : x)))} className="col-span-4 sm:col-span-2 rounded-xl border border-stone-200 px-2 py-2 text-sm" />
+                    <input placeholder="Service" value={item.serviceName} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, serviceName: e.target.value } : x)))} className="col-span-12 sm:col-span-5 rounded-xl border border-stone-200 px-3 py-2 text-base sm:text-sm" />
+                    <input placeholder="For whom" value={item.participant} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, participant: e.target.value } : x)))} className="col-span-5 sm:col-span-3 rounded-xl border border-stone-200 px-3 py-2 text-base sm:text-sm" />
+                    <input type="number" min={1} aria-label="Quantity" value={item.quantity} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))} className="col-span-2 sm:col-span-1 rounded-xl border border-stone-200 px-2 py-2 text-base sm:text-sm" />
+                    <input type="number" min={0} aria-label="Price" value={item.unitPrice} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: Number(e.target.value) } : x)))} className="col-span-4 sm:col-span-2 rounded-xl border border-stone-200 px-2 py-2 text-base sm:text-sm" />
                     <button type="button" aria-label="Remove line" disabled={manualItems.length === 1} onClick={() => setManualItems((p) => p.filter((_, i) => i !== idx))} className="col-span-1 text-red-400 disabled:opacity-30">×</button>
                   </div>
                 ))}

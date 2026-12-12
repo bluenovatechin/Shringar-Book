@@ -183,7 +183,7 @@ function BookingFormContent() {
       <div className="flex min-h-screen items-center justify-center bg-stone-50 px-4">
         <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white/80 backdrop-blur-md p-8 text-center shadow-sm">
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
-          <h1 className="mt-4 text-2xl font-bold text-stone-900">Enquiry Submitted!</h1>
+          <h1 className="mt-3 text-xl sm:text-2xl font-bold text-stone-900 break-words">Enquiry Submitted!</h1>
           <p className="mt-2 text-sm text-stone-600">
             Your enquiry has been sent to <strong>@{username}</strong>. Reference ID:{" "}
             <code className="rounded bg-stone-100 px-1.5 py-0.5 text-xs">{submittedId}</code>
@@ -204,13 +204,13 @@ function BookingFormContent() {
   }
 
   return (
-    <div className="min-h-screen bg-shringar-pattern px-4 py-10">
-      <div className="mx-auto max-w-2xl rounded-xl border border-[#c8963e]/35 bg-white/80 backdrop-blur-md p-6 shadow-md sm:p-8">
+    <div className="min-h-[100dvh] bg-shringar-pattern px-3 py-4 sm:px-4 sm:py-10 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-[#c8963e]/35 bg-white/90 backdrop-blur-md p-4 shadow-md sm:p-8">
         <Link href="/" className="flex items-center gap-2 text-sm font-bold text-[#6b0f2b]">
           <Sparkles className="h-4 w-4" />
           <span>Shringar Book</span>
         </Link>
-        <h1 className="mt-4 text-2xl font-bold text-stone-900">
+        <h1 className="mt-3 text-xl sm:text-2xl font-bold text-stone-900 break-words">
           Book Enquiry for @{username}
         </h1>
         <p className="mt-1 text-sm text-stone-500">
@@ -227,21 +227,24 @@ function BookingFormContent() {
               <label className="block text-sm font-medium text-stone-700">Your Full Name *</label>
               <input
                 type="text"
+                autoComplete="name"
                 required
                 value={form.clientName}
                 onChange={(e) => setForm({ ...form, clientName: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
             <div>
               <label className="block text-sm font-medium text-stone-700">Mobile Number *</label>
               <input
                 type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 required
                 value={form.clientPhone}
                 onChange={(e) => setForm({ ...form, clientPhone: e.target.value })}
                 placeholder="9876543210"
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
           </div>
@@ -253,7 +256,7 @@ function BookingFormContent() {
                 type="email"
                 value={form.clientEmail}
                 onChange={(e) => setForm({ ...form, clientEmail: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
             <div>
@@ -261,7 +264,7 @@ function BookingFormContent() {
               <select
                 value={form.occasion}
                 onChange={(e) => setForm({ ...form, occasion: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               >
                 {OCCASION_OPTIONS.map((occ) => (
                   <option key={occ} value={occ}>
@@ -292,7 +295,7 @@ function BookingFormContent() {
                   }
                   setForm({ ...form, eventDate: start, days });
                 }}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
             <div>
@@ -314,7 +317,7 @@ function BookingFormContent() {
                   }
                   setForm({ ...form, endDate: end, days });
                 }}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
             <div>
@@ -325,7 +328,7 @@ function BookingFormContent() {
                 max={15}
                 value={form.days ?? 1}
                 onChange={(e) => setForm({ ...form, days: Math.max(1, Number(e.target.value)) })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
           </div>
@@ -337,7 +340,7 @@ function BookingFormContent() {
                 type="text"
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
             <div>
@@ -346,7 +349,7 @@ function BookingFormContent() {
                 type="text"
                 value={form.eventAddress}
                 onChange={(e) => setForm({ ...form, eventAddress: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
           </div>
@@ -411,7 +414,7 @@ function BookingFormContent() {
                   placeholder="Bride Name (Optional)"
                   value={brideName}
                   onChange={(e) => setBrideName(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 px-3 py-1.5 text-sm outline-none focus:border-[#6b0f2b]"
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
                 />
                 <div className="flex flex-wrap gap-2">
                   {brideServices.map((svc) => (
@@ -533,7 +536,7 @@ function BookingFormContent() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#6b0f2b] py-3 text-sm font-semibold text-white hover:bg-[#4a081c] disabled:opacity-50"
+            className="w-full min-h-12 rounded-xl bg-[#6b0f2b] py-3 text-base font-semibold text-white hover:bg-[#4a081c] active:scale-[0.99] disabled:opacity-50"
           >
             {loading ? "Submitting Enquiry..." : "Submit Booking Enquiry"}
           </button>

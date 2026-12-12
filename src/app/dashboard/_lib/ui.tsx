@@ -5,7 +5,7 @@ import { authFetch } from "@/lib/session";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type NavSection =
-  | "overview" | "bookings" | "clients" | "calendar"
+  | "home" | "calendar" | "clients" | "more"
   | "services" | "collaborations" | "billing" | "profile";
 
 export interface Profile {
@@ -164,7 +164,8 @@ export function SubTitle({ children, action }: { children: React.ReactNode; acti
   );
 }
 
-const fieldCls = "w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#6b0f2b] focus:outline-none focus:ring-2 focus:ring-[#6b0f2b]/10";
+/** 16px text on phones (stops iOS from zooming into inputs), 14px from `sm` up. */
+export const fieldCls = "w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 sm:py-2 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#6b0f2b] focus:outline-none focus:ring-2 focus:ring-[#6b0f2b]/10";
 
 export function Input({ label, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
   return (
@@ -193,7 +194,7 @@ export function Textarea({ label, className = "", ...props }: React.TextareaHTML
   );
 }
 
-export function Btn({ variant = "primary", children, className = "", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "gold" | "subtle" }) {
+export function Btn({ variant = "primary", size = "md", children, className = "", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "gold" | "subtle"; size?: "sm" | "md" }) {
   const styles = {
     primary: "bg-[#6b0f2b] text-white hover:bg-[#4a081c]",
     gold: "bg-[#c8963e] text-white hover:bg-[#b07d2e]",
@@ -202,17 +203,36 @@ export function Btn({ variant = "primary", children, className = "", ...props }:
     subtle: "text-[#6b0f2b] hover:bg-[#6b0f2b]/5",
   };
   return (
-    <button type="button" {...props} className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50 ${styles[variant]} ${className}`}>
+    <button type="button" {...props} className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition active:scale-[0.98] disabled:opacity-50 ${size === "sm" ? "min-h-9 px-3 py-1.5 text-xs" : "min-h-11 px-4 py-2 text-sm"} ${styles[variant]} ${className}`}>
       {children}
     </button>
   );
 }
 
+/** Bottom sheet on phones, centered dialog on larger screens. */
 export function Modal({ children, onClose, wide = false }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className={`w-full ${wide ? "max-w-2xl" : "max-w-md"} max-h-[90vh] overflow-y-auto`}>
-        <Card className="p-5 bg-white">{children}</Card>
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()}
+        className={`w-full ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl`}>
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Horizontal, scrollable segmented control (thumb-friendly). */
+export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { key: T; label: string; count?: number }[] }) {
+  return (
+    <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto no-scrollbar">
+      <div className="inline-flex gap-1.5">
+        {options.map((o) => (
+          <button key={o.key} type="button" onClick={() => onChange(o.key)}
+            className={`whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition ${value === o.key ? "bg-[#6b0f2b] text-white shadow-sm" : "border border-stone-200 bg-white text-stone-600"}`}>
+            {o.label}{o.count !== undefined && <span className={`ml-1 ${value === o.key ? "text-white/70" : "text-stone-400"}`}>{o.count}</span>}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -230,7 +250,7 @@ export function DatesPicker({ dates, onChange }: { dates: string[]; onChange: (d
           onChange(dates.includes(val) ? dates.filter((d) => d !== val) : [...dates, val].sort());
           e.target.value = "";
         }}
-        className="rounded-xl border border-[#c8963e]/40 bg-white px-3 py-2 text-sm text-stone-700 cursor-pointer focus:outline-none focus:border-[#6b0f2b]"
+        className="w-full sm:w-auto rounded-xl border border-[#c8963e]/40 bg-white px-3 py-2.5 sm:py-2 text-base sm:text-sm text-stone-700 cursor-pointer focus:outline-none focus:border-[#6b0f2b]"
       />
       {dates.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

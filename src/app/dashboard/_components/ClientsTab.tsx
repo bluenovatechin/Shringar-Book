@@ -35,7 +35,7 @@ function BudgetEditor({ booking, showToast, reload }: { booking: ClientBooking; 
   }
   if (!editing) {
     return (
-      <button onClick={() => setEditing(true)} className="inline-flex items-center gap-1 text-xs text-stone-600 hover:text-[#6b0f2b]">
+      <button onClick={() => setEditing(true)} className="inline-flex min-h-9 items-center gap-1 text-xs text-stone-600 hover:text-[#6b0f2b]">
         <Wallet className="h-3.5 w-3.5" />Budget {booking.budget != null ? <strong>{fmtMoney(booking.budget)}</strong> : <em>add</em>}<Edit3 className="h-3 w-3" />
       </button>
     );
@@ -43,9 +43,9 @@ function BudgetEditor({ booking, showToast, reload }: { booking: ClientBooking; 
   return (
     <span className="inline-flex items-center gap-1">
       <input type="number" min={0} autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="₹"
-        className="w-28 rounded-lg border border-stone-200 px-2 py-1 text-xs" onKeyDown={(e) => { if (e.key === "Enter") void save(); }} />
-      <Btn className="!px-2 !py-1 !text-xs" onClick={save}>Save</Btn>
-      <Btn variant="ghost" className="!px-2 !py-1 !text-xs" onClick={() => setEditing(false)}>×</Btn>
+        className="w-28 rounded-lg border border-stone-200 px-2 py-1.5 text-base sm:text-xs" onKeyDown={(e) => { if (e.key === "Enter") void save(); }} />
+      <Btn size="sm" onClick={save}>Save</Btn>
+      <Btn size="sm" variant="ghost" onClick={() => setEditing(false)}>×</Btn>
     </span>
   );
 }
@@ -116,11 +116,11 @@ function ClientDetail({
             {client.notes && <p className="mt-2 text-xs text-stone-500 whitespace-pre-line">{client.notes}</p>}
           </div>
           <div className="flex gap-2">
-            <Btn variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => setEditing(true)}><Edit3 className="h-3.5 w-3.5" />Edit</Btn>
-            <Btn variant="ghost" className="!px-3 !py-1.5 !text-xs !text-red-500" onClick={remove}><Trash2 className="h-3.5 w-3.5" /></Btn>
+            <Btn size="sm" variant="ghost" onClick={() => setEditing(true)}><Edit3 className="h-3.5 w-3.5" />Edit</Btn>
+            <Btn size="sm" variant="ghost" className="text-red-500" aria-label="Delete client" onClick={remove}><Trash2 className="h-3.5 w-3.5" /></Btn>
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+        <div className="mt-4 grid grid-cols-3 sm:grid-cols-5 gap-2">
           {[
             ["Events", String(stats.events)],
             ["People / services", String(stats.people)],
@@ -170,8 +170,8 @@ function ClientDetail({
                 </div>
               </button>
               <BudgetEditor booking={b} showToast={showToast} reload={reload} />
-              <button onClick={() => openBooking(b.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-[#6b0f2b] hover:underline">
-                Quotation & status<ExternalLink className="h-3 w-3" />
+              <button onClick={() => openBooking(b.id)} className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[#6b0f2b]/5 px-3 text-xs font-semibold text-[#6b0f2b]">
+                Open booking<ExternalLink className="h-3 w-3" />
               </button>
             </div>
             {isOpen && (
@@ -291,11 +291,11 @@ export default function ClientsTab({
         <div>
           <SectionTitle>Clients</SectionTitle>
         </div>
-        <div className="ml-auto flex gap-1 rounded-xl border border-stone-200 bg-white p-1">
-          <button onClick={() => setView("mine")} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${view === "mine" ? "bg-[#6b0f2b] text-white" : "text-stone-600"}`}>
+        <div className="w-full sm:w-auto sm:ml-auto flex gap-1 rounded-xl border border-stone-200 bg-white p-1">
+          <button onClick={() => setView("mine")} className={`flex-1 sm:flex-none rounded-lg px-3 py-2 text-xs font-semibold ${view === "mine" ? "bg-[#6b0f2b] text-white" : "text-stone-600"}`}>
             <Users className="inline h-3.5 w-3.5 mr-1" />My clients ({clients.length})
           </button>
-          <button onClick={() => setView("helper")} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${view === "helper" ? "bg-[#6b0f2b] text-white" : "text-stone-600"}`}>
+          <button onClick={() => setView("helper")} className={`flex-1 sm:flex-none rounded-lg px-3 py-2 text-xs font-semibold ${view === "helper" ? "bg-[#6b0f2b] text-white" : "text-stone-600"}`}>
             <HandHelping className="inline h-3.5 w-3.5 mr-1" />Helper jobs ({helperCount})
           </button>
         </div>
@@ -308,8 +308,8 @@ export default function ClientsTab({
           <div className="flex flex-wrap gap-2">
             <div className="relative flex-1 min-w-[12rem]">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone"
-                className="w-full rounded-xl border border-stone-200 bg-white pl-8 pr-3 py-2 text-sm focus:outline-none focus:border-[#6b0f2b]" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone" type="search"
+                className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-8 pr-3 text-base sm:text-sm focus:outline-none focus:border-[#6b0f2b]" />
             </div>
             <Btn onClick={() => setShowForm((v) => !v)}><Plus className="h-4 w-4" />Add client</Btn>
           </div>

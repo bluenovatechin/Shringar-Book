@@ -339,7 +339,8 @@ model Quotation {
 
   items QuotationItem[]
 
-  @@unique([bookingId, version])
+  // New versions are numbered under a per-booking lock (see quotations API).
+  @@index([bookingId, version])
   @@index([artistId])
 }
 

@@ -60,20 +60,20 @@ export default function CalendarTab({
       <div className="flex items-center gap-3">
         <SectionTitle>Calendar</SectionTitle>
         <div className="ml-auto flex items-center gap-2">
-          <button aria-label="Previous month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month - 1, 1)); }} className="rounded-xl border border-stone-200 p-2 hover:bg-stone-50"><ChevronLeft className="h-4 w-4" /></button>
-          <span className="text-sm font-semibold text-stone-700 w-36 text-center">{monthName}</span>
-          <button aria-label="Next month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month + 1, 1)); }} className="rounded-xl border border-stone-200 p-2 hover:bg-stone-50"><ChevronRight className="h-4 w-4" /></button>
+          <button aria-label="Previous month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month - 1, 1)); }} className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white"><ChevronLeft className="h-4 w-4" /></button>
+          <span className="text-sm font-semibold text-stone-700 w-32 sm:w-36 text-center">{monthName}</span>
+          <button aria-label="Next month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month + 1, 1)); }} className="flex h-10 w-10 items-center justify-center rounded-full border border-stone-200 bg-white"><ChevronRight className="h-4 w-4" /></button>
         </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <Card className="p-3 sm:p-4">
+        <Card className="p-2 sm:p-4">
           <div className="grid grid-cols-7 mb-1">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
               <div key={d} className="text-center text-xs font-semibold text-stone-400 py-1.5">{d}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-1">
+          <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
             {Array.from({ length: firstDay }).map((_, i) => <div key={`e-${i}`} />)}
             {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
               const key = keyOf(day);
@@ -84,16 +84,23 @@ export default function CalendarTab({
               const isSel = key === selected;
               return (
                 <button key={day} onClick={() => setSelected(isSel ? null : key)}
-                  className={`min-h-[72px] rounded-xl border p-1 text-left text-xs transition ${isSel ? "ring-2 ring-[#6b0f2b]" : ""} ${blocked ? "border-red-200 bg-red-50" : isToday ? "border-[#6b0f2b] bg-[#6b0f2b]/5" : evs.length ? "border-emerald-100 bg-white" : "border-stone-100 bg-white/60 hover:border-stone-200"}`}>
+                  className={`min-h-[52px] sm:min-h-[76px] rounded-lg sm:rounded-xl border p-1 text-left text-xs transition ${isSel ? "ring-2 ring-[#6b0f2b]" : ""} ${blocked ? "border-red-200 bg-red-50" : isToday ? "border-[#6b0f2b] bg-[#6b0f2b]/5" : evs.length ? "border-emerald-100 bg-white" : "border-stone-100 bg-white/60 hover:border-stone-200"}`}>
                   <div className="flex items-center justify-between">
                     <span className={`font-bold ${isToday ? "text-[#6b0f2b]" : "text-stone-700"}`}>{day}</span>
-                    {clients > 1 && <span className="rounded-full bg-[#6b0f2b] px-1.5 text-[10px] font-bold text-white">{clients}</span>}
+                    {clients > 1 && <span className="rounded-full bg-[#6b0f2b] px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-bold leading-4 text-white">{clients}</span>}
                     {blocked && <Ban className="h-3 w-3 text-red-500" />}
                   </div>
-                  {evs.slice(0, 2).map((e) => (
-                    <div key={e.id} className={`mt-0.5 truncate rounded px-1 text-[10px] ${chipColor(e)}`}>{e.booking.clientName}</div>
-                  ))}
-                  {evs.length > 2 && <div className="mt-0.5 text-[10px] text-stone-500">+{evs.length - 2} more</div>}
+                  {/* phones: dots */}
+                  <div className="mt-1 flex flex-wrap gap-0.5 sm:hidden">
+                    {evs.slice(0, 4).map((e) => <span key={e.id} className={`h-1.5 w-1.5 rounded-full ${chipColor(e).split(" ")[0]}`} />)}
+                  </div>
+                  {/* larger screens: names */}
+                  <div className="hidden sm:block">
+                    {evs.slice(0, 2).map((e) => (
+                      <div key={e.id} className={`mt-0.5 truncate rounded px-1 text-[10px] ${chipColor(e)}`}>{e.booking.clientName}</div>
+                    ))}
+                    {evs.length > 2 && <div className="mt-0.5 text-[10px] text-stone-500">+{evs.length - 2} more</div>}
+                  </div>
                 </button>
               );
             })}
@@ -144,7 +151,7 @@ export default function CalendarTab({
         </Card>
       </div>
 
-      <div className="flex flex-wrap gap-4 text-xs text-stone-600">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-stone-600 sm:flex sm:flex-wrap">
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-emerald-200" />Confirmed</span>
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-amber-100 border border-amber-200" />Enquiry / not confirmed</span>
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-violet-200" />Helping another artist</span>

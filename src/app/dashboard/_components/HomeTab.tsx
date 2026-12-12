@@ -1,0 +1,252 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Bell, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, Search, UsersRound, XCircle } from "lucide-react";
+import NewBookingForm from "./NewBookingForm";
+import type { HelperJob } from "./HelperJobSheet";
+import {
+  api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Modal, Segmented,
+  type BookingItem, type CollabData, type Profile, type SameDayItem,
+} from "../_lib/ui";
+
+type Filter = "upcoming" | "enquiries" | "helping" | "done" | "all";
+const OPEN = ["NEW_ENQUIRY", "UNDER_REVIEW", "AVAILABILITY_APPROVED", "QUOTATION_DRAFT", "QUOTATION_SENT", "NEGOTIATION", "AWAITING_CONFIRMATION"];
+
+/** Builds helper jobs (accepted or pending) grouped by the main artist's booking. */
+export function helperJobs(collabs: CollabData): HelperJob[] {
+  const map = new Map<string, HelperJob>();
+  for (const inv of collabs.receivedInvites) {
+    if (inv.status === "CANCELLED" || inv.status === "REJECTED") continue;
+    const key = inv.event.booking?.id ?? inv.event.id;
+    const job = map.get(key) ?? {
+      key,
+      clientName: inv.event.booking?.clientName ?? "Client",
+      occasion: inv.event.booking?.occasion ?? null,
+      city: inv.event.booking?.city ?? null,
+      mainArtist: inv.event.mainArtist,
+      invites: [],
+    };
+    job.invites.push(inv);
+    map.set(key, job);
+  }
+  return [...map.values()].map((j) => ({ ...j, invites: j.invites.sort((a, z) => a.event.eventDate.localeCompare(z.event.eventDate)) }));
+}
+
+function DateBlock({ date, tone }: { date?: string; tone: "green" | "amber" | "violet" | "stone" }) {
+  const tones = { green: "bg-emerald-50 text-emerald-800", amber: "bg-amber-50 text-amber-800", violet: "bg-violet-50 text-violet-800", stone: "bg-stone-100 text-stone-500" };
+  return (
+    <div className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-2xl ${tones[tone]}`}>
+      {date ? (
+        <>
+          <span className="text-base font-bold leading-none">{new Date(date).getUTCDate()}</span>
+          <span className="text-[10px] font-semibold uppercase">{new Date(date).toLocaleDateString("en-IN", { month: "short", timeZone: "UTC" })}</span>
+        </>
+      ) : <span className="text-[10px] font-semibold">No date</span>}
+    </div>
+  );
+}
+
+export default function HomeTab({
+  profile, bookings, collabs, bookingUrl, showToast, reload, openBooking, openHelperJob,
+}: {
+  profile: Profile; bookings: BookingItem[]; collabs: CollabData; bookingUrl: string;
+  showToast: (m: string) => void; reload: () => void;
+  openBooking: (id: string) => void; openHelperJob: (key: string) => void;
+}) {
+  const today = todayKey();
+  const [filter, setFilter] = useState<Filter>("upcoming");
+  const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [responding, setResponding] = useState<string | null>(null);
+
+  const nextDate = (b: BookingItem) => b.events.map((e) => e.eventDate).filter((d) => d.slice(0, 10) >= today).sort()[0];
+  const lastDate = (b: BookingItem) => b.events.map((e) => e.eventDate).sort().slice(-1)[0];
+  const jobs = useMemo(() => helperJobs(collabs), [collabs]);
+  const acceptedJobs = jobs.filter((j) => j.invites.some((i) => i.status === "ACCEPTED" || i.status === "COMPLETED"));
+  const pendingJobs = jobs.filter((j) => j.invites.some((i) => i.status === "PENDING"));
+
+  const upcoming = bookings.filter((b) => b.status === "CONFIRMED" && (nextDate(b) || b.events.length === 0)).sort((a, z) => (nextDate(a) ?? "9").localeCompare(nextDate(z) ?? "9"));
+  const enquiries = bookings.filter((b) => OPEN.includes(b.status));
+  const done = bookings.filter((b) => ["COMPLETED", "CANCELLED", "REJECTED"].includes(b.status) || (b.status === "CONFIRMED" && b.events.length > 0 && !nextDate(b)));
+  const due = bookings.reduce((s, b) => s + b.invoices.filter((i) => i.status !== "CANCELLED").reduce((x, i) => x + Math.max(0, i.grandTotal - i.amountPaid), 0), 0);
+
+  const lists: Record<Filter, BookingItem[]> = { upcoming, enquiries, helping: [], done, all: bookings };
+  const q = search.trim().toLowerCase();
+  const matches = (s: string | null | undefined) => !!s && s.toLowerCase().includes(q);
+  const shownBookings = (q ? bookings : lists[filter]).filter((b) => !q || matches(b.clientName) || b.clientPhone.includes(q) || matches(b.occasion));
+  const shownJobs = (q || filter === "helping" || filter === "upcoming" ? acceptedJobs : [])
+    .filter((j) => !q || matches(j.clientName) || matches(j.occasion))
+    .filter((j) => q || filter === "helping" || j.invites.some((i) => i.event.eventDate.slice(0, 10) >= today));
+
+  async function respond(job: HelperJob, status: "ACCEPTED" | "REJECTED") {
+    setResponding(job.key);
+    const pending = job.invites.filter((i) => i.status === "PENDING");
+    let failed = "";
+    for (const inv of pending) {
+      const r = await api("/api/collaborations", "POST", { action: "RESPOND", invitationId: inv.id, status });
+      if (!r.ok) failed = errMsg(r, "Could not respond");
+    }
+    setResponding(null);
+    if (failed) showToast(failed);
+    else showToast(status === "ACCEPTED" ? `Accepted — now in your list under Helping` : "Declined");
+    reload();
+  }
+
+  const sameDayFor = (date: string): SameDayItem[] => collabs.sameDay.filter((s) => s.date === date.slice(0, 10));
+  const shareText = `Book me for your function: ${bookingUrl}`;
+
+  return (
+    <div className="space-y-5">
+      {/* Greeting + numbers */}
+      <div>
+        <p className="text-sm text-stone-500">Namaste,</p>
+        <h1 className="text-2xl font-bold text-stone-900 leading-tight">{profile.displayName}</h1>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <button onClick={() => setFilter("enquiries")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left active:scale-[0.98] transition">
+          <p className="text-[11px] text-stone-500">Enquiries</p>
+          <p className="text-xl font-bold text-sky-700">{enquiries.length}</p>
+        </button>
+        <button onClick={() => setFilter("upcoming")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left active:scale-[0.98] transition">
+          <p className="text-[11px] text-stone-500">Upcoming</p>
+          <p className="text-xl font-bold text-emerald-700">{upcoming.length + acceptedJobs.length}</p>
+        </button>
+        <div className="rounded-2xl bg-white border border-stone-200 p-3">
+          <p className="text-[11px] text-stone-500">To collect</p>
+          <p className="text-xl font-bold text-[#6b0f2b] truncate">{fmtMoney(due)}</p>
+        </div>
+      </div>
+
+      {/* Helper invitations — answer right here */}
+      {pendingJobs.map((job) => {
+        const pending = job.invites.filter((i) => i.status === "PENDING");
+        return (
+          <div key={job.key} className="rounded-2xl border border-violet-200 bg-violet-50 p-4 space-y-3">
+            <div className="flex items-start gap-2">
+              <Bell className="h-5 w-5 text-violet-700 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-stone-900">{job.mainArtist?.displayName} needs your help</p>
+                <p className="text-xs text-stone-600">{job.clientName}{job.occasion ? ` · ${job.occasion}` : ""} · {pending[0].assignedWork}{pending[0].agreedPay ? ` · ${fmtMoney(pending[0].agreedPay)}` : ""}</p>
+              </div>
+            </div>
+            <ul className="space-y-1.5">
+              {pending.map((inv) => (
+                <li key={inv.id} className="rounded-xl bg-white px-3 py-2 text-sm">
+                  <span className="font-semibold">{fmtDay(inv.event.eventDate)}</span> · {inv.event.title}
+                  {sameDayFor(inv.event.eventDate).map((s, i) => (
+                    <p key={i} className="mt-1 text-xs text-amber-700">You also have: {s.label}</p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+            <div className="grid grid-cols-2 gap-2">
+              <Btn disabled={responding === job.key} onClick={() => respond(job, "ACCEPTED")}><CheckCircle2 className="h-4 w-4" />Accept{pending.length > 1 ? ` ${pending.length} days` : ""}</Btn>
+              <Btn variant="ghost" disabled={responding === job.key} onClick={() => respond(job, "REJECTED")}><XCircle className="h-4 w-4" />Decline</Btn>
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Search + new */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" type="search"
+            className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-9 pr-3 text-base sm:text-sm focus:border-[#6b0f2b] focus:outline-none" />
+        </div>
+        <Btn onClick={() => setCreating(true)} aria-label="New booking"><Plus className="h-5 w-5" /><span className="hidden sm:inline">New booking</span></Btn>
+      </div>
+
+      {!q && (
+        <Segmented<Filter>
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { key: "upcoming", label: "Upcoming", count: upcoming.length + shownJobsCount(acceptedJobs, today) },
+            { key: "enquiries", label: "Enquiries", count: enquiries.length },
+            { key: "helping", label: "Helping", count: acceptedJobs.length },
+            { key: "done", label: "Done", count: done.length },
+            { key: "all", label: "All", count: bookings.length },
+          ]}
+        />
+      )}
+
+      {/* One list for everything */}
+      <ul className="space-y-2">
+        {filter !== "helping" || q ? shownBookings.map((b) => {
+          const people = b.events.reduce((s, e) => s + (e._count?.serviceRecords ?? 0), 0);
+          const date = nextDate(b) ?? lastDate(b);
+          const tone = b.status === "CONFIRMED" ? "green" : OPEN.includes(b.status) ? "amber" : "stone";
+          return (
+            <li key={b.id}>
+              <button onClick={() => openBooking(b.id)} className="flex w-full items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3 text-left active:bg-stone-50 transition">
+                <DateBlock date={date} tone={tone} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="truncate text-[15px] font-semibold text-stone-900">{b.clientName}</p>
+                  </div>
+                  <p className="truncate text-xs text-stone-500">{[b.occasion, b.city].filter(Boolean).join(" · ") || b.clientPhone}</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <Badge status={b.status} />
+                    {people > 0 && <span className="flex items-center gap-1 text-[11px] text-stone-500"><UsersRound className="h-3 w-3" />{people}</span>}
+                  </div>
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-stone-300" />
+              </button>
+            </li>
+          );
+        }) : null}
+
+        {shownJobs.map((job) => {
+          const next = job.invites.map((i) => i.event.eventDate).filter((d) => d.slice(0, 10) >= today).sort()[0] ?? job.invites[0]?.event.eventDate;
+          return (
+            <li key={`job-${job.key}`}>
+              <button onClick={() => openHelperJob(job.key)} className="flex w-full items-center gap-3 rounded-2xl border border-violet-200 bg-white p-3 text-left active:bg-violet-50 transition">
+                <DateBlock date={next} tone="violet" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-semibold text-stone-900">{job.clientName}</p>
+                  <p className="truncate text-xs text-stone-500">Helping {job.mainArtist?.displayName}{job.occasion ? ` · ${job.occasion}` : ""}</p>
+                  <span className="mt-1 inline-flex rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Helper job</span>
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-stone-300" />
+              </button>
+            </li>
+          );
+        })}
+
+        {(filter === "helping" && !q ? shownJobs.length === 0 : shownBookings.length === 0 && shownJobs.length === 0) && (
+          <li className="rounded-2xl border border-dashed border-stone-300 p-8 text-center text-sm text-stone-500">
+            {q ? "Nothing matches your search." : filter === "enquiries" ? "No open enquiries." : filter === "helping" ? "You are not helping anyone right now." : filter === "upcoming" ? "No upcoming bookings yet." : "Nothing here yet."}
+          </li>
+        )}
+      </ul>
+
+      {/* Share link */}
+      <div className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white">
+        <p className="text-sm font-bold">Get more bookings</p>
+        <p className="mt-0.5 text-xs text-amber-100/80">Share your booking link on WhatsApp or Instagram.</p>
+        <p className="mt-2 truncate rounded-lg bg-white/10 px-3 py-2 text-xs">{bookingUrl}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer"
+            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold">
+            <MessageCircle className="h-4 w-4" />WhatsApp
+          </a>
+          <button onClick={() => { navigator.clipboard.writeText(bookingUrl).then(() => showToast("Link copied")); }}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/15 text-sm font-semibold">
+            <Copy className="h-4 w-4" />Copy link
+          </button>
+        </div>
+      </div>
+
+      {creating && (
+        <Modal onClose={() => setCreating(false)} wide>
+          <NewBookingForm showToast={showToast} onCancel={() => setCreating(false)} onDone={() => { setCreating(false); setFilter("enquiries"); reload(); }} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function shownJobsCount(jobs: HelperJob[], today: string) {
+  return jobs.filter((j) => j.invites.some((i) => (i.status === "ACCEPTED" || i.status === "COMPLETED") && i.event.eventDate.slice(0, 10) >= today)).length;
+}

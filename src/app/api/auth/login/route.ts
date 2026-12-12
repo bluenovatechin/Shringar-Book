@@ -27,8 +27,16 @@ export async function POST(req: Request) {
       return jsonError("Too many login attempts. Please wait 15 minutes and try again.", 429);
     }
 
+    // Accept "Name@Gmail.com", "+91 98765 43210", "098765-43210", etc.
+    const digits = identifier.replace(/\D/g, "");
+    const phoneVariants = [...new Set([identifier, digits, digits.slice(-10)].filter((p) => p.length >= 10))];
     const user = await prisma.user.findFirst({
-      where: { OR: [{ email: identifier }, { phone: identifier }] },
+      where: {
+        OR: [
+          { email: { equals: identifier, mode: "insensitive" } },
+          ...(phoneVariants.length ? [{ phone: { in: phoneVariants } }] : []),
+        ],
+      },
       include: { artistProfile: { select: { username: true } } },
     });
 

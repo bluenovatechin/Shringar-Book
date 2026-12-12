@@ -65,12 +65,12 @@ export default function NewBookingForm({
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-[#c8963e]/30 bg-amber-50/30 p-4 space-y-4">
-      <p className="text-sm font-bold text-stone-900">{client ? `New event for ${client.name}` : "New booking"}</p>
+    <form onSubmit={submit} className="space-y-4">
+      <p className="text-lg font-bold text-stone-900">{client ? `New event for ${client.name}` : "New booking"}</p>
       {!client && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Client name *" required value={form.clientName} onChange={(e) => setForm((p) => ({ ...p, clientName: e.target.value }))} placeholder="e.g. Priya Shah" />
-          <Input label="Client phone *" required type="tel" value={form.clientPhone} onChange={(e) => setForm((p) => ({ ...p, clientPhone: e.target.value }))} placeholder="9876543210" />
+          <Input label="Client phone *" required type="tel" inputMode="tel" value={form.clientPhone} onChange={(e) => setForm((p) => ({ ...p, clientPhone: e.target.value }))} placeholder="9876543210" />
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -80,14 +80,14 @@ export default function NewBookingForm({
         <Input label="Event name (optional)" value={form.eventTitle} onChange={(e) => setForm((p) => ({ ...p, eventTitle: e.target.value }))} placeholder="e.g. Haldi, Wedding, Reception" />
         <Input label="Venue" value={form.venue} onChange={(e) => setForm((p) => ({ ...p, venue: e.target.value }))} placeholder="Party plot / hall" />
         <Input label="City" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
-        <Input label="Client's budget (₹)" type="number" min={0} value={form.budget} onChange={(e) => setForm((p) => ({ ...p, budget: e.target.value }))} placeholder="e.g. 50000" />
+        <Input label="Client's budget (₹)" type="number" inputMode="numeric" min={0} value={form.budget} onChange={(e) => setForm((p) => ({ ...p, budget: e.target.value }))} placeholder="e.g. 50000" />
       </div>
       <div className="space-y-1">
         <p className="text-xs font-semibold text-stone-600">Event dates <span className="font-normal text-stone-400">(one or more)</span></p>
         <DatesPicker dates={dates} onChange={setDates} />
       </div>
       <Textarea label="Notes / requirements" rows={2} value={form.requirements} onChange={(e) => setForm((p) => ({ ...p, requirements: e.target.value }))} placeholder="Who needs to be made ready, special requests…" />
-      <div className="flex gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex">
         <Btn type="submit" disabled={saving}>{saving ? "Saving…" : "Save booking"}</Btn>
         <Btn variant="ghost" onClick={onCancel}>Cancel</Btn>
       </div>

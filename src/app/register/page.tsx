@@ -46,7 +46,7 @@ export default function RegisterPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4 py-10">
-      <div className="w-full max-w-md rounded-xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-8 shadow-md">
+      <div className="w-full max-w-md rounded-xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-5 sm:p-8 shadow-md">
         <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
           <Sparkles className="h-5 w-5" />
           <span>Shringar Book</span>
@@ -69,7 +69,7 @@ export default function RegisterPage() {
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
               placeholder="Priya Sharma"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#6b0f2b]"
+              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
             />
           </div>
           <div>
@@ -80,7 +80,7 @@ export default function RegisterPage() {
               value={form.username}
               onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })}
               placeholder="priyamakeup"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#6b0f2b]"
+              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -91,7 +91,7 @@ export default function RegisterPage() {
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
             <div>
@@ -102,7 +102,7 @@ export default function RegisterPage() {
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="9876543210"
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#6b0f2b]"
+                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
             </div>
           </div>
@@ -113,7 +113,7 @@ export default function RegisterPage() {
               value={form.city}
               onChange={(e) => setForm({ ...form, city: e.target.value })}
               placeholder="Ahmedabad"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm outline-none focus:border-[#6b0f2b]"
+              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
             />
           </div>
           <div>
@@ -125,7 +125,7 @@ export default function RegisterPage() {
                 minLength={6}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#6b0f2b]"
+                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 pr-10 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
               />
               <button
                 type="button"
