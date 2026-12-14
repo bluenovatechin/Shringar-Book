@@ -42,3 +42,49 @@ export function buildWhatsAppShareUrl(phone: string, message: string): string {
   const normalized = digits.length === 10 ? `91${digits}` : digits;
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
+
+/* ── Free reminders: the artist copies the text or opens WhatsApp and sends it themselves ── */
+
+export interface ReminderEvent { title: string; eventDate: string; venue?: string | null }
+
+function reminderDay(d: string): string {
+  return new Date(d).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+function rupees(n: number): string {
+  return `₹${Math.round(n).toLocaleString("en-IN")}`;
+}
+
+/** "Your event is coming up" message, listing the upcoming days. */
+export function eventReminderMessage(input: {
+  clientName: string; artistName: string; events: ReminderEvent[]; city?: string | null; balance?: number;
+}): string {
+  const events = [...input.events].sort((a, z) => a.eventDate.localeCompare(z.eventDate));
+  const lines = [`Hello ${input.clientName},`, ``, `This is a friendly reminder about your upcoming booking with ${input.artistName}:`, ``];
+  for (const e of events) {
+    const place = e.venue || input.city;
+    lines.push(`• ${reminderDay(e.eventDate)} — ${e.title}${place ? ` (${place})` : ""}`);
+  }
+  if (events.length === 0) lines.push(`• Date to be confirmed`);
+  if (input.balance && input.balance > 0) lines.push(``, `Balance to be paid: ${rupees(input.balance)}`);
+  lines.push(``, `Please let us know if anything has changed.`, `Thank you!`, input.artistName);
+  return lines.join("\n");
+}
+
+/** Polite "payment due" message with the amounts. */
+export function paymentReminderMessage(input: {
+  clientName: string; artistName: string; total: number; paid: number; occasion?: string | null;
+}): string {
+  const balance = Math.max(0, input.total - input.paid);
+  return [
+    `Hello ${input.clientName},`,
+    ``,
+    `A gentle reminder about the payment${input.occasion ? ` for ${input.occasion}` : ""}:`,
+    ``,
+    `Total: ${rupees(input.total)}`,
+    `Paid: ${rupees(input.paid)}`,
+    `Balance due: ${rupees(balance)}`,
+    ``,
+    `Please share the payment at your convenience. Thank you!`,
+    input.artistName,
+  ].join("\n");
+}

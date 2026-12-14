@@ -169,9 +169,17 @@ export default function MarketplaceHomePage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-lg font-bold text-stone-900">{artist.displayName}</h3>
-                      <p className="text-xs text-stone-500">@{artist.username}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      {artist.profileImage ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={artist.profileImage} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                      ) : (
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#6b0f2b]/10 text-lg font-bold text-[#6b0f2b]">{artist.displayName[0]}</span>
+                      )}
+                      <div className="min-w-0">
+                        <h3 className="truncate text-lg font-bold text-stone-900">{artist.displayName}</h3>
+                        <p className="text-xs text-stone-500">@{artist.username}</p>
+                      </div>
                     </div>
                     {artist.city && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">

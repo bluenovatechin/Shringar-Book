@@ -68,7 +68,7 @@ export function useDialogFocus(ref: React.RefObject<HTMLElement | null>, onEscap
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type NavSection =
   | "home" | "calendar" | "clients" | "more"
-  | "services" | "collaborations" | "billing" | "profile";
+  | "services" | "collaborations" | "billing" | "profile" | "errors";
 
 export interface Profile {
   id: string; username: string; displayName: string; bio: string | null;

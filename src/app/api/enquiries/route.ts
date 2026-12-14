@@ -5,6 +5,7 @@ import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
 import { clientIp, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
 import { addDaysUTC, dateKey, dateOnlySchema, parseDateOnly } from "@/lib/dates";
+import { logServerError } from "@/lib/errorLog";
 
 const enquirySchema = z.object({
   username: z.string().trim().min(1).max(40),
@@ -128,7 +129,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ bookingId: booking.id, status: booking.status }, { status: 201 });
   } catch (err) {
-    console.error("Enquiry error:", err);
+    await logServerError(err, req, "Enquiry error");
     return jsonError("Failed to submit enquiry", 500);
   }
 }

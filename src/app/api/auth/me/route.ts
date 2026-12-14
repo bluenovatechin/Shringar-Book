@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireArtist } from "@/lib/api";
+import { isOwnerEmail } from "@/lib/errorLog";
 
 export async function GET(req: Request) {
   const auth = await requireArtist(req);
@@ -15,5 +16,6 @@ export async function GET(req: Request) {
   });
   if (!profile) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  return NextResponse.json({ profile });
+  // isOwner: may see the built-in error list (emails in OWNER_EMAILS).
+  return NextResponse.json({ profile, isOwner: isOwnerEmail(profile.user.email) });
 }

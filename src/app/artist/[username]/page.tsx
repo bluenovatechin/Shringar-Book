@@ -20,8 +20,10 @@ export default async function PublicArtistProfilePage({
         orderBy: { name: "asc" },
       },
       portfolioImages: {
-        orderBy: { createdAt: "desc" },
-        take: 12,
+        where: { isPublic: true, imageUrl: { not: "" } },
+        orderBy: { createdAt: "asc" },
+        take: 3,
+        select: { id: true, imageUrl: true, caption: true },
       },
       user: { select: { phone: true } },
     },
@@ -140,6 +142,22 @@ export default async function PublicArtistProfilePage({
           )}
         </div>
 
+        {/* ── Photos (max 3) ──────────────────────────────────────── */}
+        {artist.portfolioImages.length > 0 && (
+          <section aria-label="Photos of my work">
+            <div className={`grid gap-2 sm:gap-3 ${artist.portfolioImages.length === 1 ? "grid-cols-1" : artist.portfolioImages.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+              {artist.portfolioImages.map((img, i) => (
+                <div key={img.id}
+                  className={`overflow-hidden rounded-2xl border border-[#c8963e]/20 bg-stone-100 shadow-sm ${artist.portfolioImages.length === 1 ? "aspect-[4/3] sm:aspect-[16/9]" : "aspect-[3/4] sm:aspect-square"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={img.imageUrl} alt={img.caption ?? `${artist.displayName} — work ${i + 1}`} loading={i === 0 ? "eager" : "lazy"}
+                    className="h-full w-full object-cover" />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* ── Services ────────────────────────────────────────────── */}
         <section>
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
@@ -214,28 +232,6 @@ export default async function PublicArtistProfilePage({
             </div>
           )}
         </section>
-
-        {/* ── Portfolio ───────────────────────────────────────────── */}
-        {artist.portfolioImages.length > 0 && (
-          <section>
-            <h2 className="mb-5 text-xl font-bold text-[#2a181d]">Portfolio</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-              {artist.portfolioImages.map((img) => (
-                <div
-                  key={img.id}
-                  className="group aspect-square overflow-hidden rounded-xl border border-[#c8963e]/15 bg-stone-100 shadow-sm"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={img.imageUrl}
-                    alt={img.caption ?? artist.displayName}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
 
         {/* ── CTA footer ──────────────────────────────────────────── */}
         <div className="rounded-2xl border border-[#c8963e]/25 bg-gradient-to-br from-[#6b0f2b]/5 to-[#c8963e]/5 p-7 text-center">

@@ -7,6 +7,7 @@ import { createSession } from "@/lib/auth";
 import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
 import { clientIp, configErrorResponse, isUniqueViolation, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
+import { logServerError } from "@/lib/errorLog";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -90,9 +91,9 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (err) {
+    await logServerError(err, req, "Register error");
     const config = configErrorResponse(err);
     if (config) return config;
-    console.error("Register error:", err);
     return jsonError("Registration failed", 500);
   }
 }

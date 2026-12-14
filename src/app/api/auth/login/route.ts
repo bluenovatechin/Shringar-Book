@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession, LEGACY_SESSION_COOKIE } from "@/lib/auth";
 import { clientIp, configErrorResponse, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
+import { logServerError } from "@/lib/errorLog";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(200), // email or phone
@@ -64,9 +65,9 @@ export async function POST(req: Request) {
     res.cookies.delete(LEGACY_SESSION_COOKIE);
     return res;
   } catch (err) {
+    await logServerError(err, req, "Login error");
     const config = configErrorResponse(err);
     if (config) return config;
-    console.error("Login error:", err);
     return jsonError("Login failed", 500);
   }
 }

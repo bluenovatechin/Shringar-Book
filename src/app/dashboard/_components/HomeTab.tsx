@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Bell, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, Search, UsersRound, XCircle } from "lucide-react";
 import NewBookingForm from "./NewBookingForm";
+import ReminderSheet, { bookingBalance } from "./ReminderSheet";
 import type { HelperJob } from "./HelperJobSheet";
 import {
   api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Modal, Segmented,
@@ -58,6 +59,7 @@ export default function HomeTab({
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [responding, setResponding] = useState<string | null>(null);
+  const [reminding, setReminding] = useState<{ b: BookingItem; kind: "event" | "payment" } | null>(null);
 
   const nextDate = (b: BookingItem) => b.events.map((e) => e.eventDate).filter((d) => d.slice(0, 10) >= today).sort()[0];
   const lastDate = (b: BookingItem) => b.events.map((e) => e.eventDate).sort().slice(-1)[0];
@@ -91,6 +93,45 @@ export default function HomeTab({
     else showToast(status === "ACCEPTED" ? `Accepted — now in your list under Helping` : "Declined");
     reload();
   }
+
+  // Reminders the artist may want to send (free: they share it on WhatsApp themselves).
+  const soonKey = (() => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 3); return d.toISOString().slice(0, 10); })();
+  const reminders: { b: BookingItem; kind: "event" | "payment"; note: string }[] = [];
+  for (const b of bookings) {
+    const next = nextDate(b);
+    if (b.status === "CONFIRMED" && next && next.slice(0, 10) <= soonKey) {
+      reminders.push({ b, kind: "event", note: next.slice(0, 10) === today ? "Event today" : `Event ${fmtDay(next)}` });
+    } else if (["CONFIRMED", "COMPLETED"].includes(b.status) && !next && b.events.length > 0) {
+      const due = bookingBalance(b).due;
+      if (due > 0) reminders.push({ b, kind: "payment", note: `${fmtMoney(due)} to collect` });
+    }
+  }
+  reminders.sort((a, z) => (a.kind === z.kind ? 0 : a.kind === "event" ? -1 : 1));
+
+  const reminderCard = reminders.length > 0 && (
+    <div className="rounded-2xl border border-emerald-200 bg-white p-4">
+      <div className="flex items-center gap-2">
+        <Bell className="h-4 w-4 text-emerald-700" />
+        <p className="text-sm font-bold text-stone-900">Reminders to send</p>
+        <span className="ml-auto text-xs text-stone-400">{reminders.length}</span>
+      </div>
+      <ul className="mt-3 divide-y divide-stone-100">
+        {reminders.slice(0, 5).map(({ b, kind, note }) => (
+          <li key={b.id + kind} className="flex items-center gap-3 py-2">
+            <button onClick={() => openBooking(b.id)} className="min-w-0 flex-1 text-left">
+              <p className="truncate text-sm font-semibold text-stone-900">{b.clientName}</p>
+              <p className={`truncate text-xs ${kind === "event" ? "text-emerald-700" : "text-red-600"}`}>{note}</p>
+            </button>
+            <button onClick={() => setReminding({ b, kind })}
+              className="flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700">
+              <MessageCircle className="h-4 w-4" />Remind
+            </button>
+          </li>
+        ))}
+      </ul>
+      {reminders.length > 5 && <p className="pt-1 text-xs text-stone-400">+{reminders.length - 5} more — open a booking to remind</p>}
+    </div>
+  );
 
   const sameDayFor = (date: string): SameDayItem[] => collabs.sameDay.filter((s) => s.date === date.slice(0, 10));
   const shareText = `Book me for your function: ${bookingUrl}`;
@@ -252,10 +293,16 @@ export default function HomeTab({
         <div className="space-y-5 lg:[grid-area:top]">
           {stats}
           {invitations}
+          {reminderCard}
         </div>
         <div className="lg:[grid-area:list]">{list}</div>
         <div className="lg:[grid-area:share] lg:self-start">{share}</div>
       </div>
+
+      {reminding && (
+        <ReminderSheet booking={reminding.b} artistName={profile.displayName} initialKind={reminding.kind}
+          onClose={() => setReminding(null)} showToast={showToast} />
+      )}
 
       {creating && (
         <Modal onClose={() => setCreating(false)} wide>

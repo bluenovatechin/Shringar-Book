@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import {
-  ArrowLeft, CheckCircle2, Edit3, FileText, IndianRupee, MapPin, MessageCircle,
+  ArrowLeft, Bell, CheckCircle2, Edit3, FileText, IndianRupee, MapPin, MessageCircle,
   Phone, Plus, Send, Trash2, UserPlus, X,
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import PeopleServices from "./PeopleServices";
 import StatusPanel from "./StatusPanel";
+import ReminderSheet from "./ReminderSheet";
 import {
   api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, DatesPicker, Input, Modal, SameDayList, Segmented, Select, Textarea, fieldCls,
   type BookingItem, type CollabItem, type Quotation, type RecordItem, type SameDayItem, type ServiceItem,
@@ -171,6 +172,7 @@ export default function BookingSheet({
   const [pay, setPay] = useState<{ open: boolean; amount: string; method: string; reference: string; date: string }>({ open: false, amount: "", method: "UPI", reference: "", date: todayKey() });
   const [helperForm, setHelperForm] = useState({ open: false, username: "", work: "", pay: "", eventIds: [] as string[] });
   const [helperName, setHelperName] = useState<string | null | undefined>(undefined);
+  const [reminder, setReminder] = useState<"event" | "payment" | null>(null);
 
   // Lock page scroll behind the sheet; close with the Escape key.
   useEffect(() => {
@@ -362,6 +364,7 @@ export default function BookingSheet({
             </div>
             <a href={`tel:${b.clientPhone}`} aria-label="Call client" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><Phone className="h-5 w-5" /></a>
             <a href={buildWhatsAppShareUrl(b.clientPhone, `Hello ${b.clientName},`)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp client" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><MessageCircle className="h-5 w-5" /></a>
+            <button onClick={() => setReminder("event")} aria-label="Send reminder" title="Send reminder" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><Bell className="h-5 w-5" /></button>
           </div>
           <div className="px-4 pb-3">
             <Segmented value={section} onChange={setSection} options={tabs} tone="dark" />
@@ -548,6 +551,11 @@ export default function BookingSheet({
                   <div><p className="text-[11px] text-stone-500">Received</p><p className="text-base font-bold text-emerald-700">{fmtMoney(paid)}</p></div>
                   <div><p className="text-[11px] text-stone-500">Due</p><p className="text-base font-bold text-red-600">{fmtMoney(Math.max(0, expected - paid))}</p></div>
                 </div>
+                {expected - paid > 0 && (
+                  <button onClick={() => setReminder("payment")} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">
+                    <MessageCircle className="h-4 w-4" />Send payment reminder
+                  </button>
+                )}
               </div>
 
               {pay.open ? (
@@ -690,6 +698,8 @@ export default function BookingSheet({
           </div>
         </Modal>
       )}
+
+      {reminder && <ReminderSheet booking={b} artistName={artistName} initialKind={reminder} onClose={() => setReminder(null)} showToast={showToast} />}
     </div>
   );
 }

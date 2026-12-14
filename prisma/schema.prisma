@@ -185,6 +185,36 @@ model PortfolioImage {
   category  String?
   isPublic  Boolean       @default(true)
   createdAt DateTime      @default(now())
+  photo     PhotoData?
+
+  @@index([artistId])
+}
+
+/// The image bytes of an uploaded profile photo, kept apart so listing
+/// photos never loads the (up to 3 MB) data by accident.
+model PhotoData {
+  id       String         @id
+  image    PortfolioImage @relation(fields: [id], references: [id], onDelete: Cascade)
+  bytes    Bytes
+  mimeType String
+  size     Int
+}
+
+/// App errors from the server and from users' browsers (built-in error tracking).
+model ErrorLog {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  source      String
+  message     String
+  stack       String?
+  path        String?
+  userId      String?
+  userAgent   String?
+  fingerprint String   @unique
+  count       Int      @default(1)
+
+  @@index([lastSeenAt])
 }
 
 model Client {

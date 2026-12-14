@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
   MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw,
+  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug,
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
@@ -15,6 +15,8 @@ import HelperJobSheet from "./_components/HelperJobSheet";
 import ClientsTab from "./_components/ClientsTab";
 import CalendarTab from "./_components/CalendarTab";
 import InstallApp from "./_components/InstallApp";
+import ProfilePhotos from "./_components/ProfilePhotos";
+import ErrorsTab from "./_components/ErrorsTab";
 import {
   api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, Modal, SameDayList, SectionTitle, Select, Textarea,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
@@ -33,7 +35,7 @@ const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
   ["clients", "Clients", Users],
   ["more", "More", Menu],
 ];
-const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "billing", "profile"];
+const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "billing", "profile", "errors"];
 // Tablets & laptops: every section visible in the sidebar.
 const SIDE_NAV: [NavSection, string, typeof Home][] = [
   ["home", "Home", Home],
@@ -47,6 +49,7 @@ const SIDE_NAV: [NavSection, string, typeof Home][] = [
 const SECTION_TITLES: Record<NavSection, string> = {
   home: "Home", calendar: "Calendar", clients: "Clients", more: "More",
   services: "Services & prices", collaborations: "Helpers", billing: "Bills & payments", profile: "Profile & settings",
+  errors: "App errors",
 };
 
 function ArtistDashboardInner() {
@@ -65,6 +68,7 @@ function ArtistDashboardInner() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [isOwner, setIsOwner] = useState(false);
   const online = useOnline();
   const [toast, setToast] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
@@ -86,13 +90,14 @@ function ArtistDashboardInner() {
     loadingRef.current = true;
     if (!silent) setLoading(true);
     try {
-      const me = await api<{ profile: Profile }>("/api/auth/me");
+      const me = await api<{ profile: Profile; isOwner?: boolean }>("/api/auth/me");
       if (!me.ok || !me.data?.profile) {
         if (me.status === 401 || me.status === 403) goToLogin();
         else setLoadError(errMsg(me, "Could not load your dashboard."));
         return;
       }
       setLoadError("");
+      setIsOwner(!!me.data.isOwner);
       setProfile(me.data.profile);
       const [b, c, s, i, col, n] = await Promise.all([
         api<{ bookings: BookingItem[] }>("/api/bookings"),
@@ -227,7 +232,7 @@ function ArtistDashboardInner() {
           <span className="hidden text-lg font-bold text-amber-100 lg:inline">Shringar Book</span>
         </button>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main">
-          {SIDE_NAV.map(([k, label, Icon]) => {
+          {[...SIDE_NAV, ...(isOwner ? [["errors", "App errors", Bug] as [NavSection, string, typeof Home]] : [])].map(([k, label, Icon]) => {
             const active = nav === k || (k === "home" && nav === "more");
             const badge = k === "collaborations" ? pendingInvites : 0;
             return (
@@ -315,7 +320,7 @@ function ArtistDashboardInner() {
           {nav === "calendar" && <CalendarTab calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
           {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
           {nav === "more" && (
-            <MoreMenu profile={profile} pendingInvites={pendingInvites} onGo={go} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} />
+            <MoreMenu profile={profile} pendingInvites={pendingInvites} isOwner={isOwner} onGo={go} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} />
           )}
           {nav !== "more" && MORE_SECTIONS.includes(nav) && (
             <button onClick={() => go("more")} className="-mt-1 flex min-h-9 items-center gap-1 text-sm font-semibold text-[#6b0f2b] md:hidden"><ChevronLeft className="h-4 w-4" />More</button>
@@ -324,6 +329,7 @@ function ArtistDashboardInner() {
           {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
           {nav === "billing" && <BillingTab invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "errors" && isOwner && <ErrorsTab showToast={showToast} />}
         </main>
       </div>
 
@@ -356,19 +362,25 @@ function ArtistDashboardInner() {
 }
 
 // --- MORE MENU ----------------------------------------------------------------
-function MoreMenu({ profile, pendingInvites, onGo, onAddAccount, onLogout }: {
-  profile: Profile; pendingInvites: number; onGo: (s: NavSection) => void; onAddAccount: () => void; onLogout: () => void;
+function MoreMenu({ profile, pendingInvites, isOwner, onGo, onAddAccount, onLogout }: {
+  profile: Profile; pendingInvites: number; isOwner: boolean; onGo: (s: NavSection) => void; onAddAccount: () => void; onLogout: () => void;
 }) {
   const items: { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number }[] = [
     { key: "services", label: "My services & prices", hint: "What you offer and your rates", icon: Briefcase },
     { key: "billing", label: "All bills & payments", hint: "Every invoice in one list", icon: IndianRupee },
     { key: "collaborations", label: "Helpers", hint: "Invitations you sent and received", icon: Users, badge: pendingInvites },
-    { key: "profile", label: "Profile & password", hint: "Public profile, phone, security", icon: UserCog },
+    { key: "profile", label: "Profile & password", hint: "Photos, public profile, security", icon: UserCog },
+    ...(isOwner ? [{ key: "errors" as NavSection, label: "App errors", hint: "Problems artists ran into (owner only)", icon: Bug }] : []),
   ];
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3 rounded-2xl bg-white border border-stone-200 p-4">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-lg font-bold text-[#6b0f2b]">{profile.displayName[0]?.toUpperCase()}</div>
+        {profile.profileImage ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={profile.profileImage} alt="" className="h-12 w-12 rounded-full object-cover" />
+        ) : (
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-lg font-bold text-[#6b0f2b]">{profile.displayName[0]?.toUpperCase()}</div>
+        )}
         <div className="min-w-0">
           <p className="truncate font-bold text-stone-900">{profile.displayName}</p>
           <p className="truncate text-xs text-stone-500">@{profile.username} · {profile.user.phone}</p>
@@ -1113,6 +1125,8 @@ function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToas
         <button onClick={() => setSection("info")} className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${section === "info" ? "bg-[#6b0f2b] text-white" : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"}`}>Profile Info</button>
         <button onClick={() => setSection("security")} className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${section === "security" ? "bg-[#6b0f2b] text-white" : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"}`}>Security</button>
       </div>
+
+      {section === "info" && <ProfilePhotos showToast={showToast} onChanged={reload} />}
 
       {section === "info" && (
         <Card className="p-5">
