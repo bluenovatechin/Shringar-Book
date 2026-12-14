@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { billTotals } from "@/lib/money";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
 import { isOpenStatus } from "@/lib/bookingStatus";
 import { lockKey } from "@/lib/notify";
@@ -21,8 +22,8 @@ const amounts = {
 };
 
 function totals(items: z.infer<typeof itemSchema>[], discount: number, travelFee: number) {
-  const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-  return { subtotal, totalAmount: subtotal - discount + travelFee };
+  const { subtotal, total } = billTotals(items, discount, travelFee);
+  return { subtotal, totalAmount: total };
 }
 
 function itemRows(items: z.infer<typeof itemSchema>[]) {

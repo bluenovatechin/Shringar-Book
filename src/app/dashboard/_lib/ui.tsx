@@ -1,7 +1,69 @@
 "use client";
 
 import type React from "react";
+import { useEffect, useId, useRef } from "react";
 import { authFetch } from "@/lib/session";
+
+// ─── Unsaved-changes guard ────────────────────────────────────────────────────
+// A form with typed-but-unsaved input registers itself here. Closing a sheet
+// or modal (or leaving the page) then asks before throwing the typing away.
+const dirtyForms = new Set<string>();
+
+/** Mark this form as having unsaved input while `dirty` is true. */
+export function useUnsavedGuard(dirty: boolean) {
+  const id = useId();
+  useEffect(() => {
+    if (!dirty) return;
+    dirtyForms.add(id);
+    const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => { dirtyForms.delete(id); window.removeEventListener("beforeunload", onBeforeUnload); };
+  }, [dirty, id]);
+}
+
+/** True when it's OK to close: nothing unsaved, or the user agreed to discard. */
+export function confirmDiscard(message = "Discard what you've typed? It hasn't been saved."): boolean {
+  return dirtyForms.size === 0 || window.confirm(message);
+}
+
+// Open dialogs, newest last — Esc and Tab-trapping only act on the top one.
+const dialogStack: HTMLElement[] = [];
+
+/** Keep Tab focus inside a dialog, focus it on open, Esc closes it, focus returns on close. */
+export function useDialogFocus(ref: React.RefObject<HTMLElement | null>, onEscape?: () => void) {
+  const escRef = useRef(onEscape);
+  useEffect(() => { escRef.current = onEscape; });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    dialogStack.push(el);
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const focusables = () =>
+      [...el.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter((n) => n.offsetParent !== null);
+    // Focus the dialog itself (not its first field), so the phone keyboard doesn't pop up uninvited.
+    if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    // Listen on the whole page: after a tap outside, focus may no longer be inside the dialog.
+    const onKey = (e: KeyboardEvent) => {
+      if (dialogStack[dialogStack.length - 1] !== el) return;
+      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); escRef.current?.(); return; }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      if (!el.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      const i = dialogStack.lastIndexOf(el);
+      if (i >= 0) dialogStack.splice(i, 1);
+      previouslyFocused?.focus?.({ preventScroll: true });
+    };
+  }, [ref]);
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type NavSection =
@@ -79,17 +141,56 @@ export interface RecordItem {
 // ─── API helper ──────────────────────────────────────────────────────────────
 export type ApiResult<T> = { ok: boolean; status: number; data: (T & { error?: string }) | null };
 
-/** Authenticated JSON request for this tab's account. */
-export async function api<T = Record<string, unknown>>(url: string, method = "GET", body?: unknown): Promise<ApiResult<T>> {
+const OFFLINE_MSG = "You're offline. Check your internet and try again.";
+const RETRY_DELAYS_MS = [700, 2000];
+const inflight = new Map<string, Promise<ApiResult<unknown>>>();
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function apiOnce<T>(url: string, method: string, body?: unknown): Promise<ApiResult<T>> {
   try {
-    const res = await authFetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+    const res = await authFetch(url, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000), // never spin forever on a dead connection
+    });
     const text = await res.text();
     let data: (T & { error?: string }) | null = null;
     try { data = text.trim() ? JSON.parse(text) : null; } catch { data = null; }
     return { ok: res.ok, status: res.status, data };
-  } catch {
-    return { ok: false, status: 0, data: { error: "Network error. Check your connection." } as T & { error?: string } };
+  } catch (err) {
+    const timedOut = err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError");
+    const msg = typeof navigator !== "undefined" && !navigator.onLine ? OFFLINE_MSG
+      : timedOut ? "The server took too long to answer. Please try again." : "Network error. Check your connection.";
+    return { ok: false, status: 0, data: { error: msg } as T & { error?: string } };
   }
+}
+
+/**
+ * Authenticated JSON request for this tab's account.
+ * - Loads (GET) retry twice on a dropped connection or a busy server, and
+ *   identical loads running at the same moment share one request.
+ * - Saves are sent exactly once (a retry could save twice).
+ */
+export async function api<T = Record<string, unknown>>(url: string, method = "GET", body?: unknown): Promise<ApiResult<T>> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return { ok: false, status: 0, data: { error: OFFLINE_MSG } as T & { error?: string } };
+  }
+  if (method !== "GET") return apiOnce<T>(url, method, body);
+
+  const existing = inflight.get(url);
+  if (existing) return existing as Promise<ApiResult<T>>;
+  const run = (async () => {
+    let r = await apiOnce<T>(url, "GET");
+    for (const delay of RETRY_DELAYS_MS) {
+      const transient = r.status === 0 || r.status === 502 || r.status === 503 || r.status === 504;
+      if (!transient || (typeof navigator !== "undefined" && !navigator.onLine)) break;
+      await wait(delay);
+      r = await apiOnce<T>(url, "GET");
+    }
+    return r;
+  })();
+  inflight.set(url, run as Promise<ApiResult<unknown>>);
+  try { return await run; } finally { inflight.delete(url); }
 }
 
 export function errMsg(r: ApiResult<unknown>, fallback: string): string {
@@ -211,11 +312,14 @@ export function Btn({ variant = "primary", size = "md", children, className = ""
 }
 
 /** Bottom sheet on phones, centered dialog on larger screens. */
-export function Modal({ children, onClose, wide = false }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
+export function Modal({ children, onClose, wide = false, label }: { children: React.ReactNode; onClose: () => void; wide?: boolean; label?: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const close = () => { if (confirmDiscard()) onClose(); };
+  useDialogFocus(boxRef, close);
   return (
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()}
-        className={`w-full ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl`}>
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={close}>
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}
+        className={`w-full ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl outline-none`}>
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
         {children}
       </div>

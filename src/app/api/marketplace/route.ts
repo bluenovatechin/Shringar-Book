@@ -42,5 +42,9 @@ export async function GET(req: Request) {
     take: 40,
   });
 
-  return NextResponse.json({ artists });
+  // Public list: let the CDN serve it for a minute (browsers always re-check).
+  return NextResponse.json(
+    { artists },
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=60, stale-while-revalidate=300" } }
+  );
 }

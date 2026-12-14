@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore, Suspense } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
   MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2,
+  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw,
 } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
@@ -64,6 +64,8 @@ function ArtistDashboardInner() {
   const [calEvents, setCalEvents] = useState<CalEvent[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const online = useOnline();
   const [toast, setToast] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
   const [calMonth, setCalMonth] = useState<Date>(() => {
@@ -87,8 +89,10 @@ function ArtistDashboardInner() {
       const me = await api<{ profile: Profile }>("/api/auth/me");
       if (!me.ok || !me.data?.profile) {
         if (me.status === 401 || me.status === 403) goToLogin();
+        else setLoadError(errMsg(me, "Could not load your dashboard."));
         return;
       }
+      setLoadError("");
       setProfile(me.data.profile);
       const [b, c, s, i, col, n] = await Promise.all([
         api<{ bookings: BookingItem[] }>("/api/bookings"),
@@ -146,6 +150,13 @@ function ArtistDashboardInner() {
     return () => { cancelled = true; };
   }, [nav, calMonth]);
 
+  // Back online → refresh straight away.
+  useEffect(() => {
+    const onOnline = () => void loadAll(true);
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [loadAll]);
+
   // Refresh every 60s while this tab is visible, and when the user returns to it.
   useEffect(() => {
     const tick = () => { if (document.visibilityState === "visible") void loadAll(true); };
@@ -179,16 +190,19 @@ function ArtistDashboardInner() {
     window.scrollTo({ top: 0 });
   }
 
-  if (loading || !profile) {
+  if (!profile && loadError && !loading) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-shringar-pattern">
-        <div className="text-center space-y-3">
-          <Sparkles className="h-10 w-10 text-[#c8963e] mx-auto animate-pulse" />
-          <p className="text-stone-500 text-sm">Loading…</p>
+      <div className="flex min-h-[100dvh] items-center justify-center bg-shringar-pattern px-6">
+        <div className="max-w-sm space-y-3 text-center">
+          {online ? <Sparkles className="mx-auto h-10 w-10 text-[#c8963e]" /> : <WifiOff className="mx-auto h-10 w-10 text-stone-400" />}
+          <p className="font-semibold text-stone-800">{online ? "Couldn't open your dashboard" : "You're offline"}</p>
+          <p className="text-sm text-stone-500">{online ? loadError : "Connect to the internet — it will load by itself once you're back online."}</p>
+          <Btn onClick={() => void loadAll()}><RotateCcw className="h-4 w-4" />Try again</Btn>
         </div>
       </div>
     );
   }
+  if (loading || !profile) return <DashboardSkeleton />;
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bookingUrl = typeof window !== "undefined" ? `${window.location.origin}/book/${profile.username}` : `/book/${profile.username}`;
@@ -288,6 +302,12 @@ function ArtistDashboardInner() {
         </header>
 
         <main className="mx-auto max-w-6xl space-y-5 px-4 pt-4 pb-bottom-nav md:px-6 md:pt-6 lg:px-8">
+          {!online && (
+            <div role="status" className="flex items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <WifiOff className="h-4 w-4 shrink-0" />
+              <span><strong>You&apos;re offline.</strong> You can look around, but changes won&apos;t save until you&apos;re back online.</span>
+            </div>
+          )}
           {nav === "home" && (
             <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}
               openBooking={openBooking} openHelperJob={setHelperSheet} />
@@ -456,18 +476,25 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
     reload();
   }
 
+  // Eye toggle flips at once; undone if the save fails.
+  const [visOverride, setVisOverride] = useState<Record<string, { to: boolean; from: boolean }>>({});
+  const shownActive = (sv: ServiceItem) => (visOverride[sv.id]?.from === sv.isActive ? visOverride[sv.id].to : sv.isActive);
+
   async function toggleActive(id: string, isActive: boolean) {
-    const res = await authFetch("/api/services", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ serviceId: id, isActive: !isActive }),
-    });
-    if (res.ok) { showToast(isActive ? "Service hidden" : "Service made visible"); reload(); }
+    setVisOverride((o) => ({ ...o, [id]: { to: !isActive, from: isActive } }));
+    const r = await api("/api/services", "PATCH", { serviceId: id, isActive: !isActive });
+    if (!r.ok) {
+      setVisOverride((o) => { const next = { ...o }; delete next[id]; return next; });
+      showToast(errMsg(r, "Could not change visibility"));
+      return;
+    }
+    showToast(isActive ? "Service hidden" : "Service made visible");
+    reload();
   }
 
   // Group services by catalog category, same logic as public profile
   const grouped: Record<string, ServiceItem[]> = {};
-  for (const s of services) {
+  for (const s of services.map((sv) => ({ ...sv, isActive: shownActive(sv) }))) {
     const cat = getCatalogCategory(s.name);
     if (!grouped[cat]) grouped[cat] = [];
     grouped[cat].push(s);
@@ -1165,5 +1192,40 @@ export default function ArtistDashboardPage() {
     }>
       <ArtistDashboardInner />
     </Suspense>
+  );
+}
+
+// --- Connection status ---------------------------------------------------------
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => { window.removeEventListener("online", cb); window.removeEventListener("offline", cb); };
+}
+function useOnline() {
+  return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
+}
+
+// --- First-load skeleton (shaped like the dashboard, so nothing jumps) --------
+function DashboardSkeleton() {
+  const bar = "rounded-lg bg-stone-200/80 animate-pulse";
+  return (
+    <div className="min-h-[100dvh] bg-shringar-pattern" aria-busy="true" aria-label="Loading your dashboard">
+      <div className="fixed inset-y-0 left-0 hidden w-20 bg-[#6b0f2b] md:block lg:w-64" />
+      <div className="h-14 bg-[#6b0f2b] md:ml-20 md:bg-transparent lg:ml-64" />
+      <div className="mx-auto max-w-6xl space-y-4 px-4 pt-5 md:pl-24 lg:pl-72">
+        <div className={`${bar} h-7 w-48`} />
+        <div className="grid grid-cols-3 gap-2">
+          {[0, 1, 2].map((i) => <div key={i} className={`${bar} h-20 rounded-2xl`} />)}
+        </div>
+        <div className={`${bar} h-11 w-full rounded-xl`} />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="space-y-2 rounded-2xl border border-stone-200 bg-white/70 p-4">
+            <div className={`${bar} h-4 w-2/3`} />
+            <div className={`${bar} h-3 w-1/3`} />
+            <div className={`${bar} h-3 w-1/2`} />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

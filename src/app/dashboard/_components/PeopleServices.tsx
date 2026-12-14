@@ -147,7 +147,15 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
 
   const canChange = (rec: Rec) => isMain || (rec.artistId === myArtistId && rec.approvalStatus !== "APPROVED");
 
-  if (loading) return <p className="text-sm text-stone-400">Loading people…</p>;
+  if (loading) {
+    return (
+      <div className="space-y-3" aria-busy="true" aria-label="Loading people">
+        <div className="h-4 w-44 animate-pulse rounded bg-stone-200/80" />
+        <div className="flex gap-2"><div className="h-11 flex-1 animate-pulse rounded-xl bg-stone-200/80" /><div className="h-11 w-20 animate-pulse rounded-xl bg-stone-200/80" /></div>
+        <div className="h-16 animate-pulse rounded-2xl bg-stone-100" />
+      </div>
+    );
+  }
   if (loadError) return <p className="text-sm text-red-600">{loadError}</p>;
 
   return (

@@ -37,7 +37,8 @@ export function formatWhatsAppBillMessage(data: WhatsAppBillInput): string {
 }
 
 export function buildWhatsAppShareUrl(phone: string, message: string): string {
-  const digits = phone.replace(/\D/g, "");
+  let digits = phone.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1); // 09876543210
   const normalized = digits.length === 10 ? `91${digits}` : digits;
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }

@@ -15,6 +15,11 @@ startInstallCapture();
 export default function TabSlotInit() {
   useEffect(() => {
     void getTabSlot();
+    // Offline support for the installed app. Only in production: in development
+    // a service worker would serve stale code while you edit.
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => { /* not critical */ });
+    }
   }, []);
   return null;
 }

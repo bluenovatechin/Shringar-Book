@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
@@ -118,12 +118,13 @@ export async function POST(req: Request) {
       return created;
     });
 
-    await sendBrevoEmail({
+    // Sent after the response, so the visitor never waits for the email service.
+    after(() => sendBrevoEmail({
       toEmail: artist.user.email,
       toName: artist.user.fullName,
       subject: `New Booking Enquiry from ${data.clientName.slice(0, 60)}`,
       htmlContent: `<p>Hi ${escapeHtml(artist.displayName)},</p><p>You received a new enquiry for <strong>${escapeHtml(data.occasion)}</strong> on <strong>${escapeHtml(data.eventDate)}</strong> from ${escapeHtml(data.clientName)} (${escapeHtml(data.clientPhone)}).</p>`,
-    });
+    }));
 
     return NextResponse.json({ bookingId: booking.id, status: booking.status }, { status: 201 });
   } catch (err) {

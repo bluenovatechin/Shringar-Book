@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ClipboardList, Copy, Minus, Plus, Trash2, UserRound, X } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
-import { api, errMsg, fmtMoney, fieldCls, todayKey, Btn } from "../_lib/ui";
+import { api, confirmDiscard, errMsg, fmtMoney, useDialogFocus, useUnsavedGuard, fieldCls, todayKey, Btn } from "../_lib/ui";
 import type { ServiceItem } from "../_lib/ui";
 
 /**
@@ -51,13 +51,18 @@ export default function AddPeopleSheet({
   const [saving, setSaving] = useState(false);
   const lastNameRef = useRef<HTMLInputElement | null>(null);
 
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && (people.some((p) => p.name.trim() || p.services.length > 0) || pasteText.trim().length > 0 || otherName.trim().length > 0);
+  useUnsavedGuard(dirty);
+  const requestClose = () => { if (confirmDiscard("Close without saving? The names you typed will be lost.")) onClose(); };
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(sheetRef, requestClose);
+
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
-  }, [onClose]);
+    return () => { document.body.style.overflow = prev; };
+  }, []);
 
   // Focus the newest person's name field.
   useEffect(() => { lastNameRef.current?.focus(); }, [people.length]);
@@ -103,6 +108,7 @@ export default function AddPeopleSheet({
       const r = await api("/api/service-records", "POST", { eventId: target, rows });
       if (!r.ok) { showToast(errMsg(r, "Could not save")); return; }
       showToast(`${named.length} ${named.length === 1 ? "person" : "people"} saved${isMain ? "" : " — the main artist will approve"}`);
+      setSaved(true);
       onSaved();
       onClose();
     } finally {
@@ -112,11 +118,11 @@ export default function AddPeopleSheet({
 
   return (
     <div className="fixed inset-0 z-[75] flex bg-black/40 md:items-center md:justify-center md:p-6" role="dialog" aria-modal="true" aria-label="Add people"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="flex h-[100dvh] w-full flex-col bg-[#fdf8f3] md:h-[90vh] md:max-w-2xl md:overflow-hidden md:rounded-3xl md:shadow-2xl">
+      onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+      <div ref={sheetRef} tabIndex={-1} className="flex h-[100dvh] w-full flex-col bg-[#fdf8f3] outline-none md:h-[90vh] md:max-w-2xl md:overflow-hidden md:rounded-3xl md:shadow-2xl">
         {/* Header */}
         <div className="flex items-center gap-2 bg-[#6b0f2b] px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] text-white">
-          <button onClick={onClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
+          <button onClick={requestClose} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><X className="h-5 w-5" /></button>
           <div className="min-w-0 flex-1">
             <p className="text-base font-bold leading-tight">Add people</p>
             <p className="truncate text-xs text-amber-100/80">Who did you make ready, and with what?</p>

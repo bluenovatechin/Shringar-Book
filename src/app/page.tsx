@@ -40,9 +40,20 @@ export default function MarketplaceHomePage() {
     }
   }
 
+  // First load: fetch inside the effect, and ignore the answer if the page is gone.
   useEffect(() => {
-    fetchArtists("", "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/marketplace");
+        if (res.ok && !cancelled) setArtists((await res.json()).artists || []);
+      } catch {
+        // ignore if DB not yet connected
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   return (

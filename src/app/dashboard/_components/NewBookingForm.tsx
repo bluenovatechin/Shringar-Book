@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
-import { api, errMsg, Btn, DatesPicker, Input, Select, Textarea } from "../_lib/ui";
+import { api, confirmDiscard, errMsg, useUnsavedGuard, Btn, DatesPicker, Input, Select, Textarea } from "../_lib/ui";
 
 /**
  * Create a booking (an occasion for a client) with its event dates and budget.
@@ -35,6 +35,9 @@ export default function NewBookingForm({
   });
   const [dates, setDates] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && (dates.length > 0 || !!(form.clientName || form.clientPhone || form.clientEmail || form.eventTitle || form.venue || form.city || form.budget || form.requirements));
+  useUnsavedGuard(dirty);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,6 +65,7 @@ export default function NewBookingForm({
         });
         if (!ev.ok) showToast(errMsg(ev, "Booking saved, but the dates could not be added"));
       }
+      setSaved(true);
       showToast(client ? "Booking added" : "Client and booking added");
       onDone({ bookingId: b.data.booking.id, clientId: b.data.booking.clientId ?? null });
     } finally {
@@ -95,7 +99,7 @@ export default function NewBookingForm({
       <Textarea label="Notes / requirements" rows={2} value={form.requirements} onChange={(e) => setForm((p) => ({ ...p, requirements: e.target.value }))} placeholder="Who needs to be made ready, special requests…" />
       <div className="grid grid-cols-2 gap-2 sm:flex">
         <Btn type="submit" disabled={saving}>{saving ? "Saving…" : "Save booking"}</Btn>
-        <Btn variant="ghost" onClick={onCancel}>Cancel</Btn>
+        <Btn variant="ghost" onClick={() => { if (confirmDiscard()) onCancel(); }}>Cancel</Btn>
       </div>
     </form>
   );

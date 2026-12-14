@@ -22,8 +22,9 @@ export async function GET(
     return NextResponse.json({ services: [] }, { status: 404 });
   }
 
-  return NextResponse.json({
-    displayName: artist.displayName,
-    services: artist.services,
-  });
+  // Public price list: CDN may serve it for 30s, so price edits show up quickly.
+  return NextResponse.json(
+    { displayName: artist.displayName, services: artist.services },
+    { headers: { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=120" } }
+  );
 }

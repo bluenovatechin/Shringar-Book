@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { prisma } from "./prisma";
+import { maybeHousekeep } from "./housekeeping";
 
 /**
  * Fixed-window rate limiter stored in Postgres, so it works across all
@@ -9,6 +11,8 @@ import { prisma } from "./prisma";
  * never locks every user out.
  */
 export async function rateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  // Now and then, clear out old sessions and counters — after the response is sent.
+  try { after(() => maybeHousekeep()); } catch { /* outside a request (e.g. a script) */ }
   try {
     const rows = await prisma.$queryRaw<{ count: number }[]>`
       INSERT INTO "RateLimit" ("key", "count", "windowStart")

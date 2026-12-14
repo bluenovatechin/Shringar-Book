@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -74,12 +74,13 @@ export async function POST(req: Request) {
 
     const token = await createSession(user.id, req.headers.get("user-agent"));
 
-    await sendBrevoEmail({
+    // Sent after the response, so the visitor never waits for the email service.
+    after(() => sendBrevoEmail({
       toEmail: user.email,
       toName: user.fullName,
       subject: "Welcome to Shringar Book!",
       htmlContent: `<p>Hi ${escapeHtml(user.fullName)},</p><p>Your artist account (<strong>@${escapeHtml(username)}</strong>) is ready! Complete your profile and share your booking link with clients.</p>`,
-    });
+    }));
 
     return NextResponse.json(
       {

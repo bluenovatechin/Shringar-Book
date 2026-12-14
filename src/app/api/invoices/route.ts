@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { billTotals } from "@/lib/money";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
 import { lockKey } from "@/lib/notify";
 import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
@@ -173,8 +174,7 @@ export async function POST(req: Request) {
   }
   if (items.length === 0) return jsonError("No items to invoice. Add services, or approve people & services first.", 400);
 
-  const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-  const grandTotal = subtotal - data.discount + data.travelFee;
+  const { subtotal, total: grandTotal } = billTotals(items, data.discount, data.travelFee);
   if (grandTotal < 0) return jsonError("Discount can't be more than the total", 400);
 
   const invoice = await prisma.$transaction(async (tx) => {

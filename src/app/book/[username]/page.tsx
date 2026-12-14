@@ -19,20 +19,6 @@ interface SiderEntry {
   otherText: string;
 }
 
-const DEFAULT_BRIDE_OPTIONS = [
-  "HD Bridal Makeup",
-  "Bridal Hairstyle",
-  "Saree / Lehenga / Dupatta Draping",
-  "Bridal 4-Figure Mehndi",
-];
-
-const DEFAULT_SIDER_OPTIONS = [
-  "Sider HD Makeup",
-  "Sider / Party Hairstyle",
-  "Saree / Lehenga / Dupatta Draping",
-  "One-Side Hand Mehndi",
-];
-
 function BookingFormContent() {
   const params = useParams<{ username: string }>();
   const username = params.username;
@@ -439,7 +425,7 @@ function BookingFormContent() {
                   onChange={(e) => {
                     if (e.target.value) toggleBrideService(e.target.value);
                   }}
-                  className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs text-stone-700 outline-none focus:border-[#6b0f2b]"
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-base sm:text-sm text-stone-700 outline-none focus:border-[#6b0f2b]"
                 >
                   <option value="">+ Select a service for Bride...</option>
                   {brideChoices
@@ -450,6 +436,13 @@ function BookingFormContent() {
                       </option>
                     ))}
                 </select>
+                <input
+                  type="text"
+                  placeholder="Anything else for the bride? (optional)"
+                  value={brideOther}
+                  onChange={(e) => setBrideOther(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+                />
               </div>
             )}
 
@@ -490,7 +483,7 @@ function BookingFormContent() {
                           )
                         }
                         placeholder={`Sider ${idx + 1} Name (e.g. Sister / Mother)`}
-                        className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-[#6b0f2b]"
+                        className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
                       />
                       <div className="flex flex-wrap gap-1.5">
                         {sider.services.map((svc) => (
@@ -515,7 +508,7 @@ function BookingFormContent() {
                         onChange={(e) => {
                           if (e.target.value) toggleSiderService(idx, e.target.value);
                         }}
-                        className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-700 outline-none focus:border-[#6b0f2b]"
+                        className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-base sm:text-sm text-stone-700 outline-none focus:border-[#6b0f2b]"
                       >
                         <option value="">+ Select a service for {sider.name || `Sider ${idx + 1}`}...</option>
                         {siderChoices
@@ -526,6 +519,17 @@ function BookingFormContent() {
                             </option>
                           ))}
                       </select>
+                      <input
+                        type="text"
+                        value={sider.otherText}
+                        onChange={(e) =>
+                          setSiders((prev) =>
+                            prev.map((x, k) => (k === idx ? { ...x, otherText: e.target.value } : x))
+                          )
+                        }
+                        placeholder="Anything else? (optional)"
+                        className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+                      />
                     </div>
                   ))}
                 </div>

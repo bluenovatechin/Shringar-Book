@@ -23,6 +23,11 @@ export async function sendBrevoEmail({
 }: SendEmailParams): Promise<{ ok: boolean; error?: string }> {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) {
+    if (process.env.NODE_ENV === "production") {
+      // Not silent on the live site: password-reset emails would never arrive.
+      console.error(`[email] BREVO_API_KEY is not set — email NOT sent (subject: ${subject})`);
+      return { ok: false, error: "Email is not configured" };
+    }
     console.log(`[Brevo Dev Mock] To: ${toEmail} | Subject: ${subject}`);
     return { ok: true };
   }
@@ -30,6 +35,8 @@ export async function sendBrevoEmail({
   try {
     const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
+      // Never let a slow email service hang the request (e.g. "Forgot password").
+      signal: AbortSignal.timeout(8000),
       headers: {
         "accept": "application/json",
         "api-key": apiKey,
@@ -48,10 +55,12 @@ export async function sendBrevoEmail({
 
     if (!res.ok) {
       const text = await res.text();
+      console.error(`[email] Brevo refused "${subject}" (${res.status}): ${text.slice(0, 300)}`);
       return { ok: false, error: text };
     }
     return { ok: true };
   } catch (err) {
+    console.error(`[email] Could not send "${subject}":`, err);
     return { ok: false, error: String(err) };
   }
 }

@@ -132,13 +132,20 @@ function ClientDetail({
     reload();
   }
 
+  // Show the new status at once; it is dropped automatically when fresh data
+  // arrives (the server status no longer equals `from`), or undone on failure.
+  const [optimistic, setOptimistic] = useState<Record<string, { to: string; from: string }>>({});
+  const undoOptimistic = (id: string) => setOptimistic((o) => { const next = { ...o }; delete next[id]; return next; });
+  const shownStatus = (b: ClientBooking) => (optimistic[b.id]?.from === b.status ? optimistic[b.id].to : b.status);
+
   async function setStatus(b: ClientBooking, to: string, forceOverride = false) {
     if (to === "CANCELLED" && !confirm("Cancel this booking? Helpers booked for it will be released.")) return;
     setBusy(true);
+    setOptimistic((o) => ({ ...o, [b.id]: { to, from: b.status } }));
     const r = await api<{ needsConfirmation?: boolean; sameDay?: SameDayItem[] }>("/api/bookings", "PATCH", { bookingId: b.id, status: to, forceOverride });
     setBusy(false);
-    if (r.status === 409 && r.data?.needsConfirmation) { setSameDay({ booking: b, items: r.data.sameDay ?? [] }); return; }
-    if (!r.ok) { showToast(errMsg(r, "Could not update")); return; }
+    if (r.status === 409 && r.data?.needsConfirmation) { undoOptimistic(b.id); setSameDay({ booking: b, items: r.data.sameDay ?? [] }); return; }
+    if (!r.ok) { undoOptimistic(b.id); showToast(errMsg(r, "Could not update")); return; }
     setSameDay(null);
     setAction(null);
     showToast(to === "CONFIRMED" ? "Booking confirmed" : to === "CANCELLED" ? "Booking cancelled" : to === "COMPLETED" ? "Marked as done" : "Updated");
@@ -221,7 +228,7 @@ function ClientDetail({
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {client.bookings.map((b) => (
-            <ClientBookingCard key={b.id} b={b} services={services} myArtistId={myArtistId} busy={busy} showToast={showToast} reload={reload}
+            <ClientBookingCard key={b.id} b={{ ...b, status: shownStatus(b) }} services={services} myArtistId={myArtistId} busy={busy} showToast={showToast} reload={reload}
               onAction={openAction} onStatus={(bk, to) => void setStatus(bk, to)} />
           ))}
         </div>
