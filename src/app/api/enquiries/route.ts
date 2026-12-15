@@ -18,6 +18,7 @@ const enquirySchema = z.object({
   occasion: z.string().trim().min(2).max(100),
   eventDate: dateOnlySchema,
   days: z.number().int().min(1).max(15).default(1),
+  events: z.array(z.object({ name: z.string().trim().min(1).max(100), date: dateOnlySchema })).max(15).optional(),
   requirements: z.string().trim().max(3000).optional(),
   notes: z.string().trim().max(2000).optional(),
 });
@@ -96,14 +97,23 @@ export async function POST(req: Request) {
           notes: data.notes || null,
           status: "NEW_ENQUIRY",
           events: {
-            create: dates.map((d, i) => ({
-              mainArtistId: artist.id,
-              title: dates.length > 1 ? `${data.occasion} (Day ${i + 1}/${dates.length})` : data.occasion,
-              eventDate: d,
-              startTime: "00:00",
-              endTime: "23:59",
-              venue: data.eventAddress || data.city || null,
-            })),
+            create: (data.events?.length
+              ? data.events.map((ev) => ({
+                  mainArtistId: artist.id,
+                  title: ev.name,
+                  eventDate: parseDateOnly(ev.date)!,
+                  startTime: "00:00",
+                  endTime: "23:59",
+                  venue: data.eventAddress || data.city || null,
+                }))
+              : dates.map((d, i) => ({
+                  mainArtistId: artist.id,
+                  title: dates.length > 1 ? `${data.occasion} (Day ${i + 1}/${dates.length})` : data.occasion,
+                  eventDate: d,
+                  startTime: "00:00",
+                  endTime: "23:59",
+                  venue: data.eventAddress || data.city || null,
+                }))),
           },
         },
       });

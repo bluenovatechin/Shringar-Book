@@ -23,7 +23,7 @@ const ALL = "__all__";
 const shortDay = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
 
 interface TeamEvent { id: string; title: string; eventDate: string; venue?: string | null }
-type Rec = RecordItem & { amountHidden?: boolean };
+type Rec = RecordItem & { amountHidden?: boolean; agreedAmount?: number };
 
 interface Props {
   bookingId: string;
@@ -59,6 +59,8 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   // edit
   const [editing, setEditing] = useState<Rec | null>(null);
   const [editForm, setEditForm] = useState({ participant: "", serviceName: "", quantity: 1, actualAmount: 0 });
+  const [editingEvent, setEditingEvent] = useState<TeamEvent | null>(null);
+  const [eventEditForm, setEventEditForm] = useState({ title: "", eventDate: "", venue: "" });
 
   useEffect(() => {
     let cancelled = false;
@@ -140,6 +142,21 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
     load();
   }
 
+  async function saveEventEdit() {
+    if (!editingEvent || !eventEditForm.title.trim()) return;
+    const r = await api("/api/events", "PATCH", {
+      eventId: editingEvent.id,
+      title: eventEditForm.title.trim(),
+      eventDate: eventEditForm.eventDate || undefined,
+      venue: eventEditForm.venue.trim() || null,
+    });
+    if (!r.ok) { showToast(errMsg(r, "Could not update event")); return; }
+    setEditingEvent(null);
+    showToast("Event updated");
+    load();
+    onEventsChanged?.();
+  }
+
   const firstWithPeople = events.find((ev) => byEvent.has(ev.id))?.id ?? events[0]?.id ?? "";
   const current = picked === ALL || events.some((ev) => ev.id === picked) ? picked : firstWithPeople;
   const shown = current === ALL ? events : events.filter((ev) => ev.id === current);
@@ -171,46 +188,96 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
         {isMain && summary.pending > 0 && <button onClick={approveAllPending} className="min-h-7 px-1 text-xs font-semibold text-emerald-700">Approve all</button>}
       </div>
 
-      {/* One dropdown to pick the event, one button to add people to it */}
-      <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <select aria-label="Event" value={current} onChange={(e) => setPicked(e.target.value)}
-            className="h-11 w-full appearance-none truncate rounded-xl border border-stone-200 bg-white pl-3 pr-9 text-base font-semibold text-stone-800 focus:border-[#6b0f2b] focus:outline-none sm:text-sm">
-            {events.length === 0 && <option value="">No events yet</option>}
-            {events.map((ev) => {
-              const n = byEvent.get(ev.id)?.size ?? 0;
-              return <option key={ev.id} value={ev.id}>{ev.title} · {shortDay(ev.eventDate)} ({n})</option>;
-            })}
-            {events.length > 1 && <option value={ALL}>All events ({summary.people})</option>}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-        </div>
-        <Btn className="shrink-0" onClick={openAdd}><Plus className="h-4 w-4" />Add</Btn>
-      </div>
-
       {addFor && (
         <AddPeopleSheet bookingId={bookingId} events={events} isMain={isMain} services={services} defaultEventId={addFor.eventId}
           showToast={showToast} onClose={() => setAddFor(null)} onSaved={load}
-          onEventsChanged={(id) => { setPicked(id); load(); onEventsChanged?.(); }} />
+          onEventsChanged={() => { load(); onEventsChanged?.(); }} />
       )}
 
-      {!shown.some((ev) => byEvent.has(ev.id)) ? (
-        <button onClick={openAdd}
+      {events.length === 0 ? (
+        <button onClick={() => setAddFor({})}
           className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-stone-300 p-5 text-center hover:bg-white">
           <Plus className="h-6 w-6 text-[#6b0f2b]" />
-          <span className="text-sm font-semibold text-stone-800">{events.length ? "No one added for this event yet" : "Add an event and the people you made ready"}</span>
+          <span className="text-sm font-semibold text-stone-800">Add an event and the people you made ready</span>
           <span className="text-xs text-stone-500">Write each name and tap the services they got</span>
         </button>
       ) : (
-        shown.filter((ev) => byEvent.has(ev.id)).map((ev) => {
-          const people = byEvent.get(ev.id)!;
-          return (
-            <div key={ev.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-              {current === ALL && (
-                <p className="truncate border-b border-stone-100 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-800">{ev.title} <span className="font-normal text-stone-500">· {people.size} {people.size === 1 ? "person" : "people"}</span></p>
-              )}
-              <ul className="divide-y divide-stone-100">
-                {[...people.entries()].map(([name, recs]) => (
+        <div className="space-y-3">
+          {events.map((ev) => {
+            const people = byEvent.get(ev.id);
+            const count = people?.size ?? 0;
+            return (
+              <div key={ev.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+                <div className="border-b border-stone-100 bg-stone-50 px-3 py-2">
+                  {editingEvent?.id === ev.id ? (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <Input
+                          value={eventEditForm.title}
+                          onChange={(e) => setEventEditForm((p) => ({ ...p, title: e.target.value }))}
+                          placeholder="Event name"
+                        />
+                        <Input
+                          type="date"
+                          value={eventEditForm.eventDate}
+                          onChange={(e) => setEventEditForm((p) => ({ ...p, eventDate: e.target.value }))}
+                        />
+                        <Input
+                          value={eventEditForm.venue}
+                          onChange={(e) => setEventEditForm((p) => ({ ...p, venue: e.target.value }))}
+                          placeholder="Venue (optional)"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <Btn size="sm" onClick={saveEventEdit}>Save</Btn>
+                        <Btn size="sm" variant="ghost" onClick={() => setEditingEvent(null)}>Cancel</Btn>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-stone-900">
+                          {ev.title} <span className="font-normal text-stone-500">· {shortDay(ev.eventDate)}</span>
+                        </p>
+                        <p className="text-[11px] text-stone-500">
+                          {count} {count === 1 ? "person" : "people"}
+                          {ev.venue ? ` · ${ev.venue}` : ""}
+                        </p>
+                      </div>
+                      {isMain && (
+                        <button
+                          aria-label="Edit event"
+                          onClick={() => {
+                            setEditingEvent(ev);
+                            setEventEditForm({
+                              title: ev.title,
+                              eventDate: ev.eventDate.slice(0, 10),
+                              venue: ev.venue ?? "",
+                            });
+                          }}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-200/60 hover:text-stone-700"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {!people ? (
+                  <div className="p-3">
+                    <button
+                      onClick={() => setAddFor({ eventId: ev.id })}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 py-2.5 text-xs font-semibold text-[#6b0f2b] hover:bg-stone-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add person
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <ul className="divide-y divide-stone-100">
+                      {[...people.entries()].map(([name, recs]) => (
                   <li key={name} className="px-3 py-2.5">
                     <p className="flex items-center gap-1.5 text-[15px] font-semibold text-stone-900"><UserRound className="h-4 w-4 text-[#6b0f2b]" />{name}</p>
                     <ul className="mt-1.5 space-y-1.5">
@@ -221,7 +288,14 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                           </span>
                           <span className="font-medium text-stone-800">{rec.serviceName || <span className="text-stone-400">no service noted</span>}</span>
                           {!rec.amountHidden && rec.actualAmount > 0 && (
-                            <span className="text-stone-500">{rec.quantity > 1 ? `${rec.quantity} × ` : ""}{fmtMoney(rec.actualAmount)}</span>
+                            <span className="text-stone-500">
+                              {rec.quantity > 1 ? `${rec.quantity} × ` : ""}{fmtMoney(rec.actualAmount)}
+                              {rec.agreedAmount != null && rec.agreedAmount > 0 && rec.actualAmount !== rec.agreedAmount && (
+                                <span className="ml-1 text-[11px] font-medium text-amber-700">
+                                  (changed by main artist from {fmtMoney(rec.agreedAmount)})
+                                </span>
+                              )}
+                            </span>
                           )}
                           {rec.approvalStatus !== "APPROVED" && <Badge status={rec.approvalStatus} />}
                           <span className="ml-auto flex items-center gap-1">
@@ -256,10 +330,31 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                     </ul>
                   </li>
                 ))}
-              </ul>
+                    </ul>
+                    <div className="border-t border-stone-100 p-2.5">
+                      <button
+                        onClick={() => setAddFor({ eventId: ev.id })}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 py-2 text-xs font-semibold text-[#6b0f2b] hover:bg-stone-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add person
+                      </button>
+                    </div>
+                  </>
+                )}
             </div>
           );
-        })
+        })}
+          {isMain && (
+            <button
+              onClick={() => setAddFor({})}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#6b0f2b]/40 bg-white px-3 py-2.5 text-xs font-semibold text-[#6b0f2b] hover:bg-[#6b0f2b]/5"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add new event
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

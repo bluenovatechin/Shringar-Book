@@ -69,7 +69,7 @@ function LoginForm() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="you@example.com or 9876543210"
-              className="mt-1 w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b] focus:ring-2 focus:ring-[#6b0f2b]/10"
+              className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]"
             />
           </div>
           <div>
@@ -86,7 +86,7 @@ function LoginForm() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 pr-10 text-base sm:text-sm outline-none focus:border-[#6b0f2b] focus:ring-2 focus:ring-[#6b0f2b]/10"
+                className="w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 pr-10 text-base sm:text-sm outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]"
               />
               <button
                 type="button"

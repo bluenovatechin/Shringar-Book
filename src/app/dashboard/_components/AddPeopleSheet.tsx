@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ClipboardList, Copy, Minus, Plus, Trash2, UserRound, X } from "lucide-react";
 import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
 import { api, confirmDiscard, errMsg, fmtMoney, useDialogFocus, useUnsavedGuard, fieldCls, todayKey, Btn } from "../_lib/ui";
@@ -100,11 +101,12 @@ export default function AddPeopleSheet({
         onEventsChanged?.(target);
       }
       if (!target) { showToast("Choose an event"); return; }
-      const rows = named.flatMap((p) =>
-        p.services.length
-          ? p.services.map((s) => ({ participant: p.name.trim(), serviceName: s.name, quantity: Math.max(1, Math.round(s.qty)), actualAmount: Math.max(0, Math.round(s.rate || 0)) }))
-          : [{ participant: p.name.trim(), serviceName: "", quantity: 1, actualAmount: 0 }]
-      );
+      const rows = named.flatMap((p) => {
+        const active = p.services.filter((s) => s.qty > 0);
+        return active.length
+          ? active.map((s) => ({ participant: p.name.trim(), serviceName: s.name, quantity: Math.round(s.qty), actualAmount: Math.max(0, Math.round(s.rate || 0)) }))
+          : [{ participant: p.name.trim(), serviceName: "", quantity: 1, actualAmount: 0 }];
+      });
       const r = await api("/api/service-records", "POST", { eventId: target, rows });
       if (!r.ok) { showToast(errMsg(r, "Could not save")); return; }
       showToast(`${named.length} ${named.length === 1 ? "person" : "people"} saved${isMain ? "" : " — the main artist will approve"}`);
@@ -116,7 +118,7 @@ export default function AddPeopleSheet({
     }
   }
 
-  return (
+  const modal = (
     <div className="fixed inset-0 z-[75] flex bg-black/40 md:items-center md:justify-center md:p-6" role="dialog" aria-modal="true" aria-label="Add people"
       onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
       <div ref={sheetRef} tabIndex={-1} className="flex h-[100dvh] w-full flex-col bg-[#fdf8f3] outline-none md:h-[90vh] md:max-w-2xl md:overflow-hidden md:rounded-3xl md:shadow-2xl">
@@ -214,7 +216,7 @@ export default function AddPeopleSheet({
                             {mine.filter((s) => !pickedNames.has(s.name)).map((s) => <option key={s.id} value={s.name}>{s.name} · {fmtMoney(s.price)}</option>)}
                           </optgroup>
                         )}
-                        {INDIAN_WEDDING_SERVICE_CATALOG.map((c) => {
+                        {mine.length === 0 && INDIAN_WEDDING_SERVICE_CATALOG.map((c) => {
                           const items = c.items.filter((i) => !mineNames.has(i.name) && !pickedNames.has(i.name));
                           return items.length ? (
                             <optgroup key={c.category} label={c.category}>
@@ -241,15 +243,15 @@ export default function AddPeopleSheet({
                         <li key={s.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
                           <p className="min-w-0 flex-1 basis-40 text-sm font-medium text-stone-800">{s.name}</p>
                           <div className="flex items-center rounded-full border border-stone-200" aria-label={`Quantity for ${s.name}`}>
-                            <button aria-label="Less" onClick={() => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, qty: Math.max(1, v.qty - 1) } : v)) }))} className="flex h-9 w-9 items-center justify-center text-stone-500"><Minus className="h-4 w-4" /></button>
+                            <button aria-label="Less" onClick={() => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, qty: Math.max(0, v.qty - 1) } : v)) }))} className="flex h-9 w-9 items-center justify-center text-stone-500"><Minus className="h-4 w-4" /></button>
                             <span className="w-6 text-center text-sm font-semibold tabular-nums">{s.qty}</span>
                             <button aria-label="More" onClick={() => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, qty: v.qty + 1 } : v)) }))} className="flex h-9 w-9 items-center justify-center text-stone-500"><Plus className="h-4 w-4" /></button>
                           </div>
-                          <label className="flex items-center gap-1 rounded-xl border border-stone-200 px-2">
+                          <label className="flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 transition focus-within:border-b-2 focus-within:border-b-[#6b0f2b]">
                             <span className="text-sm text-stone-400">₹</span>
                             <input type="number" inputMode="numeric" min={0} value={s.rate || ""} placeholder="0" aria-label={`Rate for ${s.name}`}
                               onChange={(e) => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, rate: Number(e.target.value) } : v)) }))}
-                              className="h-9 w-20 bg-transparent text-base outline-none sm:text-sm" />
+                              className="h-9 w-20 bg-transparent text-base outline-none! focus:outline-none! focus-visible:outline-none! sm:text-sm" />
                           </label>
                           <button aria-label={`Remove ${s.name}`} onClick={() => toggleService(p.key, s.name)} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><X className="h-4 w-4" /></button>
                         </li>
@@ -288,4 +290,6 @@ export default function AddPeopleSheet({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modal, document.body) : modal;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import type React from "react";
-import { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown } from "lucide-react";
 import { authFetch } from "@/lib/session";
 
 // ─── Unsaved-changes guard ────────────────────────────────────────────────────
@@ -111,7 +112,7 @@ export interface ClientItem {
   id: string; name: string; phone: string; email: string | null; address: string | null; city: string | null; notes: string | null;
   bookings: ClientBooking[];
 }
-export interface ServiceItem { id: string; name: string; price: number; pricingUnit: string; durationMinutes: number; isCustom: boolean; isActive: boolean; }
+export interface ServiceItem { id: string; name: string; category?: string | null; price: number; pricingUnit: string; durationMinutes: number; isCustom: boolean; isActive: boolean; }
 export interface CollabItem {
   id: string; status: string; assignedWork: string; agreedPay: number;
   event: {
@@ -267,30 +268,125 @@ export function SubTitle({ children, action }: { children: React.ReactNode; acti
 }
 
 /** 16px text on phones (stops iOS from zooming into inputs), 14px from `sm` up. */
-export const fieldCls = "w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 sm:py-2 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#6b0f2b] focus:outline-none focus:ring-2 focus:ring-[#6b0f2b]/10";
+export const fieldCls = "w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]";
 
 export function Input({ label, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
   return (
     <label className={`block space-y-1 ${className}`}>
-      {label && <span className="block text-xs font-semibold text-stone-600">{label}</span>}
+      {label && <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</span>}
       <input {...props} className={fieldCls} />
     </label>
   );
 }
 
-export function Select({ label, children, className = "", ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
+export function Select({ label, children, className = "", value, onChange, disabled, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [rect, setRect] = useState<{ top: number; left: number; width: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const updatePos = () => {
+      if (!btnRef.current) return;
+      const r = btnRef.current.getBoundingClientRect();
+      setRect({ top: r.bottom + 4, left: r.left, width: r.width });
+    };
+    updatePos();
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    window.addEventListener("scroll", updatePos, true);
+    window.addEventListener("resize", updatePos);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("scroll", updatePos, true);
+      window.removeEventListener("resize", updatePos);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [open]);
+
+  const options: { value: string; label: string }[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === "option") {
+      const p = child.props as { value?: string; children?: React.ReactNode };
+      options.push({ value: String(p.value ?? p.children ?? ""), label: String(p.children ?? p.value ?? "") });
+    } else if (child.type === "optgroup") {
+      const gp = child.props as { children?: React.ReactNode };
+      React.Children.forEach(gp.children, (sub) => {
+        if (React.isValidElement(sub) && sub.type === "option") {
+          const p = sub.props as { value?: string; children?: React.ReactNode };
+          options.push({ value: String(p.value ?? p.children ?? ""), label: String(p.children ?? p.value ?? "") });
+        }
+      });
+    }
+  });
+
+  const selected = options.find((o) => o.value === String(value ?? "")) ?? options[0];
+
+  function pick(val: string) {
+    setOpen(false);
+    onChange?.({ target: { value: val } } as React.ChangeEvent<HTMLSelectElement>);
+  }
+
+  const menu = open && rect && typeof document !== "undefined"
+    ? createPortal(
+        <div
+          ref={menuRef}
+          style={{ position: "fixed", top: rect.top, left: rect.left, width: rect.width }}
+          className="z-[9999] max-h-60 overflow-y-auto rounded-xl border border-stone-200 bg-white py-1 shadow-xl"
+        >
+          {options.map((opt) => {
+            const active = opt.value === String(value ?? "");
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => pick(opt.value)}
+                className={`flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition ${
+                  active
+                    ? "bg-[#6b0f2b]/10 font-semibold text-[#6b0f2b]"
+                    : "text-stone-700 hover:bg-stone-50 hover:text-[#6b0f2b]"
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#6b0f2b]" />}
+              </button>
+            );
+          })}
+        </div>,
+        document.body
+      )
+    : null;
+
   return (
-    <label className={`block space-y-1 ${className}`}>
-      {label && <span className="block text-xs font-semibold text-stone-600">{label}</span>}
-      <select {...props} className={fieldCls}>{children}</select>
-    </label>
+    <div ref={wrapRef} className={`relative block space-y-1 ${className}`}>
+      {label && <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</span>}
+      <button
+        ref={btnRef}
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={props["aria-label"] ?? label}
+        className={`${fieldCls} flex items-center justify-between gap-2 text-left`}
+      >
+        <span className="truncate">{selected?.label ?? "Select..."}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-stone-400 transition-transform ${open ? "rotate-180 text-[#6b0f2b]" : ""}`} />
+      </button>
+      {menu}
+    </div>
   );
 }
 
 export function Textarea({ label, className = "", ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string }) {
   return (
     <label className={`block space-y-1 ${className}`}>
-      {label && <span className="block text-xs font-semibold text-stone-600">{label}</span>}
+      {label && <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</span>}
       <textarea {...props} rows={props.rows ?? 3} className={`${fieldCls} resize-none`} />
     </label>
   );

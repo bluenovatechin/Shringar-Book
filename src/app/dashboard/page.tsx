@@ -432,28 +432,37 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onAddAccount, onLogo
 // --- SERVICES TAB -------------------------------------------------------------
 function ServicesTab({ services, showToast, reload }: { services: ServiceItem[]; showToast: (m: string) => void; reload: () => void; }) {
   const [showForm, setShowForm] = useState(false);
-  const [selCategory, setSelCategory] = useState(INDIAN_WEDDING_SERVICE_CATALOG[0].category);
+  const existingCategories = Array.from(new Set(services.map((s) => s.category || "General").filter(Boolean)));
+  const [selectedCategory, setSelectedCategory] = useState<string>(existingCategories[0] ?? "__new__");
+  const [newCategory, setNewCategory] = useState("");
   const [form, setForm] = useState({
-    name: INDIAN_WEDDING_SERVICE_CATALOG[0].items[0].name,
-    customName: "",
-    price: String(INDIAN_WEDDING_SERVICE_CATALOG[0].items[0].defaultPrice),
+    name: "",
+    price: "",
     pricingUnit: "per person",
-    isCustom: false,
   });
-
-  const catObj = INDIAN_WEDDING_SERVICE_CATALOG.find((c) => c.category === selCategory);
 
   async function addService(e: React.FormEvent) {
     e.preventDefault();
-    const finalName = form.isCustom ? form.customName.trim() : form.name;
+    const finalCategory = selectedCategory === "__new__" ? newCategory.trim() : selectedCategory;
+    const finalName = form.name.trim();
+    if (!finalCategory) { showToast("Enter a category name"); return; }
     if (!finalName) { showToast("Enter a service name"); return; }
     const res = await authFetch("/api/services", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: finalName, price: Number(form.price), pricingUnit: form.pricingUnit, isCustom: form.isCustom }),
+      body: JSON.stringify({
+        name: finalName,
+        category: finalCategory,
+        price: Number(form.price),
+        pricingUnit: form.pricingUnit,
+        isCustom: true,
+      }),
     });
     if (!res.ok) { const d = await safeJson<{ error?: string }>(res); showToast(d?.error ?? "Could not add service"); return; }
-    showToast(`Added "${finalName}"`);
+    showToast(`Added "${finalName}" under "${finalCategory}"`);
+    setSelectedCategory(finalCategory);
+    setNewCategory("");
+    setForm({ name: "", price: "", pricingUnit: "per person" });
     setShowForm(false);
     reload();
   }
@@ -532,28 +541,30 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
         <Card className="p-5">
           <p className="text-sm font-bold text-stone-900 mb-4">Add New Service</p>
           <form onSubmit={addService} className="space-y-4">
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input type="radio" checked={!form.isCustom} onChange={() => setForm((p) => ({ ...p, isCustom: false }))} className="accent-[#6b0f2b]" />
-                <span className="text-sm font-medium text-stone-700">From catalog</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input type="radio" checked={form.isCustom} onChange={() => setForm((p) => ({ ...p, isCustom: true }))} className="accent-[#6b0f2b]" />
-                <span className="text-sm font-medium text-stone-700">Custom service</span>
-              </label>
-            </div>
-            {!form.isCustom ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Select label="Category" value={selCategory} onChange={(e) => { setSelCategory(e.target.value); const c = INDIAN_WEDDING_SERVICE_CATALOG.find((x) => x.category === e.target.value); if (c) setForm((p) => ({ ...p, name: c.items[0].name, price: String(c.items[0].defaultPrice) })); }}>
-                  {INDIAN_WEDDING_SERVICE_CATALOG.map((c) => <option key={c.category} value={c.category}>{c.category}</option>)}
-                </Select>
-                <Select label="Service" value={form.name} onChange={(e) => { const item = catObj?.items.find((s) => s.name === e.target.value); setForm((p) => ({ ...p, name: e.target.value, price: String(item?.defaultPrice ?? 0) })); }}>
-                  {(catObj?.items ?? []).map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
-                </Select>
-              </div>
-            ) : (
-              <Input label="Custom Service Name *" value={form.customName} onChange={(e) => setForm((p) => ({ ...p, customName: e.target.value }))} placeholder="e.g. Airbrush Makeup" />
+            <Select
+              label="Category *"
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+            >
+              {existingCategories.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+              <option value="__new__">+ Add New Category</option>
+            </Select>
+            {selectedCategory === "__new__" && (
+              <Input
+                label="New Category Name *"
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                placeholder="e.g. Bridal Makeup, Sider, Hair & Draping"
+              />
             )}
+            <Input
+              label="Service Name *"
+              value={form.name}
+              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              placeholder="e.g. HD Bridal Makeup"
+            />
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label="Your Price (&#8377;) *" type="number" min="0" value={form.price} onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
               <Select label="Pricing Unit" value={form.pricingUnit} onChange={(e) => setForm((p) => ({ ...p, pricingUnit: e.target.value }))}>

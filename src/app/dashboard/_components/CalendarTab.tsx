@@ -79,12 +79,13 @@ export default function CalendarTab({
               const key = keyOf(day);
               const evs = eventsOn(key);
               const blocked = blocksOn(key).length > 0;
+              const hasConfirmed = evs.some((e) => e.booking.status === "CONFIRMED" || e.booking.status === "COMPLETED");
               const clients = new Set(evs.map((e) => e.booking.id)).size;
               const isToday = key === todayStr;
               const isSel = key === selected;
               return (
                 <button key={day} onClick={() => setSelected(isSel ? null : key)}
-                  className={`min-h-[52px] sm:min-h-[76px] rounded-lg sm:rounded-xl border p-1 text-left text-xs transition ${isSel ? "ring-2 ring-[#6b0f2b]" : ""} ${blocked ? "border-red-200 bg-red-50" : isToday ? "border-[#6b0f2b] bg-[#6b0f2b]/5" : evs.length ? "border-emerald-100 bg-white" : "border-stone-100 bg-white/60 hover:border-stone-200"}`}>
+                  className={`min-h-[52px] sm:min-h-[76px] rounded-lg sm:rounded-xl border p-1 text-left text-xs transition ${isSel ? "ring-2 ring-[#6b0f2b]" : ""} ${blocked ? "border-red-200 bg-red-50" : hasConfirmed ? "border-emerald-200 bg-emerald-50" : isToday ? "border-[#6b0f2b] bg-[#6b0f2b]/5" : evs.length ? "border-emerald-100 bg-white" : "border-stone-100 bg-white/60 hover:border-stone-200"}`}>
                   <div className="flex items-center justify-between">
                     <span className={`font-bold ${isToday ? "text-[#6b0f2b]" : "text-stone-700"}`}>{day}</span>
                     {clients > 1 && <span className="rounded-full bg-[#6b0f2b] px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-bold leading-4 text-white">{clients}</span>}

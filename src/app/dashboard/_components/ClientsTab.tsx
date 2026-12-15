@@ -455,7 +455,6 @@ export default function ClientsTab({
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {filtered.map((c) => {
-                const s = clientStats(c);
                 const next = c.bookings.flatMap((b) => b.events).map((e) => e.eventDate).filter((d) => d.slice(0, 10) >= new Date().toISOString().slice(0, 10)).sort()[0];
                 return (
                   <button key={c.id} onClick={() => setSelectedId(c.id)} className="text-left">
@@ -467,15 +466,10 @@ export default function ClientsTab({
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-stone-900 truncate">{c.name}</p>
                           <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5"><Phone className="h-3 w-3" />{c.phone}</p>
-                          {c.city && <p className="text-xs text-stone-400 flex items-center gap-1"><MapPin className="h-3 w-3" />{c.city}</p>}
+                          {c.city && <p className="text-xs text-stone-400 flex items-center gap-1 mt-0.5"><MapPin className="h-3 w-3" />{c.city}</p>}
                         </div>
                       </div>
-                      <div className="mt-3 pt-3 border-t border-stone-100 grid grid-cols-3 gap-1 text-center">
-                        <div><p className="text-sm font-bold text-stone-900">{s.events}</p><p className="text-[10px] text-stone-500">events</p></div>
-                        <div><p className="text-sm font-bold text-stone-900">{s.people}</p><p className="text-[10px] text-stone-500">people/services</p></div>
-                        <div><p className="text-sm font-bold text-stone-900">{s.budget ? fmtMoney(s.budget) : "—"}</p><p className="text-[10px] text-stone-500">budget</p></div>
-                      </div>
-                      {next && <p className="mt-2 text-xs text-emerald-700">Next: {fmtDay(next)}</p>}
+                      {next && <p className="mt-3 pt-2.5 border-t border-stone-100 text-xs font-medium text-emerald-700">Date: {fmtDay(next)}</p>}
                     </Card>
                   </button>
                 );

@@ -1,5 +1,5 @@
 /** Profile photos: limits and file checks shared by the API and the tests. */
-export const MAX_PHOTOS = 3;
+export const MAX_PHOTOS = 4;
 export const MAX_PHOTO_BYTES = 3 * 1024 * 1024; // 3 MB after the browser has shrunk it
 
 export const photoUrl = (id: string) => `/api/photos/${id}`;
