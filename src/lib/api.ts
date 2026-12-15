@@ -6,6 +6,16 @@ export type ArtistSession = SessionInfo & { artistId: string; username: string }
 
 type Guard<T> = { ok: true; session: T } | { ok: false; res: NextResponse };
 
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** A support view (admin looking at an artist's account) may only read. */
+function readOnlyBlock(req: Request, session: SessionInfo): NextResponse | null {
+  if (session.readOnly && !READ_METHODS.has(req.method.toUpperCase())) {
+    return jsonError("This is a read-only support view. Nothing can be changed here.", 403);
+  }
+  return null;
+}
+
 export function jsonError(message: string, status: number, extra?: Record<string, unknown>) {
   return NextResponse.json({ error: message, ...(extra ?? {}) }, { status });
 }
@@ -14,6 +24,8 @@ export function jsonError(message: string, status: number, extra?: Record<string
 export async function requireUser(req: Request): Promise<Guard<SessionInfo>> {
   const session = await getSession(req);
   if (!session) return { ok: false, res: jsonError("Unauthorized", 401) };
+  const blocked = readOnlyBlock(req, session);
+  if (blocked) return { ok: false, res: blocked };
   return { ok: true, session };
 }
 
@@ -27,13 +39,15 @@ export async function requireArtist(req: Request): Promise<Guard<ArtistSession>>
   if (!session.artistId || !session.username) {
     return { ok: false, res: jsonError("Artist profile required", 403) };
   }
+  const blocked = readOnlyBlock(req, session);
+  if (blocked) return { ok: false, res: blocked };
   return { ok: true, session: session as ArtistSession };
 }
 
 export async function requireAdmin(req: Request): Promise<Guard<SessionInfo>> {
   const session = await getSession(req);
   if (!session) return { ok: false, res: jsonError("Unauthorized", 401) };
-  if (session.role !== "ADMIN") return { ok: false, res: jsonError("Forbidden", 403) };
+  if (session.role !== "ADMIN" || session.readOnly) return { ok: false, res: jsonError("Forbidden", 403) };
   return { ok: true, session };
 }
 

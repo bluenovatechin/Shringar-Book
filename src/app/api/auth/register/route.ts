@@ -8,15 +8,13 @@ import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
 import { clientIp, configErrorResponse, isUniqueViolation, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
 import { logServerError } from "@/lib/errorLog";
+import { accountPhoneSchema } from "@/lib/phone";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   email: z.string().trim().toLowerCase().email().max(200),
   // Store the plain 10-digit mobile number so login works however it is typed.
-  phone: z
-    .string()
-    .transform((v) => v.replace(/\D/g, "").replace(/^(?:91|0)(?=\d{10}$)/, ""))
-    .pipe(z.string().regex(/^\d{10,13}$/, "Enter a valid mobile number")),
+  phone: accountPhoneSchema,
   username: z
     .string()
     .trim()

@@ -31,7 +31,7 @@ function LoginForm() {
       }
       // Logs in THIS tab only. Other tabs keep their own accounts.
       await setTabToken(data.token);
-      router.replace("/dashboard");
+      router.replace(data.user?.role === "ADMIN" && !data.user?.username ? "/admin" : "/dashboard");
     } catch {
       setError("Network error. Please try again.");
     } finally {

@@ -7,6 +7,8 @@ import { api, errMsg, fmt, Btn, Card } from "../_lib/ui";
 interface ErrorItem {
   id: string; source: "server" | "client"; message: string; stack: string | null; path: string | null;
   userId: string | null; userAgent: string | null; count: number; createdAt: string; lastSeenAt: string;
+  /** Filled in by the admin endpoint: who hit the error. */
+  userName?: string | null;
 }
 
 const ago = (iso: string) => {
@@ -18,8 +20,11 @@ const ago = (iso: string) => {
   return fmt(iso);
 };
 
-/** Owner-only list of app errors (built-in error tracking). */
-export default function ErrorsTab({ showToast }: { showToast: (m: string) => void }) {
+/**
+ * List of app errors (built-in error tracking).
+ * Used by the owner in the dashboard (/api/errors) and by admins in the admin panel (/api/admin/errors).
+ */
+export default function ErrorsTab({ showToast, endpoint = "/api/errors" }: { showToast: (m: string) => void; endpoint?: string }) {
   const [items, setItems] = useState<ErrorItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState("");
@@ -30,17 +35,17 @@ export default function ErrorsTab({ showToast }: { showToast: (m: string) => voi
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const r = await api<{ errors: ErrorItem[] }>("/api/errors");
+      const r = await api<{ errors: ErrorItem[] }>(endpoint);
       if (cancelled) return;
       if (r.ok && r.data) { setItems(r.data.errors); setFailed(""); } else setFailed(errMsg(r, "Could not load errors"));
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [version]);
+  }, [version, endpoint]);
 
   async function resolve(id?: string) {
     if (!id && !confirm("Clear the whole list?")) return;
-    const r = await api("/api/errors", "DELETE", id ? { id } : { all: true });
+    const r = await api(endpoint, "DELETE", id ? { id } : { all: true });
     if (!r.ok) { showToast(errMsg(r, "Could not clear")); return; }
     setItems((list) => (id ? list.filter((x) => x.id !== id) : []));
     showToast(id ? "Marked as fixed" : "List cleared");
@@ -86,7 +91,7 @@ export default function ErrorsTab({ showToast }: { showToast: (m: string) => voi
                 </button>
                 {isOpen && (
                   <div className="space-y-2 border-t border-stone-100 bg-stone-50 p-3 text-xs text-stone-600">
-                    <p>First seen {fmt(e.createdAt)} · {e.userId ? `user ${e.userId}` : "no login"}</p>
+                    <p>First seen {fmt(e.createdAt)} · {e.userName ?? (e.userId ? `user ${e.userId}` : "no login")}</p>
                     {e.userAgent && <p className="break-words text-stone-400">{e.userAgent}</p>}
                     {e.stack && <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-2 font-mono text-[11px] text-stone-700">{e.stack}</pre>}
                     <Btn size="sm" onClick={() => resolve(e.id)}><Check className="h-3.5 w-3.5" />Mark as fixed</Btn>

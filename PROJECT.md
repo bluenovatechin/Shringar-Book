@@ -405,7 +405,7 @@ These are planned but not implemented. Build in this order:
 5. **Portfolio manager UI** — `PortfolioImage` model and upload route exist but there is no UI to upload, reorder, or delete images in the dashboard
 
 ### Medium priority
-6. **Super Admin panel** (`/admin` route) — APIs exist at `/api/admin/artists` and `/api/admin/categories` but no admin UI
+6. ~~**Super Admin panel**~~ Done: `/admin` has Overview, Artists (edit, password reset, devices, read-only "View as artist", delete), Clients (edit, delete, duplicates + merge), Service categories, Activity log (`AdminAuditLog`) and App errors. Create the first admin with `node --env-file=.env.local scripts/create-admin.mjs <email> <phone> <password> "<name>"`.
 7. **Booking detail page** — currently everything is inline in the bookings list; a dedicated `/dashboard/bookings/[id]` page would be cleaner for complex events
 8. **Multiple events per booking UI** — the data model supports it, but the UI only shows/uses the first event for work logging and WhatsApp bill generation
 9. **Helper service submission UI** — helpers can accept invitations but the dashboard has no UI for them to log their own completed work for a helper-assigned event

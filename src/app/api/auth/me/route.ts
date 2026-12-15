@@ -17,5 +17,10 @@ export async function GET(req: Request) {
   if (!profile) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   // isOwner: may see the built-in error list (emails in OWNER_EMAILS).
-  return NextResponse.json({ profile, isOwner: isOwnerEmail(profile.user.email) });
+  // supportView: an admin is looking at this account read-only (see /api/admin/support-view).
+  return NextResponse.json({
+    profile,
+    isOwner: isOwnerEmail(profile.user.email) && !auth.session.readOnly,
+    supportView: auth.session.readOnly,
+  });
 }

@@ -105,8 +105,28 @@ model Session {
   createdAt DateTime  @default(now())
   expiresAt DateTime
   revokedAt DateTime?
+  /// Set when an admin opened this login as a support view (admin's user id).
+  impersonatedBy String?
+  /// Support views can look but not change anything.
+  readOnly       Boolean @default(false)
 
   @@index([userId])
+}
+
+/// Every change an admin makes (who, what, to whom), newest first in the panel.
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  adminId    String
+  adminEmail String
+  action     String
+  targetType String
+  targetId   String?
+  summary    String
+  details    Json?
+
+  @@index([createdAt])
+  @@index([targetId])
 }
 
 // Fixed-window counters for rate limiting public endpoints (login, enquiries...).

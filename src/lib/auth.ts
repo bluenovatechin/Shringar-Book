@@ -41,13 +41,25 @@ export interface SessionInfo {
   role: "ARTIST" | "ADMIN";
   artistId: string | null;
   username: string | null;
+  /** Support view opened by an admin: may read, may not change anything. */
+  readOnly: boolean;
+  impersonatedBy: string | null;
 }
 
 /** Create a session row and the bearer token that points to it. */
-export async function createSession(userId: string, userAgent?: string | null): Promise<string> {
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+export async function createSession(
+  userId: string,
+  userAgent?: string | null,
+  support?: { adminId: string; ttlMs: number },
+): Promise<string> {
+  const expiresAt = new Date(Date.now() + (support ? support.ttlMs : SESSION_TTL_MS));
   const session = await prisma.session.create({
-    data: { userId, userAgent: userAgent?.slice(0, 250) ?? null, expiresAt },
+    data: {
+      userId,
+      userAgent: userAgent?.slice(0, 250) ?? null,
+      expiresAt,
+      ...(support ? { impersonatedBy: support.adminId, readOnly: true } : {}),
+    },
   });
   return new SignJWT({ sid: session.id })
     .setProtectedHeader({ alg: "HS256" })
@@ -109,6 +121,8 @@ export async function getSession(req: Request): Promise<SessionInfo | null> {
     role: session.user.role,
     artistId: session.user.artistProfile?.id ?? null,
     username: session.user.artistProfile?.username ?? null,
+    readOnly: session.readOnly,
+    impersonatedBy: session.impersonatedBy,
   };
 }
 

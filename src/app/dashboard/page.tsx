@@ -18,7 +18,7 @@ import InstallApp from "./_components/InstallApp";
 import ProfilePhotos from "./_components/ProfilePhotos";
 import ErrorsTab from "./_components/ErrorsTab";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, Modal, SameDayList, SectionTitle, Select, Textarea,
+  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, Modal, SameDayList, SectionTitle, Select, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
   type InvoiceRecord, type NavSection, type Notification, type Profile, type ServiceItem,
 } from "./_lib/ui";
@@ -69,6 +69,7 @@ function ArtistDashboardInner() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [isOwner, setIsOwner] = useState(false);
+  const [supportView, setSupportView] = useState(false);
   const online = useOnline();
   const [toast, setToast] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
@@ -90,16 +91,9 @@ function ArtistDashboardInner() {
     loadingRef.current = true;
     if (!silent) setLoading(true);
     try {
-      const me = await api<{ profile: Profile; isOwner?: boolean }>("/api/auth/me");
-      if (!me.ok || !me.data?.profile) {
-        if (me.status === 401 || me.status === 403) goToLogin();
-        else setLoadError(errMsg(me, "Could not load your dashboard."));
-        return;
-      }
-      setLoadError("");
-      setIsOwner(!!me.data.isOwner);
-      setProfile(me.data.profile);
-      const [b, c, s, i, col, n] = await Promise.all([
+      // All requests start together: waiting for /me first added a full round trip to every load.
+      const mePromise = api<{ profile: Profile; isOwner?: boolean; supportView?: boolean }>("/api/auth/me");
+      const listsPromise = Promise.all([
         api<{ bookings: BookingItem[] }>("/api/bookings"),
         api<{ clients: ClientItem[] }>("/api/clients"),
         api<{ services: ServiceItem[] }>("/api/services"),
@@ -107,6 +101,19 @@ function ArtistDashboardInner() {
         api<CollabData>("/api/collaborations"),
         api<{ notifications: Notification[] }>("/api/notifications"),
       ]);
+      const me = await mePromise;
+      if (!me.ok || !me.data?.profile) {
+        // 403 = logged in without an artist profile (an admin account): the admin panel is their home.
+        if (me.status === 403) router.replace("/admin");
+        else if (me.status === 401) goToLogin();
+        else setLoadError(errMsg(me, "Could not load your dashboard."));
+        return;
+      }
+      setLoadError("");
+      setIsOwner(!!me.data.isOwner);
+      setSupportView(!!me.data.supportView);
+      setProfile(me.data.profile);
+      const [b, c, s, i, col, n] = await listsPromise;
       if (b.ok) setBookings(b.data?.bookings ?? []);
       if (c.ok) setClients(c.data?.clients ?? []);
       if (s.ok) setServices(s.data?.services ?? []);
@@ -117,7 +124,7 @@ function ArtistDashboardInner() {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [goToLogin]);
+  }, [goToLogin, router]);
 
   const loadCalendar = useCallback(async (month: Date) => {
     const r = await api<{ blocks: AvailBlock[]; events: CalEvent[] }>(`/api/availability?year=${month.getFullYear()}&month=${month.getMonth() + 1}`);
@@ -178,6 +185,14 @@ function ArtistDashboardInner() {
     await authFetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     await clearTabToken();
     router.replace("/login");
+  }
+
+  /** End the admin's read-only visit, close this tab, or fall back to the admin panel. */
+  async function closeSupportView() {
+    await authFetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    await clearTabToken();
+    window.close();
+    router.replace("/admin");
   }
 
   async function openNotifications() {
@@ -307,6 +322,13 @@ function ArtistDashboardInner() {
         </header>
 
         <main className="mx-auto max-w-6xl space-y-5 px-4 pt-4 pb-bottom-nav md:px-6 md:pt-6 lg:px-8">
+          {supportView && (
+            <div role="status" className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#6b0f2b]/30 bg-[#6b0f2b]/5 px-4 py-3 text-sm text-[#4a081c]">
+              <Eye className="h-4 w-4 shrink-0" />
+              <span className="flex-1"><strong>Support view of {profile.displayName}.</strong> You see what they see. Nothing can be changed, and this visit is logged. It ends after 30 minutes.</span>
+              <button onClick={closeSupportView} className="min-h-9 rounded-xl border border-[#6b0f2b]/30 bg-white px-3 text-xs font-semibold text-[#6b0f2b]">Close support view</button>
+            </div>
+          )}
           {!online && (
             <div role="status" className="flex items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
               <WifiOff className="h-4 w-4 shrink-0" />
@@ -1183,6 +1205,8 @@ function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToas
         </Card>
       )}
 
+      {section === "info" && <PhoneCard phone={profile.user.phone} showToast={showToast} reload={reload} />}
+
       {section === "security" && (
         <Card className="p-5">
           <p className="text-sm font-bold text-stone-900 mb-1">Account Details</p>
@@ -1204,6 +1228,59 @@ function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToas
   );
 }
 
+/** The account's phone number: shown to clients (if allowed), used for reminders, and a login ID. */
+function PhoneCard({ phone, showToast, reload }: { phone: string; showToast: (m: string) => void; reload: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [newPhone, setNewPhone] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useUnsavedGuard(editing && (newPhone !== "" || currentPassword !== ""));
+
+  function close() {
+    setEditing(false);
+    setNewPhone("");
+    setCurrentPassword("");
+    setError("");
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const r = await api<{ phone: string }>("/api/auth/change-phone", "POST", { newPhone: newPhone.trim(), currentPassword });
+    setBusy(false);
+    if (!r.ok) { setError(errMsg(r, "Could not change your phone number")); return; }
+    showToast(`Phone number changed to ${r.data?.phone ?? newPhone}`);
+    close();
+    reload();
+  }
+
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-stone-900">Phone number</p>
+          <p className="mt-1 text-base font-medium text-stone-800">{phone}</p>
+          <p className="mt-0.5 text-xs text-stone-500">You can log in with this number or your email.</p>
+        </div>
+        {!editing && <Btn size="sm" variant="ghost" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Change</Btn>}
+      </div>
+      {editing && (
+        <form onSubmit={save} className="mt-4 max-w-sm space-y-3 border-t border-stone-100 pt-4">
+          <Input label="New phone number" type="tel" inputMode="tel" autoComplete="tel" required value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="10-digit mobile number" />
+          <Input label="Current password" type="password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2">
+            <Btn type="submit" disabled={busy}>{busy ? "Saving…" : "Save phone number"}</Btn>
+            <Btn variant="ghost" onClick={close}>Cancel</Btn>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
 
 export default function ArtistDashboardPage() {
   return (
