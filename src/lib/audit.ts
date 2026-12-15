@@ -11,7 +11,7 @@ export async function logAdminAction(
   session: SessionInfo,
   entry: {
     action: string;
-    targetType: "artist" | "client" | "category" | "error";
+    targetType: "artist" | "client" | "error";
     targetId?: string | null;
     summary: string;
     details?: Prisma.InputJsonValue;

@@ -98,17 +98,17 @@ model User {
 // One row per login (per browser tab). Lets us revoke a single tab's login,
 // or every login of a user (password change, reset, suspension).
 model Session {
-  id        String    @id @default(cuid())
-  userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userAgent String?
-  createdAt DateTime  @default(now())
-  expiresAt DateTime
-  revokedAt DateTime?
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  revokedAt      DateTime?
   /// Set when an admin opened this login as a support view (admin's user id).
   impersonatedBy String?
   /// Support views can look but not change anything.
-  readOnly       Boolean @default(false)
+  readOnly       Boolean   @default(false)
 
   @@index([userId])
 }
@@ -137,22 +137,24 @@ model RateLimit {
 }
 
 model ArtistProfile {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  username        String   @unique
-  displayName     String
-  bio             String?
-  city            String?
-  state           String?
-  serviceAreas    String?
-  experienceYears Int      @default(0)
-  profileImage    String?
-  coverImage      String?
-  isPublished     Boolean  @default(false)
-  showPhonePublic Boolean  @default(false)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username             String   @unique
+  displayName          String
+  bio                  String?
+  city                 String?
+  state                String?
+  serviceAreas         String?
+  experienceYears      Int      @default(0)
+  profileImage         String?
+  coverImage           String?
+  isPublished          Boolean  @default(false)
+  showPhonePublic      Boolean  @default(false)
+  /// The artist's own order for their service groups (category names). Groups not listed follow, oldest first.
+  serviceCategoryOrder String[] @default([])
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   services           ArtistService[]
   portfolioImages    PortfolioImage[]
@@ -167,6 +169,8 @@ model ArtistProfile {
   invoices           Invoice[]
 }
 
+/// No longer used: artists name their own service groups (ArtistService.category).
+/// Kept so existing rows aren't dropped; safe to remove in a later cleanup.
 model ServiceCategory {
   id          String   @id @default(cuid())
   name        String   @unique
@@ -181,8 +185,11 @@ model ArtistService {
   id              String           @id @default(cuid())
   artistId        String
   artist          ArtistProfile    @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  /// Old shared admin category list: no longer used (artists name their own groups below).
   categoryId      String?
-  category        ServiceCategory? @relation(fields: [categoryId], references: [id])
+  categoryRef     ServiceCategory? @relation(fields: [categoryId], references: [id])
+  /// The group this service is shown under, named by the artist ("Bridal Makeup", "Mehndi"...). Null = "General".
+  category        String?
   name            String
   description     String?
   price           Int

@@ -7,7 +7,7 @@ import {
   MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug,
 } from "lucide-react";
-import { INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
+import { categoryOf, cleanCategory, groupServices, sameCategory } from "@/lib/serviceGroups";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
 import HomeTab, { helperJobs } from "./_components/HomeTab";
 import BookingSheet from "./_components/BookingSheet";
@@ -18,7 +18,7 @@ import InstallApp from "./_components/InstallApp";
 import ProfilePhotos from "./_components/ProfilePhotos";
 import ErrorsTab from "./_components/ErrorsTab";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, Input, Modal, SameDayList, SectionTitle, Select, Textarea, useUnsavedGuard,
+  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, SectionTitle, Segmented, Select, Switch, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
   type InvoiceRecord, type NavSection, type Notification, type Profile, type ServiceItem,
 } from "./_lib/ui";
@@ -347,7 +347,7 @@ function ArtistDashboardInner() {
           {nav !== "more" && MORE_SECTIONS.includes(nav) && (
             <button onClick={() => go("more")} className="-mt-1 flex min-h-9 items-center gap-1 text-sm font-semibold text-[#6b0f2b] md:hidden"><ChevronLeft className="h-4 w-4" />More</button>
           )}
-          {nav === "services" && <ServicesTab services={services} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "services" && <ServicesTab services={services} categoryOrder={profile.serviceCategoryOrder ?? []} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
           {nav === "billing" && <BillingTab invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
@@ -452,60 +452,102 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onAddAccount, onLogo
 }
 
 // --- SERVICES TAB -------------------------------------------------------------
-function ServicesTab({ services, showToast, reload }: { services: ServiceItem[]; showToast: (m: string) => void; reload: () => void; }) {
+const PRICING_UNITS = ["per person", "per hand", "per figure", "per event", "per hour"];
+
+const NEW_GROUP = "__new_group__";
+
+/** Pick one of the artist's own groups from a dropdown, or choose "+ New group…" and type a name. */
+function GroupPicker({ value, onChange, groups, label = "Group *" }: { value: string; onChange: (v: string) => void; groups: string[]; label?: string }) {
+  const match = groups.find((g) => sameCategory(g, value));
+  // Typing a new name: when asked to, when there are no groups yet, or when the value isn't one of them.
+  const [creating, setCreating] = useState(groups.length === 0 || (!!value.trim() && !match));
+  // Once the typed name exists as a group (e.g. right after saving), go back to the dropdown.
+  const typing = groups.length === 0 || (creating && !match);
+
+  return (
+    <div className="space-y-2">
+      {groups.length > 0 && (
+        <Select label={label} value={typing ? NEW_GROUP : match ?? groups[0]}
+          onChange={(e) => {
+            if (e.target.value === NEW_GROUP) { setCreating(true); onChange(""); }
+            else { setCreating(false); onChange(e.target.value); }
+          }}>
+          {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+          <option value={NEW_GROUP}>+ New group…</option>
+        </Select>
+      )}
+      {typing && (
+        <Input label={groups.length === 0 ? label : "New group name *"} value={value} maxLength={60} required autoFocus={groups.length > 0}
+          onChange={(e) => onChange(e.target.value)} placeholder="e.g. Bridal Makeup, Mehndi, Hair" />
+      )}
+    </div>
+  );
+}
+
+function ServicesTab({ services, categoryOrder, showToast, reload }: {
+  services: ServiceItem[]; categoryOrder: string[]; showToast: (m: string) => void; reload: () => void;
+}) {
+  // Eye toggle flips at once; undone if the save fails.
+  const [visOverride, setVisOverride] = useState<Record<string, { to: boolean; from: boolean }>>({});
+  const shownActive = (sv: ServiceItem) => (visOverride[sv.id]?.from === sv.isActive ? visOverride[sv.id].to : sv.isActive);
+  // Group order moves at once too, then is saved.
+  const [orderOverride, setOrderOverride] = useState<string[] | null>(null);
+  const order = orderOverride ?? categoryOrder;
+  const groups = groupServices(services.map((sv) => ({ ...sv, isActive: shownActive(sv) })), order);
+  const groupNames = groups.map((g) => g.category);
+
+  // ── Add a service ──
   const [showForm, setShowForm] = useState(false);
-  const existingCategories = Array.from(new Set(services.map((s) => s.category || "General").filter(Boolean)));
-  const [selectedCategory, setSelectedCategory] = useState<string>(existingCategories[0] ?? "__new__");
-  const [newCategory, setNewCategory] = useState("");
-  const [form, setForm] = useState({
-    name: "",
-    price: "",
-    pricingUnit: "per person",
-  });
+  const [form, setForm] = useState({ category: "", name: "", price: "", pricingUnit: "per person" });
+  const [adding, setAdding] = useState(false);
+  useUnsavedGuard(showForm && (form.name !== "" || form.price !== ""));
+
+  function openAdd(category = groupNames[0] ?? "") {
+    setForm({ category, name: "", price: "", pricingUnit: "per person" });
+    setShowForm(true);
+  }
 
   async function addService(e: React.FormEvent) {
     e.preventDefault();
-    const finalCategory = selectedCategory === "__new__" ? newCategory.trim() : selectedCategory;
-    const finalName = form.name.trim();
-    if (!finalCategory) { showToast("Enter a category name"); return; }
-    if (!finalName) { showToast("Enter a service name"); return; }
-    const res = await authFetch("/api/services", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: finalName,
-        category: finalCategory,
-        price: Number(form.price),
-        pricingUnit: form.pricingUnit,
-        isCustom: true,
-      }),
-    });
-    if (!res.ok) { const d = await safeJson<{ error?: string }>(res); showToast(d?.error ?? "Could not add service"); return; }
-    showToast(`Added "${finalName}" under "${finalCategory}"`);
-    setSelectedCategory(finalCategory);
-    setNewCategory("");
-    setForm({ name: "", price: "", pricingUnit: "per person" });
-    setShowForm(false);
+    if (adding) return;
+    const category = cleanCategory(form.category);
+    const name = form.name.trim();
+    const price = Math.round(Number(form.price));
+    if (!category) { showToast("Enter a group name"); return; }
+    if (name.length < 2) { showToast("Enter a service name"); return; }
+    if (form.price === "" || !Number.isFinite(price) || price < 0) { showToast("Enter a valid price"); return; }
+    setAdding(true);
+    const r = await api("/api/services", "POST", { name, category, price, pricingUnit: form.pricingUnit, isCustom: true });
+    setAdding(false);
+    if (!r.ok) { showToast(errMsg(r, "Could not add service")); return; }
+    showToast(`Added "${name}" to ${category}`);
+    // Ready for the next one in the same group.
+    setForm({ category, name: "", price: "", pricingUnit: form.pricingUnit });
     reload();
   }
 
-  // edit an existing service: rename, change price / unit, or delete
+  // ── Edit a service: rename, move group, change price / unit, or delete ──
   const [editing, setEditing] = useState<ServiceItem | null>(null);
-  const [editForm, setEditForm] = useState({ name: "", price: "", pricingUnit: "per person" });
+  const [editForm, setEditForm] = useState({ name: "", category: "", price: "", pricingUnit: "per person" });
   const [savingEdit, setSavingEdit] = useState(false);
-  const startEdit = (s: ServiceItem) => { setEditing(s); setEditForm({ name: s.name, price: String(s.price), pricingUnit: s.pricingUnit || "per person" }); };
+  const startEdit = (s: ServiceItem) => {
+    setEditing(s);
+    setEditForm({ name: s.name, category: categoryOf(s), price: String(s.price), pricingUnit: s.pricingUnit || "per person" });
+  };
 
   async function saveEdit() {
     if (!editing) return;
     const name = editForm.name.trim();
+    const category = cleanCategory(editForm.category);
     const price = Math.round(Number(editForm.price));
     if (name.length < 2) { showToast("Enter a service name"); return; }
-    if (!Number.isFinite(price) || price < 0) { showToast("Enter a valid price"); return; }
+    if (!category) { showToast("Enter a group name"); return; }
+    if (editForm.price === "" || !Number.isFinite(price) || price < 0) { showToast("Enter a valid price"); return; }
     setSavingEdit(true);
-    const r = await api("/api/services", "PATCH", { serviceId: editing.id, name, price, pricingUnit: editForm.pricingUnit });
+    const r = await api("/api/services", "PATCH", { serviceId: editing.id, name, category, price, pricingUnit: editForm.pricingUnit });
     setSavingEdit(false);
     if (!r.ok) { showToast(errMsg(r, "Could not save service")); return; }
-    showToast("Service updated");
+    showToast(sameCategory(category, categoryOf(editing)) ? "Service updated" : `Moved to ${category}`);
     setEditing(null);
     reload();
   }
@@ -519,10 +561,6 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
     reload();
   }
 
-  // Eye toggle flips at once; undone if the save fails.
-  const [visOverride, setVisOverride] = useState<Record<string, { to: boolean; from: boolean }>>({});
-  const shownActive = (sv: ServiceItem) => (visOverride[sv.id]?.from === sv.isActive ? visOverride[sv.id].to : sv.isActive);
-
   async function toggleActive(id: string, isActive: boolean) {
     setVisOverride((o) => ({ ...o, [id]: { to: !isActive, from: isActive } }));
     const r = await api("/api/services", "PATCH", { serviceId: id, isActive: !isActive });
@@ -535,130 +573,144 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
     reload();
   }
 
-  // Group services by catalog category, same logic as public profile
-  const grouped: Record<string, ServiceItem[]> = {};
-  for (const s of services.map((sv) => ({ ...sv, isActive: shownActive(sv) }))) {
-    const cat = getCatalogCategory(s.name);
-    if (!grouped[cat]) grouped[cat] = [];
-    grouped[cat].push(s);
+  // ── Groups: reorder and rename ──
+  async function moveGroup(index: number, by: -1 | 1) {
+    const next = [...groupNames];
+    const to = index + by;
+    if (to < 0 || to >= next.length) return;
+    [next[index], next[to]] = [next[to], next[index]];
+    setOrderOverride(next);
+    const r = await api("/api/services/categories", "PATCH", { order: next });
+    if (!r.ok) { setOrderOverride(null); showToast(errMsg(r, "Could not save the order")); return; }
+    reload();
   }
-  const orderedCategories = [
-    ...CATEGORY_ORDER.filter((c) => grouped[c]?.length),
-    ...Object.keys(grouped).filter((c) => !CATEGORY_ORDER.includes(c) && grouped[c]?.length),
-  ];
+
+  const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
+  const [savingRename, setSavingRename] = useState(false);
+
+  async function saveRename(e: React.FormEvent) {
+    e.preventDefault();
+    if (!renaming || savingRename) return;
+    const to = cleanCategory(renaming.to);
+    if (!to) { showToast("Enter a group name"); return; }
+    if (to === renaming.from) { setRenaming(null); return; }
+    const joining = groupNames.some((g) => g !== renaming.from && sameCategory(g, to));
+    if (joining && !confirm(`You already have a group called "${to}". Move all services from "${renaming.from}" into it?`)) return;
+    setSavingRename(true);
+    const r = await api("/api/services/categories", "PATCH", { rename: { from: renaming.from, to } });
+    setSavingRename(false);
+    if (!r.ok) { showToast(errMsg(r, "Could not rename the group")); return; }
+    showToast(joining ? `Moved into ${to}` : `Renamed to ${to}`);
+    setRenaming(null);
+    setOrderOverride(null);
+    reload();
+  }
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-stone-900 md:hidden">My Services &amp; Pricing</h2>
-          <p className="text-xs text-stone-400 mt-0.5">Tap the pencil to rename or change a price. The eye shows or hides a service on your public profile.</p>
+          <p className="mt-0.5 text-xs text-stone-500">You name the groups. Use the arrows to change their order, the pencil to edit, and the eye to show or hide a service on your public profile.</p>
         </div>
-        <Btn onClick={() => setShowForm(!showForm)}>
-          <Plus className="h-4 w-4" />Add Service
-        </Btn>
+        {!showForm && <Btn onClick={() => openAdd()}><Plus className="h-4 w-4" />Add Service</Btn>}
       </div>
 
       {showForm && (
         <Card className="p-5">
-          <p className="text-sm font-bold text-stone-900 mb-4">Add New Service</p>
+          <p className="mb-4 text-sm font-bold text-stone-900">Add a service</p>
           <form onSubmit={addService} className="space-y-4">
-            <Select
-              label="Category *"
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-            >
-              {existingCategories.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-              <option value="__new__">+ Add New Category</option>
-            </Select>
-            {selectedCategory === "__new__" && (
-              <Input
-                label="New Category Name *"
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="e.g. Bridal Makeup, Sider, Hair & Draping"
-              />
-            )}
-            <Input
-              label="Service Name *"
-              value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-              placeholder="e.g. HD Bridal Makeup"
-            />
+            <GroupPicker value={form.category} onChange={(v) => setForm((p) => ({ ...p, category: v }))} groups={groupNames} />
+            <Input label="Service name *" required value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. HD Bridal Makeup" />
             <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Your Price (&#8377;) *" type="number" min="0" value={form.price} onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
-              <Select label="Pricing Unit" value={form.pricingUnit} onChange={(e) => setForm((p) => ({ ...p, pricingUnit: e.target.value }))}>
-                <option>per person</option>
-                <option>per hand</option>
-                <option>per figure</option>
-                <option>per event</option>
-                <option>per hour</option>
+              <Input label="Your price (₹) *" type="number" inputMode="numeric" min="0" required value={form.price} onChange={(e) => setForm((p) => ({ ...p, price: e.target.value }))} />
+              <Select label="Pricing unit" value={form.pricingUnit} onChange={(e) => setForm((p) => ({ ...p, pricingUnit: e.target.value }))}>
+                {PRICING_UNITS.map((u) => <option key={u}>{u}</option>)}
               </Select>
             </div>
             <div className="flex gap-2">
-              <Btn type="submit">Save Service</Btn>
-              <Btn variant="ghost" type="button" onClick={() => setShowForm(false)}>Cancel</Btn>
+              <Btn type="submit" disabled={adding}>{adding ? "Saving…" : "Save service"}</Btn>
+              <Btn variant="ghost" onClick={() => setShowForm(false)}>Done</Btn>
             </div>
           </form>
         </Card>
       )}
 
-      {services.length === 0 && (
+      {services.length === 0 && !showForm && (
         <Card className="p-10 text-center">
-          <Briefcase className="h-10 w-10 text-stone-300 mx-auto mb-3" />
-          <p className="text-stone-500 text-sm">No services yet. Add your first service above.</p>
+          <Briefcase className="mx-auto mb-3 h-10 w-10 text-stone-300" />
+          <p className="font-semibold text-stone-700">No services yet</p>
+          <p className="mt-1 text-sm text-stone-500">Add what you offer and your prices. Put them in groups with names you choose, like &ldquo;Bridal Makeup&rdquo; or &ldquo;Mehndi&rdquo;.</p>
+          <Btn className="mt-4" onClick={() => openAdd()}><Plus className="h-4 w-4" />Add your first service</Btn>
         </Card>
       )}
 
-      {services.length > 0 && (
+      {groups.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
-          {orderedCategories.map((category) => {
-            const items = grouped[category];
+          {groups.map(({ category, items }, gi) => {
             const activeCount = items.filter((s) => s.isActive).length;
             return (
-              <div key={category} className="rounded-2xl border border-[#c8963e]/20 bg-white/80 backdrop-blur-sm shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[#c8963e]/15 px-5 py-3.5">
-                  <h3 className="text-xs font-bold uppercase tracking-widest text-[#6b0f2b]">{category}</h3>
-                  <span className="text-xs text-stone-400">{activeCount}/{items.length} visible</span>
+              <section key={category} aria-label={category} className="overflow-hidden rounded-2xl border border-[#c8963e]/20 bg-white/80 shadow-sm">
+                <div className="flex items-center gap-1 border-b border-[#c8963e]/15 py-2 pl-5 pr-2">
+                  <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-[#6b0f2b]">{category}</h3>
+                  <span className="mr-1 shrink-0 text-xs text-stone-500">{activeCount}/{items.length} visible</span>
+                  {groups.length > 1 && (
+                    <>
+                      <button onClick={() => moveGroup(gi, -1)} disabled={gi === 0} aria-label={`Move ${category} up`} title="Move up"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent">
+                        <ChevronUp className="h-4 w-4" />
+                      </button>
+                      <button onClick={() => moveGroup(gi, 1)} disabled={gi === groups.length - 1} aria-label={`Move ${category} down`} title="Move down"
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 disabled:opacity-30 disabled:hover:bg-transparent">
+                        <ChevronDown className="h-4 w-4" />
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => setRenaming({ from: category, to: category })} aria-label={`Rename ${category}`} title="Rename group"
+                    className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 hover:text-[#6b0f2b]">
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
                 </div>
                 <div className="divide-y divide-stone-100">
                   {items.map((s) => (
                     <div key={s.id} className={`flex items-center justify-between gap-2 py-2.5 pl-4 pr-2 transition sm:pl-5 ${s.isActive ? "hover:bg-stone-50/60" : "bg-stone-50/60"}`}>
-                      <div className={`flex-1 min-w-0 ${s.isActive ? "" : "opacity-50"}`}>
-                        <p className="text-sm font-semibold text-stone-800 leading-snug">{s.name}</p>
-                        <p className="mt-0.5 text-xs text-stone-400">{s.isCustom ? "Custom" : "Standard"} {" · "} {s.pricingUnit}</p>
+                      <div className={`min-w-0 flex-1 ${s.isActive ? "" : "opacity-50"}`}>
+                        <p className="text-sm font-semibold leading-snug text-stone-800">{s.name}</p>
+                        <p className="mt-0.5 text-xs text-stone-500">{s.pricingUnit}</p>
                       </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
+                      <div className="flex flex-shrink-0 items-center gap-1">
                         <span className="mr-1 text-base font-bold text-[#6b0f2b]">{fmtMoney(s.price)}</span>
-                        <button onClick={() => startEdit(s)} aria-label={`Edit ${s.name}`} title="Edit name or price"
+                        <button onClick={() => startEdit(s)} aria-label={`Edit ${s.name}`} title="Edit name, group or price"
                           className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 hover:text-[#6b0f2b]">
                           <Pencil className="h-4 w-4" />
                         </button>
-                        <button onClick={() => toggleActive(s.id, s.isActive)} aria-label={s.isActive ? "Hide from public profile" : "Show on public profile"} title={s.isActive ? "Hide from public profile" : "Show on public profile"} className={`flex h-10 w-10 items-center justify-center rounded-full transition ${s.isActive ? "hover:bg-stone-100 text-stone-400 hover:text-stone-600" : "text-stone-300 hover:bg-stone-50"}`}>
+                        <button onClick={() => toggleActive(s.id, s.isActive)} aria-label={s.isActive ? "Hide from public profile" : "Show on public profile"} title={s.isActive ? "Hide from public profile" : "Show on public profile"} className={`flex h-10 w-10 items-center justify-center rounded-full transition ${s.isActive ? "text-stone-400 hover:bg-stone-100 hover:text-stone-600" : "text-stone-300 hover:bg-stone-50"}`}>
                           {s.isActive ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                         </button>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
+                <button onClick={() => openAdd(category)} className="flex min-h-11 w-full items-center gap-1.5 border-t border-stone-100 px-5 text-xs font-semibold text-[#6b0f2b] hover:bg-[#6b0f2b]/5">
+                  <Plus className="h-3.5 w-3.5" />Add to {category}
+                </button>
+              </section>
             );
           })}
         </div>
       )}
 
       {editing && (
-        <Modal onClose={() => setEditing(null)}>
+        <Modal onClose={() => setEditing(null)} label={`Edit ${editing.name}`}>
           <p className="text-lg font-bold text-stone-900">Edit service</p>
           <p className="mb-4 text-xs text-stone-500">New quotes use the new name and price. Old quotes and bills stay as they were.</p>
           <div className="space-y-3">
             <Input label="Service name" value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} />
+            <GroupPicker label="Group" value={editForm.category} onChange={(v) => setEditForm((p) => ({ ...p, category: v }))} groups={groupNames} />
             <div className="grid grid-cols-2 gap-3">
               <Input label="Price (₹)" type="number" inputMode="numeric" min="0" value={editForm.price} onChange={(e) => setEditForm((p) => ({ ...p, price: e.target.value }))} />
               <Select label="Pricing unit" value={editForm.pricingUnit} onChange={(e) => setEditForm((p) => ({ ...p, pricingUnit: e.target.value }))}>
-                {[...new Set(["per person", "per hand", "per figure", "per event", "per hour", editForm.pricingUnit])].map((u) => <option key={u}>{u}</option>)}
+                {[...new Set([...PRICING_UNITS, editForm.pricingUnit])].map((u) => <option key={u}>{u}</option>)}
               </Select>
             </div>
           </div>
@@ -669,6 +721,20 @@ function ServicesTab({ services, showToast, reload }: { services: ServiceItem[];
           <button onClick={deleteService} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-red-600 hover:bg-red-50">
             <Trash2 className="h-4 w-4" />Delete this service
           </button>
+        </Modal>
+      )}
+
+      {renaming && (
+        <Modal onClose={() => setRenaming(null)} label={`Rename ${renaming.from}`}>
+          <p className="text-lg font-bold text-stone-900">Rename group</p>
+          <p className="mb-4 text-xs text-stone-500">All services in &ldquo;{renaming.from}&rdquo; move to the new name. Use the name of another group to join them together.</p>
+          <form onSubmit={saveRename} className="space-y-4">
+            <Input label="Group name" autoFocus maxLength={60} required value={renaming.to} onChange={(e) => setRenaming((r) => (r ? { ...r, to: e.target.value } : r))} />
+            <div className="grid grid-cols-2 gap-2">
+              <Btn type="submit" disabled={savingRename}>{savingRename ? "Saving…" : "Save"}</Btn>
+              <Btn variant="ghost" onClick={() => setRenaming(null)}>Cancel</Btn>
+            </div>
+          </form>
         </Modal>
       )}
     </div>
@@ -775,14 +841,13 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
       {showInviteForm && (
         <Card className="p-5">
           <form onSubmit={sendInvite} className="space-y-4">
-            <Select label="1. Booking *" value={selBookingId} onChange={(e) => { setSelBookingId(e.target.value); setSelEventIds([]); }} required>
-              <option value="">— Choose a booking —</option>
+            <Select label="1. Booking *" placeholder="Choose a booking" value={selBookingId} onChange={(e) => { setSelBookingId(e.target.value); setSelEventIds([]); }} required>
               {eligible.map((b) => <option key={b.id} value={b.id}>{b.clientName}{b.occasion ? ` — ${b.occasion}` : ""}{b.city ? ` · ${b.city}` : ""}</option>)}
             </Select>
             {selBookingId && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-stone-600">2. Days *</p>
+                  <p className={labelCls}>2. Days *</p>
                   {bookingEvents.length > 1 && (
                     <button type="button" className="text-xs font-semibold text-[#6b0f2b] hover:underline"
                       onClick={() => setSelEventIds(selEventIds.length === bookingEvents.length ? [] : bookingEvents.map((e) => e.id))}>
@@ -801,13 +866,13 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                 })}
               </div>
             )}
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-stone-600">3. Helper artist username *</label>
+            <div className="space-y-1.5">
+              <label htmlFor="helper-username" className={labelCls}>3. Helper artist username *</label>
               <div className="relative">
-                <input value={helperUsername} required placeholder="e.g. priya_artist"
+                <input id="helper-username" value={helperUsername} required placeholder="e.g. priya_artist" autoCapitalize="none" autoCorrect="off"
                   onChange={(e) => { setHelperUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "")); setLookupState("idle"); }}
                   onBlur={() => lookupHelper(helperUsername)}
-                  className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 pr-36 text-base sm:text-sm focus:border-[#6b0f2b] focus:outline-none" />
+                  className={`${fieldCls} pr-36`} />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs">
                   {lookupState === "loading" && <span className="text-stone-400">Looking up…</span>}
                   {lookupState === "found" && <span className="text-emerald-700 font-semibold">✓ {helperName}</span>}
@@ -1006,8 +1071,7 @@ function BillingTab({ invoices, bookings, profile, showToast, reload }: { invoic
       {showCreate && (
         <Card className="p-5">
           <form onSubmit={createInvoice} className="space-y-4">
-            <Select label="Booking *" value={selBookingId} onChange={(e) => setSelBookingId(e.target.value)} required>
-              <option value="">— Select booking —</option>
+            <Select label="Booking *" placeholder="Choose a booking" value={selBookingId} onChange={(e) => setSelBookingId(e.target.value)} required>
               {billable.map((b) => <option key={b.id} value={b.id}>{b.clientName}{b.occasion ? ` · ${b.occasion}` : ""}{b.city ? ` (${b.city})` : ""}</option>)}
             </Select>
             <div className="flex flex-wrap gap-4 text-sm">
@@ -1018,10 +1082,10 @@ function BillingTab({ invoices, bookings, profile, showToast, reload }: { invoic
               <div className="space-y-2">
                 {manualItems.map((item, idx) => (
                   <div key={idx} className="grid grid-cols-12 gap-2">
-                    <input placeholder="Service" value={item.serviceName} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, serviceName: e.target.value } : x)))} className="col-span-12 sm:col-span-5 rounded-xl border border-stone-200 px-3 py-2 text-base sm:text-sm" />
-                    <input placeholder="For whom" value={item.participant} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, participant: e.target.value } : x)))} className="col-span-5 sm:col-span-3 rounded-xl border border-stone-200 px-3 py-2 text-base sm:text-sm" />
-                    <input type="number" min={1} aria-label="Quantity" value={item.quantity} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))} className="col-span-2 sm:col-span-1 rounded-xl border border-stone-200 px-2 py-2 text-base sm:text-sm" />
-                    <input type="number" min={0} aria-label="Price" value={item.unitPrice} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: Number(e.target.value) } : x)))} className="col-span-4 sm:col-span-2 rounded-xl border border-stone-200 px-2 py-2 text-base sm:text-sm" />
+                    <input placeholder="Service" value={item.serviceName} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, serviceName: e.target.value } : x)))} className={`${fieldCls} col-span-12 sm:col-span-5`} />
+                    <input placeholder="For whom" value={item.participant} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, participant: e.target.value } : x)))} className={`${fieldCls} col-span-5 sm:col-span-3`} />
+                    <input type="number" min={1} aria-label="Quantity" value={item.quantity} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))} className={`${fieldCls} col-span-2 sm:col-span-1 px-2`} />
+                    <input type="number" min={0} aria-label="Price" value={item.unitPrice} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: Number(e.target.value) } : x)))} className={`${fieldCls} col-span-4 sm:col-span-2 px-2`} />
                     <button type="button" aria-label="Remove line" disabled={manualItems.length === 1} onClick={() => setManualItems((p) => p.filter((_, i) => i !== idx))} className="col-span-1 text-red-400 disabled:opacity-30">×</button>
                   </div>
                 ))}
@@ -1136,100 +1200,133 @@ function BillingTab({ invoices, bookings, profile, showToast, reload }: { invoic
 function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToast: (m: string) => void; reload: () => void; }) {
   const [form, setForm] = useState({ displayName: profile.displayName, bio: profile.bio ?? "", city: profile.city ?? "", state: profile.state ?? "", serviceAreas: profile.serviceAreas ?? "", experienceYears: String(profile.experienceYears), isPublished: profile.isPublished, showPhonePublic: profile.showPhonePublic });
   const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-  const [section, setSection] = useState<"info" | "security">("info");
+  const [section, setSection] = useState<"info" | "account">("info");
+  const [saving, setSaving] = useState<"" | "profile" | "password">("");
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((p) => ({ ...p, [k]: v }));
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
+    setSaving("profile");
     const res = await authFetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, experienceYears: Number(form.experienceYears) }) });
+    setSaving("");
     if (res.ok) { showToast("Profile saved!"); reload(); } else { const d = await safeJson<{ error?: string }>(res); showToast(d?.error ?? "Could not save"); }
   }
 
   async function changePassword(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     if (pwdForm.newPassword !== pwdForm.confirmPassword) { showToast("Passwords don't match"); return; }
+    setSaving("password");
     const res = await authFetch("/api/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pwdForm) });
+    setSaving("");
     const d = await safeJson(res);
     if (res.ok) { showToast("Password changed!"); setPwdForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); } else { showToast(String(d?.error ?? "Failed")); }
   }
 
   return (
-    <div className="space-y-5 max-w-2xl">
-      <div className="flex gap-2">
-        <button onClick={() => setSection("info")} className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${section === "info" ? "bg-[#6b0f2b] text-white" : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"}`}>Profile Info</button>
-        <button onClick={() => setSection("security")} className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${section === "security" ? "bg-[#6b0f2b] text-white" : "border border-stone-200 bg-white text-stone-600 hover:bg-stone-50"}`}>Security</button>
+    <div className="max-w-2xl space-y-4">
+      {/* Who you are and whether clients can see you, at a glance. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="truncate text-base font-bold text-stone-900">{profile.displayName}</p>
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-stone-500">
+            <span>@{profile.username}</span>
+            <span aria-hidden>·</span>
+            <span className={profile.isPublished ? "text-emerald-700" : "text-stone-500"}>{profile.isPublished ? "Visible to clients" : "Hidden from marketplace"}</span>
+          </p>
+        </div>
+        {profile.isPublished && (
+          <Link href={`/artist/${profile.username}`} target="_blank" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-semibold text-[#6b0f2b] hover:underline">
+            <ExternalLink className="h-4 w-4" />View public profile
+          </Link>
+        )}
       </div>
 
-      {section === "info" && <ProfilePhotos showToast={showToast} onChanged={reload} />}
+      <Segmented value={section} onChange={setSection} options={[{ key: "info", label: "Public profile" }, { key: "account", label: "Login & security" }]} />
 
       {section === "info" && (
-        <Card className="p-5">
-          <p className="text-sm font-bold text-stone-900 mb-4">Public Profile Details</p>
+        <>
+          <ProfilePhotos showToast={showToast} onChanged={reload} />
+
           <form onSubmit={saveProfile} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Display Name *" value={form.displayName} onChange={(e) => setForm((p) => ({ ...p, displayName: e.target.value }))} required />
-              <Input label="City" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
-              <Input label="State" value={form.state} onChange={(e) => setForm((p) => ({ ...p, state: e.target.value }))} />
-              <Input label="Years of Experience" type="number" min="0" max="50" value={form.experienceYears} onChange={(e) => setForm((p) => ({ ...p, experienceYears: e.target.value }))} />
-            </div>
-            <Textarea label="Professional Bio (shown on your public profile)" value={form.bio} onChange={(e) => setForm((p) => ({ ...p, bio: e.target.value }))} rows={4} placeholder="Tell clients about your work, experience and style..." />
-            <Input label="Service Areas (cities where you work)" value={form.serviceAreas} onChange={(e) => setForm((p) => ({ ...p, serviceAreas: e.target.value }))} placeholder="e.g. Ahmedabad, Surat, Vadodara" />
-            <div className="flex flex-col gap-3 pt-2 border-t border-stone-100">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <div className={`relative h-6 w-11 rounded-full transition ${form.isPublished ? "bg-emerald-500" : "bg-stone-300"}`} onClick={() => setForm((p) => ({ ...p, isPublished: !p.isPublished }))}>
-                  <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${form.isPublished ? "left-6" : "left-1"}`} />
+            <ProfileSection title="About you" note="Shown on your public profile.">
+              <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+                <Input label="Display name *" value={form.displayName} onChange={(e) => set("displayName", e.target.value)} required />
+                <Input label="Years of experience" type="number" inputMode="numeric" min="0" max="50" value={form.experienceYears} onChange={(e) => set("experienceYears", e.target.value)} />
+              </div>
+              <Textarea label="Bio" value={form.bio} onChange={(e) => set("bio", e.target.value)} rows={4} placeholder="Tell clients about your work, experience and style…" />
+            </ProfileSection>
+
+            <ProfileSection title="Where you work" note="Helps clients in your area find you.">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Input label="City" value={form.city} onChange={(e) => set("city", e.target.value)} autoComplete="address-level2" />
+                <Input label="State" value={form.state} onChange={(e) => set("state", e.target.value)} autoComplete="address-level1" />
+              </div>
+              <Input label="Service areas" hint="Cities you travel to, separated by commas." value={form.serviceAreas} onChange={(e) => set("serviceAreas", e.target.value)} placeholder="e.g. Ahmedabad, Surat, Vadodara" />
+            </ProfileSection>
+
+            <ProfileSection title="Visibility">
+              <div className="divide-y divide-stone-100">
+                <div className="pb-3">
+                  <Switch checked={form.isPublished} onChange={(v) => set("isPublished", v)} label="Show me in the public marketplace" description="People can find and view your profile." />
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-stone-900">Visible in Public Marketplace</p>
-                  <p className="text-xs text-stone-400">Other people can find and view your profile</p>
+                <div className="pt-3">
+                  <Switch checked={form.showPhonePublic} onChange={(v) => set("showPhonePublic", v)} label="Show my phone number publicly" description="Clients see your number on your profile." />
                 </div>
-              </label>
-              <label className="flex items-center gap-3 cursor-pointer">
-                <div className={`relative h-6 w-11 rounded-full transition ${form.showPhonePublic ? "bg-emerald-500" : "bg-stone-300"}`} onClick={() => setForm((p) => ({ ...p, showPhonePublic: !p.showPhonePublic }))}>
-                  <span className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all ${form.showPhonePublic ? "left-6" : "left-1"}`} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-stone-900">Show Phone Number Publicly</p>
-                  <p className="text-xs text-stone-400">Clients can see your contact number on your profile</p>
-                </div>
-              </label>
-            </div>
-            <div className="flex gap-2 items-center">
-              <Btn type="submit">Save Changes</Btn>
-              {profile.isPublished && (
-                <Link href={`/artist/${profile.username}`} target="_blank" className="inline-flex items-center gap-1.5 text-sm font-medium text-[#6b0f2b] hover:underline">
-                  <ExternalLink className="h-4 w-4" />View Public Profile
-                </Link>
-              )}
+              </div>
+            </ProfileSection>
+
+            <div className="flex justify-end">
+              <Btn type="submit" disabled={saving === "profile"} className="w-full sm:w-auto">{saving === "profile" ? "Saving…" : "Save changes"}</Btn>
             </div>
           </form>
-        </Card>
+        </>
       )}
 
-      {section === "info" && <PhoneCard phone={profile.user.phone} showToast={showToast} reload={reload} />}
+      {section === "account" && (
+        <>
+          <ProfileSection title="Login details" note="You can log in with your email or phone number.">
+            <dl className="divide-y divide-stone-100 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 pb-3">
+                <dt className={labelCls}>Email</dt>
+                <dd className="min-w-0 break-all font-medium text-stone-800">{profile.user.email}</dd>
+              </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3">
+                <dt className={labelCls}>Username</dt>
+                <dd className="font-medium text-stone-800">@{profile.username}</dd>
+              </div>
+              <PhoneRow phone={profile.user.phone} showToast={showToast} reload={reload} />
+            </dl>
+          </ProfileSection>
 
-      {section === "security" && (
-        <Card className="p-5">
-          <p className="text-sm font-bold text-stone-900 mb-1">Account Details</p>
-          <div className="text-sm text-stone-500 mb-5 space-y-1">
-            <p>Email: <span className="font-medium text-stone-700">{profile.user.email}</span></p>
-            <p>Phone: <span className="font-medium text-stone-700">{profile.user.phone}</span></p>
-            <p>Username: <span className="font-medium text-stone-700">@{profile.username}</span></p>
-          </div>
-          <p className="text-sm font-bold text-stone-900 mb-4">Change Password</p>
-          <form onSubmit={changePassword} className="space-y-3 max-w-sm">
-            <Input label="Current Password" type="password" value={pwdForm.currentPassword} onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))} required />
-            <Input label="New Password" type="password" value={pwdForm.newPassword} onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))} required />
-            <Input label="Confirm New Password" type="password" value={pwdForm.confirmPassword} onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))} required />
-            <Btn type="submit">Change Password</Btn>
-          </form>
-        </Card>
+          <ProfileSection title="Change password">
+            <form onSubmit={changePassword} className="max-w-sm space-y-4">
+              <Input label="Current password" type="password" autoComplete="current-password" value={pwdForm.currentPassword} onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))} required />
+              <Input label="New password" type="password" autoComplete="new-password" value={pwdForm.newPassword} onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))} required />
+              <Input label="Confirm new password" type="password" autoComplete="new-password" value={pwdForm.confirmPassword} onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))} required />
+              <Btn type="submit" disabled={saving === "password"}>{saving === "password" ? "Changing…" : "Change password"}</Btn>
+            </form>
+          </ProfileSection>
+        </>
       )}
     </div>
   );
 }
 
+/** One titled block of the profile page. */
+function ProfileSection({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <Card className="p-4 sm:p-5">
+      <h3 className="text-sm font-bold text-stone-900">{title}</h3>
+      {note && <p className="mt-0.5 text-xs text-stone-500">{note}</p>}
+      <div className="mt-4 space-y-4">{children}</div>
+    </Card>
+  );
+}
+
 /** The account's phone number: shown to clients (if allowed), used for reminders, and a login ID. */
-function PhoneCard({ phone, showToast, reload }: { phone: string; showToast: (m: string) => void; reload: () => void }) {
+function PhoneRow({ phone, showToast, reload }: { phone: string; showToast: (m: string) => void; reload: () => void }) {
   const [editing, setEditing] = useState(false);
   const [newPhone, setNewPhone] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -1258,27 +1355,26 @@ function PhoneCard({ phone, showToast, reload }: { phone: string; showToast: (m:
   }
 
   return (
-    <Card className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-stone-900">Phone number</p>
-          <p className="mt-1 text-base font-medium text-stone-800">{phone}</p>
-          <p className="mt-0.5 text-xs text-stone-500">You can log in with this number or your email.</p>
-        </div>
-        {!editing && <Btn size="sm" variant="ghost" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Change</Btn>}
+    <div className="pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <dt className={labelCls}>Phone</dt>
+        <dd className="flex items-center gap-2 font-medium text-stone-800">
+          {phone}
+          {!editing && <Btn size="sm" variant="subtle" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Change</Btn>}
+        </dd>
       </div>
       {editing && (
-        <form onSubmit={save} className="mt-4 max-w-sm space-y-3 border-t border-stone-100 pt-4">
+        <form onSubmit={save} className="mt-3 max-w-sm space-y-4 rounded-xl bg-stone-50 p-3 sm:p-4">
           <Input label="New phone number" type="tel" inputMode="tel" autoComplete="tel" required value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="10-digit mobile number" />
           <Input label="Current password" type="password" autoComplete="current-password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex gap-2">
-            <Btn type="submit" disabled={busy}>{busy ? "Saving…" : "Save phone number"}</Btn>
-            <Btn variant="ghost" onClick={close}>Cancel</Btn>
+            <Btn type="submit" disabled={busy}>{busy ? "Saving…" : "Save number"}</Btn>
+            <Btn type="button" variant="ghost" onClick={close}>Cancel</Btn>
           </div>
         </form>
       )}
-    </Card>
+    </div>
   );
 }
 

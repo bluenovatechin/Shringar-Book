@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import { authFetch } from "@/lib/session";
 
 // ─── Unsaved-changes guard ────────────────────────────────────────────────────
@@ -76,6 +76,8 @@ export interface Profile {
   city: string | null; state: string | null; serviceAreas: string | null;
   experienceYears: number; isPublished: boolean; showPhonePublic: boolean;
   profileImage: string | null;
+  /** The artist's own order for their service groups. */
+  serviceCategoryOrder?: string[];
   user: { email: string; phone: string; fullName: string; role: string };
 }
 export interface BookingEvent {
@@ -112,7 +114,7 @@ export interface ClientItem {
   id: string; name: string; phone: string; email: string | null; address: string | null; city: string | null; notes: string | null;
   bookings: ClientBooking[];
 }
-export interface ServiceItem { id: string; name: string; category?: string | null; price: number; pricingUnit: string; durationMinutes: number; isCustom: boolean; isActive: boolean; }
+export interface ServiceItem { id: string; name: string; category?: string | null; createdAt?: string; price: number; pricingUnit: string; durationMinutes: number; isCustom: boolean; isActive: boolean; }
 export interface CollabItem {
   id: string; status: string; assignedWork: string; agreedPay: number;
   event: {
@@ -267,128 +269,261 @@ export function SubTitle({ children, action }: { children: React.ReactNode; acti
   );
 }
 
-/** 16px text on phones (stops iOS from zooming into inputs), 14px from `sm` up. */
-export const fieldCls = "w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]";
+// ─── Form fields: one look everywhere (matches the public enquiry form) ──────
+/**
+ * Text field: hairline border, maroon underline on focus. The underline is drawn with an
+ * inset shadow so focusing never shifts the layout. 16px text on phones (stops iOS from
+ * zooming into inputs), 14px from `sm` up.
+ */
+export const fieldCls = "w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-[#6b0f2b] focus:shadow-[inset_0_-1px_0_#6b0f2b] disabled:bg-stone-50 disabled:text-stone-500";
 
-export function Input({ label, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string }) {
+/** Field label: small caps above the field. */
+export const labelCls = "block text-[11px] font-semibold uppercase tracking-wider text-stone-500";
+
+function FieldHint({ hint }: { hint?: React.ReactNode }) {
+  return hint ? <span className="block text-xs text-stone-500">{hint}</span> : null;
+}
+
+export function Input({ label, hint, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?: React.ReactNode }) {
   return (
     <label className={`block space-y-1 ${className}`}>
-      {label && <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</span>}
+      {label && <span className={labelCls}>{label}</span>}
       <input {...props} className={fieldCls} />
+      <FieldHint hint={hint} />
     </label>
   );
 }
 
-export function Select({ label, children, className = "", value, onChange, disabled, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string }) {
+/** Search box with a magnifier, same field style. */
+export function SearchInput({ className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden />
+      <input type="search" {...props} className={`${fieldCls} pl-9`} />
+    </div>
+  );
+}
+
+interface SelectOption { value: string; label: string; disabled: boolean; group?: string }
+
+function readOptions(children: React.ReactNode): SelectOption[] {
+  const out: SelectOption[] = [];
+  const add = (node: React.ReactNode, group?: string) => {
+    if (!React.isValidElement(node) || node.type !== "option") return;
+    const p = node.props as { value?: string | number; children?: React.ReactNode; disabled?: boolean };
+    const text = React.Children.toArray(p.children).join("");
+    out.push({ value: String(p.value ?? text), label: text || String(p.value ?? ""), disabled: !!p.disabled, group });
+  };
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === "optgroup") {
+      const gp = child.props as { label?: string; children?: React.ReactNode };
+      React.Children.forEach(gp.children, (sub) => add(sub, gp.label));
+    } else if (child.type === React.Fragment) {
+      React.Children.forEach((child.props as { children?: React.ReactNode }).children, (sub) => add(sub));
+    } else {
+      add(child);
+    }
+  });
+  return out;
+}
+
+const MENU_MAX = 288;
+
+/**
+ * Dropdown used everywhere instead of the browser's own. Takes the same children as a
+ * native <select> (<option>, <optgroup>), shows group headings, works with the keyboard
+ * (arrows, Enter, Esc, type a letter), and opens upward when there's no room below.
+ * `triggerClassName` restyles the closed box (e.g. a status pill); the menu stays the same.
+ */
+export function Select({
+  label, hint, placeholder, children, className = "", triggerClassName, value, onChange, disabled, ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string; hint?: React.ReactNode; placeholder?: string; triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
-  const [rect, setRect] = useState<{ top: number; left: number; width: number } | null>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(-1);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  const baseId = useId();
+  const options = readOptions(children);
+  const current = String(value ?? "");
+  const selectedIndex = options.findIndex((o) => o.value === current);
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
+  const shown = selected?.label ?? placeholder ?? options[0]?.label ?? "Select…";
+  const isPlaceholder = !selected && !!placeholder;
 
   useEffect(() => {
     if (!open) return;
-    const updatePos = () => {
-      if (!btnRef.current) return;
-      const r = btnRef.current.getBoundingClientRect();
-      setRect({ top: r.bottom + 4, left: r.left, width: r.width });
+    const place = () => {
+      const b = btnRef.current;
+      if (!b) return;
+      const r = b.getBoundingClientRect();
+      const width = Math.min(Math.max(r.width, 176), window.innerWidth - 16);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const up = below < Math.min(MENU_MAX, options.length * 40 + 16) && above > below;
+      setPos(up
+        ? { position: "fixed", left, width, bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(MENU_MAX, above) }
+        : { position: "fixed", left, width, top: r.bottom + 4, maxHeight: Math.min(MENU_MAX, Math.max(below, 160)) });
     };
-    updatePos();
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (wrapRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+    place();
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
       setOpen(false);
     };
-    window.addEventListener("scroll", updatePos, true);
-    window.addEventListener("resize", updatePos);
-    document.addEventListener("mousedown", onDown);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    document.addEventListener("pointerdown", onDown);
     return () => {
-      window.removeEventListener("scroll", updatePos, true);
-      window.removeEventListener("resize", updatePos);
-      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+      document.removeEventListener("pointerdown", onDown);
     };
-  }, [open]);
+  }, [open, options.length]);
 
-  const options: { value: string; label: string }[] = [];
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) return;
-    if (child.type === "option") {
-      const p = child.props as { value?: string; children?: React.ReactNode };
-      options.push({ value: String(p.value ?? p.children ?? ""), label: String(p.children ?? p.value ?? "") });
-    } else if (child.type === "optgroup") {
-      const gp = child.props as { children?: React.ReactNode };
-      React.Children.forEach(gp.children, (sub) => {
-        if (React.isValidElement(sub) && sub.type === "option") {
-          const p = sub.props as { value?: string; children?: React.ReactNode };
-          options.push({ value: String(p.value ?? p.children ?? ""), label: String(p.children ?? p.value ?? "") });
-        }
-      });
-    }
-  });
+  // Keep the highlighted option in view while using the keyboard.
+  useEffect(() => {
+    if (open && active >= 0) document.getElementById(`${baseId}-opt-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, active, baseId]);
 
-  const selected = options.find((o) => o.value === String(value ?? "")) ?? options[0];
-
-  function pick(val: string) {
-    setOpen(false);
-    onChange?.({ target: { value: val } } as React.ChangeEvent<HTMLSelectElement>);
+  function openMenu() {
+    if (disabled) return;
+    setActive(selectedIndex >= 0 ? selectedIndex : options.findIndex((o) => !o.disabled));
+    setOpen(true);
   }
 
-  const menu = open && rect && typeof document !== "undefined"
+  function pick(i: number) {
+    const o = options[i];
+    if (!o || o.disabled) return;
+    setOpen(false);
+    btnRef.current?.focus();
+    onChange?.({ target: { value: o.value }, currentTarget: { value: o.value } } as React.ChangeEvent<HTMLSelectElement>);
+  }
+
+  function step(from: number, dir: 1 | -1) {
+    for (let i = from + dir; i >= 0 && i < options.length; i += dir) if (!options[i].disabled) return i;
+    return from;
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); openMenu(); }
+      return;
+    }
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    else if (e.key === "Tab") setOpen(false);
+    else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => step(a, 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => step(a, -1)); }
+    else if (e.key === "Home") { e.preventDefault(); setActive(step(-1, 1)); }
+    else if (e.key === "End") { e.preventDefault(); setActive(step(options.length, -1)); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(active); }
+    else if (e.key.length === 1) {
+      // Type-ahead: jump to the first option starting with what was typed.
+      const now = e.timeStamp;
+      typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : "") + e.key.toLowerCase(), at: now };
+      const hit = options.findIndex((o) => !o.disabled && o.label.toLowerCase().replace(/^\+\s*/, "").startsWith(typed.current.text));
+      if (hit >= 0) setActive(hit);
+    }
+  }
+
+  const listId = `${baseId}-list`;
+  const menu = open && pos && typeof document !== "undefined"
     ? createPortal(
-        <div
-          ref={menuRef}
-          style={{ position: "fixed", top: rect.top, left: rect.left, width: rect.width }}
-          className="z-[9999] max-h-60 overflow-y-auto rounded-xl border border-stone-200 bg-white py-1 shadow-xl"
-        >
-          {options.map((opt) => {
-            const active = opt.value === String(value ?? "");
+        <div ref={menuRef} id={listId} role="listbox" aria-label={label ?? props["aria-label"]} style={pos}
+          className="z-[9999] overflow-y-auto overscroll-contain rounded-xl border border-stone-200 bg-white py-1 shadow-xl">
+          {options.map((o, i) => {
+            const heading = o.group && o.group !== options[i - 1]?.group ? o.group : null;
+            const isSel = i === selectedIndex;
             return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => pick(opt.value)}
-                className={`flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition ${
-                  active
-                    ? "bg-[#6b0f2b]/10 font-semibold text-[#6b0f2b]"
-                    : "text-stone-700 hover:bg-stone-50 hover:text-[#6b0f2b]"
-                }`}
-              >
-                <span className="truncate">{opt.label}</span>
-                {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#6b0f2b]" />}
-              </button>
+              <React.Fragment key={`${o.group ?? ""}:${o.value}:${i}`}>
+                {heading && (
+                  <div role="presentation" className={`px-3.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-stone-400 ${i > 0 ? "mt-1 border-t border-stone-100" : ""}`}>
+                    {heading}
+                  </div>
+                )}
+                <div id={`${baseId}-opt-${i}`} role="option" aria-selected={isSel} aria-disabled={o.disabled || undefined}
+                  onPointerEnter={() => !o.disabled && setActive(i)}
+                  onClick={() => pick(i)}
+                  className={`flex min-h-10 cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-sm transition-colors ${
+                    o.disabled ? "cursor-default text-stone-300"
+                      : isSel ? "bg-[#6b0f2b]/10 font-semibold text-[#6b0f2b]"
+                      : i === active ? "bg-stone-50 text-[#6b0f2b]"
+                      : "text-stone-700"
+                  }`}>
+                  <span className="min-w-0 break-words">{o.label}</span>
+                  {isSel && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                </div>
+              </React.Fragment>
             );
           })}
         </div>,
-        document.body
+        document.body,
       )
     : null;
 
   return (
-    <div ref={wrapRef} className={`relative block space-y-1 ${className}`}>
-      {label && <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</span>}
+    <div className={`relative block space-y-1 ${className}`}>
+      {label && <span id={`${baseId}-label`} className={labelCls}>{label}</span>}
       <button
         ref={btnRef}
         type="button"
+        id={props.id}
         disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        onKeyDown={onKeyDown}
+        aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={props["aria-label"] ?? label}
-        className={`${fieldCls} flex items-center justify-between gap-2 text-left`}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && active >= 0 ? `${baseId}-opt-${active}` : undefined}
+        aria-labelledby={label ? `${baseId}-label ${baseId}-value` : undefined}
+        aria-label={label ? undefined : props["aria-label"]}
+        className={triggerClassName ?? `${fieldCls} flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed`}
       >
-        <span className="truncate">{selected?.label ?? "Select..."}</span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-stone-400 transition-transform ${open ? "rotate-180 text-[#6b0f2b]" : ""}`} />
+        <span id={`${baseId}-value`} className={`truncate ${isPlaceholder ? "text-stone-400" : ""}`}>{shown}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 opacity-60 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
+      {/* Keeps native form behaviour (required check, name) that a <button> trigger can't give. */}
+      {(props.required || props.name) && (
+        <input tabIndex={-1} aria-hidden name={props.name} required={props.required} value={current} onChange={() => {}}
+          onFocus={() => btnRef.current?.focus()}
+          className="pointer-events-none absolute bottom-0 left-4 h-px w-px opacity-0" />
+      )}
+      <FieldHint hint={hint} />
       {menu}
     </div>
   );
 }
 
-export function Textarea({ label, className = "", ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string }) {
+export function Textarea({ label, hint, className = "", ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string; hint?: React.ReactNode }) {
   return (
     <label className={`block space-y-1 ${className}`}>
-      {label && <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">{label}</span>}
+      {label && <span className={labelCls}>{label}</span>}
       <textarea {...props} rows={props.rows ?? 3} className={`${fieldCls} resize-none`} />
+      <FieldHint hint={hint} />
     </label>
+  );
+}
+
+/** On/off switch (a real, keyboard-friendly control) with a title and a short explanation. */
+export function Switch({ checked, onChange, label, description, disabled }: {
+  checked: boolean; onChange: (next: boolean) => void; label: string; description?: string; disabled?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start justify-between gap-4 py-1">
+      <div className="min-w-0">
+        <p id={`${id}-l`} className="text-sm font-semibold text-stone-900">{label}</p>
+        {description && <p id={`${id}-d`} className="mt-0.5 text-xs text-stone-500">{description}</p>}
+      </div>
+      <button type="button" role="switch" aria-checked={checked} aria-labelledby={`${id}-l`} aria-describedby={description ? `${id}-d` : undefined}
+        disabled={disabled} onClick={() => onChange(!checked)}
+        className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${checked ? "bg-[#6b0f2b]" : "bg-stone-300"}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-6" : "left-1"}`} />
+      </button>
+    </div>
   );
 }
 

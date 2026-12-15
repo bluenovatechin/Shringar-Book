@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, Edit3, Plus, Trash2, UserRound, Users, XCircle } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronDown, Edit3, Plus, Trash2, UserRound, Users, XCircle } from "lucide-react";
 import AddPeopleSheet from "./AddPeopleSheet";
 import {
   api, errMsg, fmtMoney, Badge, Btn, Input,
@@ -202,13 +202,14 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
           <span className="text-xs text-stone-500">Write each name and tap the services they got</span>
         </button>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {events.map((ev) => {
             const people = byEvent.get(ev.id);
             const count = people?.size ?? 0;
             return (
-              <div key={ev.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-                <div className="border-b border-stone-100 bg-stone-50 px-3 py-2">
+              <section key={ev.id} aria-label={`${ev.title}, ${shortDay(ev.eventDate)}`} className="overflow-hidden rounded-2xl border border-[#6b0f2b]/15 bg-white">
+                {/* Event header: tinted band so each event reads as its own section */}
+                <div className="border-b border-[#6b0f2b]/10 bg-[#6b0f2b]/[0.06] py-2 pl-3 pr-1.5">
                   {editingEvent?.id === ev.id ? (
                     <div className="space-y-2">
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -234,19 +235,28 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-stone-900">
-                          {ev.title} <span className="font-normal text-stone-500">· {shortDay(ev.eventDate)}</span>
-                        </p>
-                        <p className="text-[11px] text-stone-500">
-                          {count} {count === 1 ? "person" : "people"}
-                          {ev.venue ? ` · ${ev.venue}` : ""}
+                    <div className="flex items-center gap-2">
+                      <CalendarDays className="hidden h-4 w-4 shrink-0 text-[#6b0f2b] min-[380px]:block" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 break-words text-[15px] font-bold leading-snug text-[#6b0f2b]">{ev.title}</p>
+                        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-stone-500">
+                          <span className="shrink-0 rounded-md bg-white px-1.5 py-px font-semibold text-[#6b0f2b] ring-1 ring-[#6b0f2b]/15">{shortDay(ev.eventDate)}</span>
+                          <span className="truncate">
+                            {count === 0 ? "No one yet" : `${count} ${count === 1 ? "person" : "people"}`}
+                            {ev.venue ? ` · ${ev.venue}` : ""}
+                          </span>
                         </p>
                       </div>
+                      <button
+                        onClick={() => setAddFor({ eventId: ev.id })}
+                        aria-label={`Add person to ${ev.title}`}
+                        className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold text-[#6b0f2b] ring-1 ring-[#6b0f2b]/20 hover:bg-[#6b0f2b]/5"
+                      >
+                        <Plus className="h-3.5 w-3.5" />Add<span className="hidden min-[380px]:inline"> person</span>
+                      </button>
                       {isMain && (
                         <button
-                          aria-label="Edit event"
+                          aria-label={`Edit event ${ev.title}`}
                           onClick={() => {
                             setEditingEvent(ev);
                             setEventEditForm({
@@ -255,7 +265,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                               venue: ev.venue ?? "",
                             });
                           }}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-200/60 hover:text-stone-700"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-white hover:text-[#6b0f2b]"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -264,32 +274,25 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                   )}
                 </div>
 
-                {!people ? (
-                  <div className="p-3">
-                    <button
-                      onClick={() => setAddFor({ eventId: ev.id })}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 py-2.5 text-xs font-semibold text-[#6b0f2b] hover:bg-stone-50"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add person
-                    </button>
-                  </div>
-                ) : (
+                {people && (
                   <>
                     <ul className="divide-y divide-stone-100">
                       {[...people.entries()].map(([name, recs]) => (
-                  <li key={name} className="px-3 py-2.5">
+                  <li key={name} className="px-3 py-2">
                     <p className="flex items-center gap-1.5 text-[15px] font-semibold text-stone-900"><UserRound className="h-4 w-4 text-[#6b0f2b]" />{name}</p>
-                    <ul className="mt-1.5 space-y-1.5">
+                    <ul className="mt-1 space-y-0.5">
                       {recs.map((rec) => (
-                        <li key={rec.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                          <span className={`rounded-md px-1.5 py-0.5 ${rec.artistId === myArtistId ? "bg-[#6b0f2b]/5 text-[#6b0f2b]" : "bg-violet-50 text-violet-700"}`}>
+                        <li key={rec.id} className="text-xs">
+                          <div className="flex items-center gap-2">
+                          <span className={`shrink-0 rounded-md px-1.5 py-0.5 ${rec.artistId === myArtistId ? "bg-[#6b0f2b]/5 text-[#6b0f2b]" : "bg-violet-50 text-violet-700"}`}>
                             {rec.artistId === myArtistId ? "You" : rec.artist.displayName}
                           </span>
+                          {/* Name, price and status wrap inside this block; the buttons stay on the right. */}
+                          <p className="min-w-0 flex-1 leading-snug">
                           <span className="font-medium text-stone-800">{rec.serviceName || <span className="text-stone-400">no service noted</span>}</span>
                           {!rec.amountHidden && rec.actualAmount > 0 && (
-                            <span className="text-stone-500">
-                              {rec.quantity > 1 ? `${rec.quantity} × ` : ""}{fmtMoney(rec.actualAmount)}
+                            <span className="whitespace-nowrap text-stone-500">
+                              {" "}{rec.quantity > 1 ? `${rec.quantity} × ` : ""}{fmtMoney(rec.actualAmount)}
                               {rec.agreedAmount != null && rec.agreedAmount > 0 && rec.actualAmount !== rec.agreedAmount && (
                                 <span className="ml-1 text-[11px] font-medium text-amber-700">
                                   (changed by main artist from {fmtMoney(rec.agreedAmount)})
@@ -297,8 +300,9 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                               )}
                             </span>
                           )}
-                          {rec.approvalStatus !== "APPROVED" && <Badge status={rec.approvalStatus} />}
-                          <span className="ml-auto flex items-center gap-1">
+                          {rec.approvalStatus !== "APPROVED" && <> <Badge status={rec.approvalStatus} /></>}
+                          </p>
+                          <span className="flex shrink-0 items-center">
                             {isMain && rec.approvalStatus !== "APPROVED" && (
                               <button onClick={() => decide(rec, "APPROVE")} aria-label="Approve" className="inline-flex min-h-9 items-center gap-1 rounded-full bg-emerald-50 px-2.5 font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /><span className="hidden sm:inline">Approve</span></button>
                             )}
@@ -308,13 +312,14 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                             {canChange(rec) && (
                               <>
                                 <button aria-label="Edit" onClick={() => { setEditing(rec); setEditForm({ participant: rec.participant ?? "", serviceName: rec.serviceName, quantity: rec.quantity, actualAmount: rec.actualAmount }); }}
-                                  className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100"><Edit3 className="h-3.5 w-3.5" /></button>
-                                <button aria-label="Remove" onClick={() => remove(rec)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-400 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+                                  className="flex h-9 w-8 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 sm:w-9"><Edit3 className="h-3.5 w-3.5" /></button>
+                                <button aria-label="Remove" onClick={() => remove(rec)} className="flex h-9 w-8 items-center justify-center rounded-full text-red-400 hover:bg-red-50 sm:w-9"><Trash2 className="h-3.5 w-3.5" /></button>
                               </>
                             )}
                           </span>
+                          </div>
                           {editing?.id === rec.id && (
-                            <div className="mt-1 grid basis-full grid-cols-2 gap-2 rounded-xl bg-stone-50 p-3 sm:grid-cols-5">
+                            <div className="mt-1 grid grid-cols-2 gap-2 rounded-xl bg-stone-50 p-3 sm:grid-cols-5">
                               <Input className="col-span-2 sm:col-span-1" value={editForm.participant} onChange={(e) => setEditForm((p) => ({ ...p, participant: e.target.value }))} placeholder="Name" />
                               <Input className="col-span-2" value={editForm.serviceName} onChange={(e) => setEditForm((p) => ({ ...p, serviceName: e.target.value }))} placeholder="Service (optional)" />
                               <Input type="number" inputMode="numeric" min={1} aria-label="Quantity" value={String(editForm.quantity)} onChange={(e) => setEditForm((p) => ({ ...p, quantity: Number(e.target.value) }))} />
@@ -331,18 +336,9 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                   </li>
                 ))}
                     </ul>
-                    <div className="border-t border-stone-100 p-2.5">
-                      <button
-                        onClick={() => setAddFor({ eventId: ev.id })}
-                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 px-3 py-2 text-xs font-semibold text-[#6b0f2b] hover:bg-stone-50"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add person
-                      </button>
-                    </div>
                   </>
                 )}
-            </div>
+            </section>
           );
         })}
           {isMain && (

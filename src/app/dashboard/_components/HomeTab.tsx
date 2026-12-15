@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Bell, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, Search, UsersRound, XCircle } from "lucide-react";
+import { Bell, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, UsersRound, XCircle } from "lucide-react";
 import NewBookingForm from "./NewBookingForm";
 import ReminderSheet, { bookingBalance } from "./ReminderSheet";
 import type { HelperJob } from "./HelperJobSheet";
 import {
-  api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Modal, Segmented,
+  api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Modal, SearchInput, Segmented,
   type BookingItem, type CollabData, type Profile, type SameDayItem,
 } from "../_lib/ui";
 
@@ -208,11 +208,7 @@ export default function HomeTab({
     <div className="space-y-4">
       {/* Search + new */}
       <div className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" type="search" aria-label="Search bookings"
-            className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-9 pr-3 text-base sm:text-sm focus:border-[#6b0f2b] focus:outline-none" />
-        </div>
+        <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" aria-label="Search bookings" className="flex-1" />
         <Btn onClick={() => setCreating(true)} aria-label="New booking"><Plus className="h-5 w-5" /><span className="hidden sm:inline">New booking</span></Btn>
       </div>
 

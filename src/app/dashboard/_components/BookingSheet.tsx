@@ -5,7 +5,6 @@ import {
   ArrowLeft, Bell, CheckCircle2, Edit3, FileText, IndianRupee, MapPin, MessageCircle,
   Phone, Plus, Send, Trash2, UserPlus, X,
 } from "lucide-react";
-import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import PeopleServices from "./PeopleServices";
 import StatusPanel from "./StatusPanel";
@@ -45,9 +44,7 @@ function QuoteEditor({
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [saving, setSaving] = useState(false);
 
-  const priceOf = (name: string) =>
-    services.find((s) => s.name === name)?.price ??
-    INDIAN_WEDDING_SERVICE_CATALOG.flatMap((c) => c.items).find((i) => i.name === name)?.defaultPrice;
+  const priceOf = (name: string) => services.find((s) => s.name === name)?.price;
 
   const subtotal = items.reduce((s, i) => s + (i.unitPrice || 0) * (i.quantity || 0), 0);
   const total = subtotal - discount + travelFee;
@@ -84,7 +81,6 @@ function QuoteEditor({
       </div>
       <datalist id={listId}>
         {services.map((s) => <option key={s.id} value={s.name} />)}
-        {INDIAN_WEDDING_SERVICE_CATALOG.flatMap((c) => c.items).map((i) => <option key={i.name} value={i.name} />)}
       </datalist>
       <div className="space-y-2.5">
         {items.map((item, idx) => (

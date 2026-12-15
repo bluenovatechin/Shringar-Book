@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
 import { setTabToken } from "@/lib/session";
+import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function RegisterPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4 py-10">
-      <div className="w-full max-w-md rounded-xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-5 sm:p-8 shadow-md">
+      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
         <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
           <Sparkles className="h-5 w-5" />
           <span>Shringar Book</span>
@@ -62,70 +63,76 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-stone-700">Full Name</label>
+            <label htmlFor="f-full-name" className={labelCls}>Full Name</label>
             <input
+              id="f-full-name"
               type="text"
               required
               value={form.fullName}
               onChange={(e) => setForm({ ...form, fullName: e.target.value })}
               placeholder="Priya Sharma"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+              className={`mt-1.5 ${fieldCls}`}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-stone-700">Unique Username</label>
+            <label htmlFor="f-unique-username" className={labelCls}>Unique Username</label>
             <input
+              id="f-unique-username"
               type="text"
               required
               value={form.username}
               onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })}
               placeholder="priyamakeup"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+              className={`mt-1.5 ${fieldCls}`}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 min-[400px]:gap-3">
             <div>
-              <label className="block text-sm font-medium text-stone-700">Email</label>
+              <label htmlFor="f-email" className={labelCls}>Email</label>
               <input
+              id="f-email"
                 type="email"
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+                className={`mt-1.5 ${fieldCls}`}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-stone-700">Mobile</label>
+              <label htmlFor="f-mobile" className={labelCls}>Mobile</label>
               <input
+              id="f-mobile"
                 type="tel"
                 required
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="9876543210"
-                className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+                className={`mt-1.5 ${fieldCls}`}
               />
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-stone-700">City</label>
+            <label htmlFor="f-city" className={labelCls}>City</label>
             <input
+              id="f-city"
               type="text"
               value={form.city}
               onChange={(e) => setForm({ ...form, city: e.target.value })}
               placeholder="Ahmedabad"
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+              className={`mt-1.5 ${fieldCls}`}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-stone-700">Password</label>
-            <div className="relative mt-1">
+            <label htmlFor="f-password" className={labelCls}>Password</label>
+            <div className="relative mt-1.5">
               <input
+              id="f-password"
                 type={showPassword ? "text" : "password"}
                 required
                 minLength={6}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 pr-10 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+                className={`${fieldCls} pr-10`}
               />
               <button
                 type="button"
@@ -140,7 +147,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-[#6b0f2b] py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c] disabled:opacity-50"
+            className="w-full min-h-12 rounded-xl bg-[#6b0f2b] py-2.5 text-base font-semibold text-white transition hover:bg-[#4a081c] disabled:opacity-50"
           >
             {loading ? "Creating account..." : "Register Free"}
           </button>

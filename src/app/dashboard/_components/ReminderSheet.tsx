@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Copy, MessageCircle } from "lucide-react";
 import { buildWhatsAppShareUrl, eventReminderMessage, paymentReminderMessage } from "@/lib/whatsapp";
-import { Btn, Modal, Segmented, todayKey, type BookingItem } from "../_lib/ui";
+import { Btn, fieldCls, Modal, Segmented, todayKey, type BookingItem } from "../_lib/ui";
 
 type Kind = "event" | "payment";
 
@@ -64,7 +64,7 @@ export default function ReminderSheet({ booking, artistName, initialKind, onClos
             options={[{ key: "event", label: "Event reminder" }, { key: "payment", label: "Payment due" }]} />
         )}
         <textarea aria-label="Reminder text" value={text} onChange={(e) => setText(e.target.value)} rows={10}
-          className="w-full rounded-xl border border-stone-200 bg-stone-50 p-3 text-base sm:text-sm text-stone-800 focus:border-[#6b0f2b] focus:outline-none" />
+          className={`${fieldCls} resize-y leading-relaxed`} />
         <div className="grid grid-cols-2 gap-2">
           <a href={buildWhatsAppShareUrl(booking.clientPhone, text)} target="_blank" rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">

@@ -2,15 +2,15 @@
 
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft, CalendarPlus, ChevronDown, Edit3, ExternalLink, HandHelping, MapPin, MessageCircle, MoreHorizontal,
-  Phone, Plus, Search, Trash2, Users, Wallet,
+  ArrowLeft, CalendarPlus, Edit3, ExternalLink, HandHelping, MapPin, MessageCircle, MoreHorizontal,
+  Phone, Plus, Trash2, Users, Wallet,
 } from "lucide-react";
 import { canTransition } from "@/lib/bookingStatus";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import PeopleServices from "./PeopleServices";
 import NewBookingForm from "./NewBookingForm";
 import {
-  api, errMsg, fmtDay, fmtMoney, Btn, Card, DatesPicker, Input, Modal, SameDayList, SectionTitle, STATUS_META, Textarea,
+  api, errMsg, fmtDay, fmtMoney, Btn, Card, DatesPicker, Input, Modal, SameDayList, SearchInput, SectionTitle, Select, STATUS_META, Textarea,
   type ClientBooking, type ClientItem, type CollabItem, type SameDayItem, type ServiceItem,
 } from "../_lib/ui";
 
@@ -52,13 +52,10 @@ function StatusSelect({ status, busy, onChange }: { status: string; busy: boolea
     ...STATUS_CHOICES.filter((c) => c.value !== status && canTransition(status, c.value)),
   ];
   return (
-    <div className="relative shrink-0">
-      <select aria-label="Booking status" value={status} disabled={busy} onChange={(e) => onChange(e.target.value)}
-        className={`h-9 appearance-none rounded-full border pl-3 pr-8 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#c8963e]/40 disabled:opacity-60 ${statusTone(status)}`}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 opacity-60" />
-    </div>
+    <Select aria-label="Booking status" value={status} disabled={busy} onChange={(e) => onChange(e.target.value)} className="shrink-0"
+      triggerClassName={`inline-flex h-9 items-center gap-1.5 rounded-full border pl-3 pr-2.5 text-sm font-semibold transition disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c8963e]/50 ${statusTone(status)}`}>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </Select>
   );
 }
 
@@ -75,10 +72,10 @@ function ClientBookingCard({
 
   return (
     <article className={`overflow-hidden rounded-2xl border border-l-4 border-stone-200 bg-white shadow-sm ${accent}`}>
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-start justify-end gap-2">
-          <div className="min-w-44 flex-1">
-            <h3 className="text-base font-bold leading-snug text-stone-900">{b.occasion ?? "Event"}</h3>
+      <div className="space-y-3 p-3 sm:p-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="break-words text-base font-bold leading-snug text-stone-900">{b.occasion ?? "Event"}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-stone-500">
               {b.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{b.city}</span>}
               <button onClick={() => onAction({ kind: "budget", booking: b })} className="min-h-6 font-semibold hover:text-[#6b0f2b]">
@@ -432,11 +429,7 @@ export default function ClientsTab({
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            <div className="relative flex-1 min-w-[12rem]">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone" type="search"
-                className="h-11 w-full rounded-xl border border-stone-200 bg-white pl-8 pr-3 text-base sm:text-sm focus:outline-none focus:border-[#6b0f2b]" />
-            </div>
+            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or phone" aria-label="Search clients" className="min-w-[12rem] flex-1" />
             <Btn onClick={() => setShowForm(true)}><Plus className="h-4 w-4" />Add client</Btn>
           </div>
 

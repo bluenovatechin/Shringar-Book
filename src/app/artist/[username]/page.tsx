@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, Sparkles, Calendar, Clock, Star } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getCatalogCategory, CATEGORY_ORDER } from "@/lib/serviceCatalog";
+import { groupServices } from "@/lib/serviceGroups";
 
 export const instant = false;
 export default async function PublicArtistProfilePage({
@@ -33,21 +33,8 @@ export default async function PublicArtistProfilePage({
     notFound();
   }
 
-  // Group services by catalog category, preserving display order
-  const grouped: Record<string, typeof artist.services> = {};
-  for (const service of artist.services) {
-    const cat = getCatalogCategory(service.name);
-    if (!grouped[cat]) grouped[cat] = [];
-    grouped[cat].push(service);
-  }
-
-  // Sort groups by canonical order; any unseen category appended at end
-  const orderedCategories = [
-    ...CATEGORY_ORDER.filter((c) => grouped[c]?.length),
-    ...Object.keys(grouped).filter(
-      (c) => !CATEGORY_ORDER.includes(c) && grouped[c]?.length
-    ),
-  ];
+  // The artist's own groups, in the order they chose.
+  const serviceGroups = groupServices(artist.services, artist.serviceCategoryOrder);
 
   return (
     <div className="min-h-screen bg-shringar-pattern text-[#2a181d]">
@@ -188,8 +175,7 @@ export default async function PublicArtistProfilePage({
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {orderedCategories.map((category) => {
-                const items = grouped[category];
+              {serviceGroups.map(({ category, items }) => {
                 return (
                   <div
                     key={category}

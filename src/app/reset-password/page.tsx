@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Sparkles } from "lucide-react";
+import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -46,7 +47,7 @@ function ResetPasswordForm() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4">
-      <div className="w-full max-w-md rounded-xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-8 shadow-md">
+      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
         <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
           <Sparkles className="h-5 w-5 text-[#c8963e]" />
           <span>Shringar Book</span>
@@ -60,31 +61,33 @@ function ResetPasswordForm() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-stone-700">New Password</label>
+            <label htmlFor="f-new-password" className={labelCls}>New Password</label>
             <input
+              id="f-new-password"
               type="password"
               required
               minLength={6}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+              className={`mt-1.5 ${fieldCls}`}
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-stone-700">Confirm New Password</label>
+            <label htmlFor="f-confirm-new-password" className={labelCls}>Confirm New Password</label>
             <input
+              id="f-confirm-new-password"
               type="password"
               required
               minLength={6}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-base sm:text-sm outline-none focus:border-[#6b0f2b]"
+              className={`mt-1.5 ${fieldCls}`}
             />
           </div>
           <button
             type="submit"
             disabled={loading || !token}
-            className="w-full rounded-xl bg-[#6b0f2b] py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c] disabled:opacity-50"
+            className="w-full min-h-12 rounded-xl bg-[#6b0f2b] py-2.5 text-base font-semibold text-white transition hover:bg-[#4a081c] disabled:opacity-50"
           >
             {loading ? "Updating..." : "Reset Password"}
           </button>

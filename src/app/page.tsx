@@ -110,7 +110,8 @@ export default function MarketplaceHomePage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search artist name or specialty..."
-                className="w-full bg-transparent text-sm outline-none"
+                aria-label="Search artists"
+                className="w-full bg-transparent text-base outline-none sm:text-sm"
               />
             </div>
             <div className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 sm:w-44">
@@ -120,7 +121,8 @@ export default function MarketplaceHomePage() {
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="City (e.g. Mumbai)"
-                className="w-full bg-transparent text-sm outline-none"
+                aria-label="City"
+                className="w-full bg-transparent text-base outline-none sm:text-sm"
               />
             </div>
             <button

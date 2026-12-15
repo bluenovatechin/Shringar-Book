@@ -95,15 +95,14 @@ src/
 │       │   └── services/route.ts   GET — public artist services
 │       └── admin/
 │           ├── artists/route.ts    GET / PATCH — admin artist management
-│           └── categories/route.ts GET / POST / PATCH
 ├── lib/
 │   ├── prisma.ts           Prisma client singleton
 │   ├── auth.ts             JWT sign/verify, getSession(), SESSION_COOKIE_NAME
 │   ├── brevo.ts            sendBrevoEmail() helper
 │   ├── conflicts.ts        checkArtistConflict() — availability logic
 │   ├── whatsapp.ts         formatWhatsAppBillMessage(), buildWhatsAppShareUrl()
-│   ├── serviceCatalog.ts   INDIAN_WEDDING_SERVICE_CATALOG, getCatalogCategory(),
-│   │                       CATEGORY_ORDER, OCCASION_OPTIONS
+│   ├── serviceGroups.ts    groupServices(), categoryOf() — artists' own service groups
+│   ├── serviceCatalog.ts   OCCASION_OPTIONS
 │   └── storage.ts          File storage helper
 prisma/
 └── schema.prisma           Full database schema
@@ -123,8 +122,7 @@ All IDs use `cuid()`. All tables have `createdAt`. Financial amounts stored as `
 **ArtistProfile** — one-to-one with User, is the "tenant" for all CRM data
 - `id, userId, username (unique), displayName, bio, city, state, serviceAreas, experienceYears, profileImage, coverImage, isPublished, showPhonePublic`
 
-**ServiceCategory** — platform-level categories managed by Admin
-- `id, name (unique), description, isActive`
+**ServiceCategory** — no longer used (artists name their own groups in `ArtistService.category`; `ArtistProfile.serviceCategoryOrder` holds their group order). Kept so old rows aren't dropped.
 
 **ArtistService** — services offered by an artist
 - `id, artistId, categoryId?, name, description, price (Int), pricingUnit, durationMinutes, isCustom, isActive`
@@ -227,16 +225,16 @@ Called by:
 
 ---
 
-## 8. Service Catalog & Grouping
+## 8. Service Groups
 
-`src/lib/serviceCatalog.ts` exports:
+Artists name their own groups; nothing is predefined.
 
-- **`INDIAN_WEDDING_SERVICE_CATALOG`** — 5 categories × N services, each with `name, defaultPrice, unit`
-- **`getCatalogCategory(name)`** — exact match first, then keyword fallback; returns one of 5 category strings or "Other Services"
-- **`CATEGORY_ORDER`** — `["Bridal Makeup", "Sider / Party Makeup", "Hairstyling & Draping", "Mehndi (Henna)", "Nail & Beauty Add-ons", "Other Services"]`
-- **`OCCASION_OPTIONS`** — dropdown values for booking form
-
-Both the **artist profile public page** and the **dashboard Services tab** use `getCatalogCategory()` + `CATEGORY_ORDER` to group services identically.
+- **`ArtistService.category`** — the group name the artist typed (null = "General").
+- **`ArtistProfile.serviceCategoryOrder`** — the artist's order for their groups (up/down arrows on the Services screen).
+- **`src/lib/serviceGroups.ts`** — `groupServices(services, order)` used by both the dashboard Services tab and the public profile, so they always match. Groups not in the saved order follow, oldest first.
+- **`PATCH /api/services/categories`** — `{ rename: { from, to } }` (renaming into an existing name merges the groups) or `{ order: [...] }`.
+- **`OCCASION_OPTIONS`** (in `serviceCatalog.ts`) — dropdown values for booking forms.
+- **`scripts/backfill-service-categories.mjs`** — one-time: saves the old guessed group on services created before groups existed.
 
 ---
 
@@ -339,7 +337,7 @@ async function safeJson<T>(res: Response): Promise<T | null>
 Client component. Fetches `GET /api/marketplace` on load. Shows hero search, artist card grid, how-it-works section. No auth required.
 
 ### Artist Profile (`/artist/[username]`)
-Server component with `export const instant = false`. Fetches artist + services + portfolio from DB. Groups services by `getCatalogCategory()` into category cards matching the dashboard Services tab layout. Shows "Available" pill per service (no prices shown publicly — enquiry required). Portfolio images in a 4-col grid.
+Server component with `export const instant = false`. Fetches artist + services + portfolio from DB. Groups services by the artist's own groups (`groupServices()`), in their chosen order, matching the dashboard Services tab. Shows "Available" pill per service (no prices shown publicly — enquiry required). Portfolio images in a 4-col grid.
 
 ### Booking Form (`/book/[username]`)
 Client component wrapped in `<Suspense>`. ~520 lines. Collects: client name/phone/email, occasion, event date(s), venue, bride services, sider entries with individual service selections. Submits to `POST /api/enquiries`. No auth required.
@@ -405,7 +403,7 @@ These are planned but not implemented. Build in this order:
 5. **Portfolio manager UI** — `PortfolioImage` model and upload route exist but there is no UI to upload, reorder, or delete images in the dashboard
 
 ### Medium priority
-6. ~~**Super Admin panel**~~ Done: `/admin` has Overview, Artists (edit, password reset, devices, read-only "View as artist", delete), Clients (edit, delete, duplicates + merge), Service categories, Activity log (`AdminAuditLog`) and App errors. Create the first admin with `node --env-file=.env.local scripts/create-admin.mjs <email> <phone> <password> "<name>"`.
+6. ~~**Super Admin panel**~~ Done: `/admin` has Overview, Artists (edit, password reset, devices, read-only "View as artist", delete), Clients (edit, delete, duplicates + merge), Activity log (`AdminAuditLog`) and App errors. Create the first admin with `node --env-file=.env.local scripts/create-admin.mjs <email> <phone> <password> "<name>"`.
 7. **Booking detail page** — currently everything is inline in the bookings list; a dedicated `/dashboard/bookings/[id]` page would be cleaner for complex events
 8. **Multiple events per booking UI** — the data model supports it, but the UI only shows/uses the first event for work logging and WhatsApp bill generation
 9. **Helper service submission UI** — helpers can accept invitations but the dashboard has no UI for them to log their own completed work for a helper-assigned event

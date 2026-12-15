@@ -2,9 +2,19 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { CATEGORY_MAX, cleanCategory } from "@/lib/serviceGroups";
+
+/** The group the artist files the service under. Blank = "General" (stored as null). */
+const categoryField = z
+  .string()
+  .max(CATEGORY_MAX * 2)
+  .transform((v) => cleanCategory(v) || null)
+  .nullable()
+  .optional();
 
 const serviceSchema = z.object({
   name: z.string().trim().min(2, "Enter a service name").max(150),
+  category: categoryField,
   description: z.string().trim().max(1000).optional(),
   price: z.number().int().min(0).max(10_000_000),
   pricingUnit: z.string().trim().max(40).default("per person"),
@@ -42,6 +52,7 @@ export async function POST(req: Request) {
 const patchSchema = z.object({
   serviceId: z.string().min(1),
   name: z.string().trim().min(2, "Enter a service name").max(150).optional(),
+  category: categoryField,
   isActive: z.boolean().optional(),
   price: z.number().int().min(0).max(10_000_000).optional(),
   pricingUnit: z.string().trim().max(40).optional(),

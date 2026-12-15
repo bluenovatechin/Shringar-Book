@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
 import { setTabToken } from "@/lib/session";
+import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
 
 function LoginForm() {
   const router = useRouter();
@@ -41,7 +42,7 @@ function LoginForm() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/80 backdrop-blur-md p-5 sm:p-8 shadow-md">
+      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
         <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
           <Sparkles className="h-5 w-5" />
           <span>Shringar Book</span>
@@ -60,8 +61,9 @@ function LoginForm() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-stone-700">Email or Mobile Number</label>
+            <label htmlFor="f-email-or-mobile-number" className={labelCls}>Email or Mobile Number</label>
             <input
+              id="f-email-or-mobile-number"
               type="text"
               autoComplete="username"
               autoCapitalize="none"
@@ -69,24 +71,25 @@ function LoginForm() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               placeholder="you@example.com or 9876543210"
-              className="mt-1 w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]"
+              className={`mt-1.5 ${fieldCls}`}
             />
           </div>
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-sm font-medium text-stone-700">Password</label>
+              <label htmlFor="f-password" className={labelCls}>Password</label>
               <Link href="/forgot-password" className="text-xs font-medium text-[#6b0f2b] hover:underline">
                 Forgot password?
               </Link>
             </div>
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <input
+              id="f-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 pr-10 text-base sm:text-sm outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]"
+                className={`${fieldCls} pr-10`}
               />
               <button
                 type="button"

@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ClipboardList, Copy, Minus, Plus, Trash2, UserRound, X } from "lucide-react";
-import { INDIAN_WEDDING_SERVICE_CATALOG } from "@/lib/serviceCatalog";
-import { api, confirmDiscard, errMsg, fmtMoney, useDialogFocus, useUnsavedGuard, fieldCls, todayKey, Btn } from "../_lib/ui";
+import { ClipboardList, Copy, Minus, Plus, Trash2, UserRound, X } from "lucide-react";
+import { groupServices } from "@/lib/serviceGroups";
+import { api, confirmDiscard, errMsg, fmtMoney, useDialogFocus, useUnsavedGuard, fieldCls, todayKey, Btn, Input, Select } from "../_lib/ui";
 import type { ServiceItem } from "../_lib/ui";
 
 /**
@@ -24,10 +24,9 @@ const EVENT_NAMES = ["Haldi", "Mehndi", "Sangeet", "Wedding", "Reception", "Enga
 let keySeq = 1;
 const newPerson = (services: PickedService[] = []): PersonDraft => ({ key: keySeq++, name: "", services, showAll: false, custom: "" });
 
+/** The artist's own price for a service, or 0 for a name typed by hand. */
 function catalogPrice(name: string, mine: ServiceItem[]) {
-  return mine.find((s) => s.name === name)?.price
-    ?? INDIAN_WEDDING_SERVICE_CATALOG.flatMap((c) => c.items).find((i) => i.name === name)?.defaultPrice
-    ?? 0;
+  return mine.find((s) => s.name === name)?.price ?? 0;
 }
 
 export default function AddPeopleSheet({
@@ -37,7 +36,6 @@ export default function AddPeopleSheet({
   showToast: (m: string) => void; onClose: () => void; onSaved: () => void; onEventsChanged?: (newEventId: string) => void;
 }) {
   const mine = services.filter((s) => s.isActive);
-  const mineNames = new Set(mine.map((s) => s.name));
   const [eventId, setEventId] = useState(
     defaultEventId && (events.some((e) => e.id === defaultEventId) || defaultEventId.startsWith(NEW_PREFIX) || defaultEventId === NEW_OTHER)
       ? defaultEventId
@@ -137,31 +135,24 @@ export default function AddPeopleSheet({
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
           {/* Event — one dropdown: existing events, or start a new one */}
           <section className="rounded-2xl border border-stone-200 bg-white p-3 space-y-2">
-            <label htmlFor="add-people-event" className="block text-xs font-semibold uppercase tracking-wide text-stone-500">Event</label>
-            <div className="relative">
-              <select id="add-people-event" value={eventId} onChange={(e) => setEventId(e.target.value)}
-                className={`${fieldCls} appearance-none pr-10 font-semibold`}>
-                {events.length > 0 && (
-                  <optgroup label="This booking's events">
-                    {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title} · {new Date(ev.eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</option>)}
-                  </optgroup>
-                )}
-                <optgroup label="Add a new event">
-                  {EVENT_NAMES.map((n) => <option key={n} value={NEW_PREFIX + n}>+ {n}</option>)}
-                  <option value={NEW_OTHER}>+ Other (type a name)</option>
+            <Select label="Event" id="add-people-event" value={eventId} onChange={(e) => setEventId(e.target.value)}>
+              {events.length > 0 && (
+                <optgroup label="This booking's events">
+                  {events.map((ev) => <option key={ev.id} value={ev.id}>{ev.title} · {new Date(ev.eventDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}</option>)}
                 </optgroup>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-            </div>
+              )}
+              <optgroup label="Add a new event">
+                {EVENT_NAMES.map((n) => <option key={n} value={NEW_PREFIX + n}>+ {n}</option>)}
+                <option value={NEW_OTHER}>+ Other (type a name)</option>
+              </optgroup>
+            </Select>
             {isNew && (
               <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
                 {eventId === NEW_OTHER && (
-                  <input autoFocus aria-label="Event name" value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Event name — e.g. Cocktail night" className={fieldCls} />
+                  <Input label="Event name" autoFocus value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="e.g. Cocktail night" />
                 )}
-                <label className={`flex items-center gap-2 ${eventId === NEW_OTHER ? "" : "min-[400px]:col-span-2"}`}>
-                  <span className="shrink-0 text-xs font-semibold text-stone-500">Date</span>
-                  <input aria-label="Event date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} className={fieldCls} />
-                </label>
+                <Input label="Date" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)}
+                  className={eventId === NEW_OTHER ? "" : "min-[400px]:col-span-2"} />
               </div>
             )}
           </section>
@@ -202,32 +193,22 @@ export default function AddPeopleSheet({
 
                   {/* Services: one dropdown — pick to add, picked ones are listed below */}
                   <div className="space-y-2">
-                    <div className="relative">
-                      <select aria-label={`Add a service for person ${idx + 1}`} value=""
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          if (v === OTHER_SERVICE) update(p.key, (x) => ({ ...x, showAll: true }));
-                          else if (v && !pickedNames.has(v)) toggleService(p.key, v);
-                        }}
-                        className={`${fieldCls} appearance-none pr-10 text-stone-600`}>
-                        <option value="">{p.services.length ? "+ Add another service" : "+ Add a service (optional)"}</option>
-                        {mine.length > 0 && (
-                          <optgroup label="My services">
-                            {mine.filter((s) => !pickedNames.has(s.name)).map((s) => <option key={s.id} value={s.name}>{s.name} · {fmtMoney(s.price)}</option>)}
+                    <Select aria-label={`Add a service for person ${idx + 1}`} value="" placeholder={p.services.length ? "+ Add another service" : "+ Add a service (optional)"}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === OTHER_SERVICE) update(p.key, (x) => ({ ...x, showAll: true }));
+                        else if (v && !pickedNames.has(v)) toggleService(p.key, v);
+                      }}>
+                      {groupServices(mine).map((g) => {
+                        const items = g.items.filter((s) => !pickedNames.has(s.name));
+                        return items.length ? (
+                          <optgroup key={g.category} label={g.category}>
+                            {items.map((s) => <option key={s.id} value={s.name}>{s.name} · {fmtMoney(s.price)}</option>)}
                           </optgroup>
-                        )}
-                        {mine.length === 0 && INDIAN_WEDDING_SERVICE_CATALOG.map((c) => {
-                          const items = c.items.filter((i) => !mineNames.has(i.name) && !pickedNames.has(i.name));
-                          return items.length ? (
-                            <optgroup key={c.category} label={c.category}>
-                              {items.map((i) => <option key={i.name} value={i.name}>{i.name} · {fmtMoney(i.defaultPrice)}</option>)}
-                            </optgroup>
-                          ) : null;
-                        })}
-                        <option value={OTHER_SERVICE}>Other (type a name)…</option>
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-                    </div>
+                        ) : null;
+                      })}
+                      <option value={OTHER_SERVICE}>+ Other (type a name)</option>
+                    </Select>
                     {p.showAll && (
                       <div className="flex gap-2">
                         <input autoFocus value={p.custom} onChange={(e) => update(p.key, (x) => ({ ...x, custom: e.target.value }))} placeholder="Service name…" aria-label="Other service" className={fieldCls} />
@@ -247,7 +228,7 @@ export default function AddPeopleSheet({
                             <span className="w-6 text-center text-sm font-semibold tabular-nums">{s.qty}</span>
                             <button aria-label="More" onClick={() => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, qty: v.qty + 1 } : v)) }))} className="flex h-9 w-9 items-center justify-center text-stone-500"><Plus className="h-4 w-4" /></button>
                           </div>
-                          <label className="flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 transition focus-within:border-b-2 focus-within:border-b-[#6b0f2b]">
+                          <label className="flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 transition focus-within:border-b-[#6b0f2b] focus-within:shadow-[inset_0_-1px_0_#6b0f2b]">
                             <span className="text-sm text-stone-400">₹</span>
                             <input type="number" inputMode="numeric" min={0} value={s.rate || ""} placeholder="0" aria-label={`Rate for ${s.name}`}
                               onChange={(e) => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, rate: Number(e.target.value) } : v)) }))}

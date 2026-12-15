@@ -82,6 +82,9 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
 
       const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.9));
       if (!blob) return;
+      if (logoPhoto) {
+        await api("/api/photos", "DELETE", { photoId: logoPhoto.id });
+      }
       const fd = new FormData();
       fd.append("file", blob, "logo.webp");
       const res = await authFetch("/api/photos", { method: "POST", body: fd });
@@ -123,8 +126,10 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
     onChanged?.();
   }
 
-  const slots = Math.max(0, max - photos.length);
-  const mainPhoto = photos.find((p) => p.isMain) ?? photos[0];
+  const logoPhoto = photos.find((p) => p.isMain);
+  const workPhotos = photos.filter((p) => !p.isMain);
+  const workMax = 3;
+  const slots = Math.max(0, workMax - workPhotos.length);
 
   return (
     <Card className="p-5">
@@ -136,9 +141,9 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
           className="group relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#6b0f2b]/30 bg-white"
           title="Change logo"
         >
-          {mainPhoto ? (
+          {logoPhoto ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={mainPhoto.url} alt="Your logo" className="h-full w-full object-cover" />
+            <img src={logoPhoto.url} alt="Your logo" className="h-full w-full object-cover" />
           ) : (
             <ImagePlus className="h-5 w-5 text-stone-400" />
           )}
@@ -157,7 +162,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
             className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#6b0f2b] hover:bg-stone-50"
           >
             <Camera className="h-3.5 w-3.5" />
-            {mainPhoto ? "Change Logo" : "Upload Logo"}
+            {logoPhoto ? "Change Logo" : "Upload Logo"}
           </button>
         </div>
       </div>
@@ -249,9 +254,9 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
 
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <p className="text-sm font-bold text-stone-900">Profile photos</p>
-        <span className="text-xs text-stone-500">{photos.length} of {max}</span>
+        <span className="text-xs text-stone-500">{workPhotos.length} of {workMax}</span>
       </div>
-      <p className="mb-4 text-xs text-stone-500">Show your best work — new clients see these on your public profile. The ★ main photo is also your profile picture.</p>
+      <p className="mb-4 text-xs text-stone-500">Show your best work — new clients see these 3 photos on your public profile.</p>
 
       <input ref={fileRef} type="file" accept="image/*" className="hidden" aria-label="Choose a photo"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
@@ -261,18 +266,11 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
           ? [0, 1, 2].map((i) => <div key={i} className="aspect-square animate-pulse rounded-2xl bg-stone-200/80" />)
           : (
             <>
-              {photos.map((p) => (
+              {workPhotos.map((p) => (
                 <div key={p.id} className="relative aspect-square overflow-hidden rounded-2xl border border-stone-200 bg-stone-100">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.url} alt="Profile photo" className="h-full w-full object-cover" />
-                  {p.isMain && (
-                    <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-[#6b0f2b] px-2 py-0.5 text-[10px] font-bold text-white shadow"><Star className="h-3 w-3 fill-current" />Main</span>
-                  )}
                   <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5">
-                    {!p.isMain && (
-                      <button onClick={() => makeMain(p)} disabled={!!busy} aria-label="Make this the main photo" title="Make main photo"
-                        className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#6b0f2b] shadow disabled:opacity-50"><Star className="h-4 w-4" /></button>
-                    )}
                     <button onClick={() => remove(p)} disabled={!!busy} aria-label="Remove photo" title="Remove photo"
                       className="flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-red-600 shadow disabled:opacity-50"><Trash2 className="h-4 w-4" /></button>
                   </div>

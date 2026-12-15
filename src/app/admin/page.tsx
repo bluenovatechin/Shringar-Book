@@ -11,10 +11,9 @@ import type { AdminCtx } from "./_lib/admin";
 import OverviewTab from "./_components/OverviewTab";
 import ArtistsTab, { type ArtistStats } from "./_components/ArtistsTab";
 import ClientsTab from "./_components/ClientsTab";
-import CategoriesTab from "./_components/CategoriesTab";
 import ActivityTab from "./_components/ActivityTab";
 
-type Tab = "overview" | "artists" | "clients" | "categories" | "activity" | "errors";
+type Tab = "overview" | "artists" | "clients" | "activity" | "errors";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -71,7 +70,6 @@ export default function AdminPage() {
     { key: "overview", label: "Overview" },
     { key: "artists", label: "Artists", count: stats?.total },
     { key: "clients", label: "Clients" },
-    { key: "categories", label: "Service categories" },
     { key: "activity", label: "Activity log" },
     { key: "errors", label: "App errors" },
   ];
@@ -113,7 +111,6 @@ export default function AdminPage() {
           />
         )}
         {tab === "clients" && <ClientsTab ctx={ctx} />}
-        {tab === "categories" && <CategoriesTab ctx={ctx} />}
         {tab === "activity" && <ActivityTab ctx={ctx} target={activityTarget} onClearTarget={() => setActivityTarget(null)} />}
         {tab === "errors" && <ErrorsTab showToast={showToast} endpoint="/api/admin/errors" />}
       </div>

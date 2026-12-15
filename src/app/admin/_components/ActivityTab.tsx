@@ -26,6 +26,7 @@ const ACTION_LABEL: Record<string, string> = {
   "client.update": "Edited client",
   "client.delete": "Deleted client",
   "client.merge": "Merged clients",
+  // Older entries, from before artists named their own service groups.
   "category.create": "Added category",
   "category.update": "Edited category",
   "category.hide": "Hid category",

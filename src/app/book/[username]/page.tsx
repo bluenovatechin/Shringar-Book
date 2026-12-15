@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Sparkles, CheckCircle2, Plus, Minus, Trash2 } from "lucide-react";
 import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
+import { fieldCls, labelCls, Select } from "../../dashboard/_lib/ui";
 
 interface ArtistServiceOption {
   id: string;
@@ -138,9 +139,9 @@ function BookingFormContent() {
     }
   }
 
-  const inputClass =
-    "mt-1.5 w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-2 focus:border-b-[#6b0f2b]";
-  const labelClass = "block text-[11px] font-semibold uppercase tracking-wider text-stone-500";
+  // Shared field styles: this form is the reference look for every field in the app.
+  const inputClass = `mt-1.5 ${fieldCls}`;
+  const labelClass = labelCls;
 
   if (submittedId) {
     return (
@@ -261,18 +262,13 @@ function BookingFormContent() {
           {/* Occasion & Dates */}
           <div className="space-y-4 border-t border-stone-100 pt-5">
             <div>
-              <label className={labelClass}>Occasion *</label>
-              <select
-                value={form.occasion}
-                onChange={(e) => setForm({ ...form, occasion: e.target.value })}
-                className={inputClass}
-              >
+              <Select label="Occasion *" value={form.occasion} onChange={(e) => setForm({ ...form, occasion: e.target.value })}>
                 {OCCASION_OPTIONS.map((occ) => (
                   <option key={occ} value={occ}>
                     {occ}
                   </option>
                 ))}
-              </select>
+              </Select>
               {form.occasion === "Other" && (
                 <input
                   type="text"
