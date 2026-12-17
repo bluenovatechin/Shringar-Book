@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Bell, Edit3, MapPin, MessageCircle, Phone, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Bell, Edit3, MapPin, MessageCircle, Phone, Plus, Trash2, UserPlus } from "lucide-react";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import { pickCurrentBill } from "@/lib/bill";
 import { useBackToClose } from "@/lib/backStack";
@@ -63,6 +63,14 @@ export default function BookingSheet({
   const bill = pickCurrentBill(b.invoices);
   const paid = bill?.amountPaid ?? 0;
   const myInvites = sentInvites.filter((i) => i.event.booking?.id === b.id);
+  // One card per helper, their days listed underneath in date order.
+  const helperGroups = [...myInvites.reduce((m, inv) => {
+    const key = inv.helper?.username ?? "";
+    const g = m.get(key) ?? { username: key, name: inv.helper?.displayName ?? key, work: inv.assignedWork, pay: inv.agreedPay, invites: [] as CollabItem[] };
+    g.invites.push(inv);
+    return m.set(key, g);
+  }, new Map<string, { username: string; name: string; work: string; pay: number; invites: CollabItem[] }>()).values()]
+    .map((g) => ({ ...g, invites: [...g.invites].sort((a, z) => a.event.eventDate.localeCompare(z.event.eventDate)) }));
   const helperNames = [...new Set(myInvites.filter((i) => i.status === "ACCEPTED" || i.status === "COMPLETED").map((i) => i.helper?.displayName).filter((n): n is string => !!n))];
 
   // ── actions ────────────────────────────────────────────────────────────────
@@ -139,10 +147,20 @@ export default function BookingSheet({
     } else showToast(msg || "Already invited");
   }
 
-  async function cancelInvite(id: string) {
-    if (!confirm("Remove this helper for this day?")) return;
-    const r = await api("/api/collaborations", "POST", { action: "CANCEL", invitationId: id });
-    if (!r.ok) { showToast(errMsg(r, "Could not cancel")); return; }
+  async function cancelInvite(inv: CollabItem) {
+    if (!confirm(`Remove ${inv.helper?.displayName ?? "this helper"} from "${inv.event.title}" on ${fmtDay(inv.event.eventDate)}?\n\nOnly this day is removed. They will be told, and you can invite them again.`)) return;
+    const r = await api("/api/collaborations", "POST", { action: "CANCEL", invitationId: inv.id });
+    if (!r.ok) { showToast(errMsg(r, "Could not remove")); return; }
+    showToast("Helper removed from this day");
+    reload();
+  }
+
+  async function inviteAgain(inv: CollabItem) {
+    const r = await api("/api/collaborations", "POST", {
+      eventId: inv.event.id, helperUsername: inv.helper?.username ?? "", assignedWork: inv.assignedWork, agreedPay: inv.agreedPay,
+    });
+    if (!r.ok) { showToast(errMsg(r, "Could not invite")); return; }
+    showToast("Invited again");
     reload();
   }
 
@@ -344,20 +362,39 @@ export default function BookingSheet({
               {myInvites.length === 0 ? (
                 <p className="text-center text-sm text-stone-400">No helpers on this booking.</p>
               ) : (
-                <ul className="space-y-2">
-                  {myInvites.map((inv) => (
-                    <li key={inv.id} className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-stone-900">{inv.helper?.displayName} <span className="font-normal text-stone-400">@{inv.helper?.username}</span></p>
-                        <p className="truncate text-xs text-stone-500">{inv.event.title} · {fmtDay(inv.event.eventDate)} · {inv.assignedWork}</p>
+                <div className="space-y-3">
+                  {helperGroups.map((g) => (
+                    <section key={g.username} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+                      <div className="flex items-center gap-3 border-b border-stone-100 bg-stone-50/70 px-3 py-2.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-sm font-bold text-[#6b0f2b]">{g.name[0]?.toUpperCase()}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-stone-900">{g.name} <span className="font-normal text-stone-400">@{g.username}</span></p>
+                          <p className="truncate text-xs text-stone-500">
+                            {g.work}{g.pay ? ` · ${fmtMoney(g.pay)}` : ""} · {g.invites.length} {g.invites.length === 1 ? "day" : "days"}
+                          </p>
+                        </div>
                       </div>
-                      <Badge status={inv.status} />
-                      {(inv.status === "PENDING" || inv.status === "ACCEPTED") && (
-                        <button aria-label="Remove helper" onClick={() => cancelInvite(inv.id)} className="flex h-10 w-10 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><X className="h-4 w-4" /></button>
-                      )}
-                    </li>
+                      <ul className="divide-y divide-stone-100">
+                        {g.invites.map((inv) => (
+                          <li key={inv.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+                            <div className="min-w-0 flex-1 basis-40">
+                              <p className="truncate text-sm font-medium text-stone-800">{inv.event.title}</p>
+                              <p className="text-xs text-stone-500">{fmtDay(inv.event.eventDate)}</p>
+                            </div>
+                            {inv.status === "CANCELLED" ? (
+                              <span className="text-[11px] text-stone-500">{inv.cancelledBy === "HELPER" ? "Helper withdrew" : inv.cancelledBy === "BOOKING" ? "Booking cancelled" : "Removed by you"}</span>
+                            ) : <Badge status={inv.status} />}
+                            {inv.status === "PENDING" || inv.status === "ACCEPTED" ? (
+                              <button onClick={() => cancelInvite(inv)} className="min-h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-red-600 hover:bg-red-50">Remove</button>
+                            ) : (
+                              <button onClick={() => inviteAgain(inv)} className="min-h-10 shrink-0 rounded-lg px-2 text-xs font-semibold text-[#6b0f2b] hover:bg-[#6b0f2b]/5">Invite again</button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   ))}
-                </ul>
+                </div>
               )}
               <p className="text-xs text-stone-500">People your helpers make ready appear in the People tab for you to approve. Helpers don&apos;t add prices: your price for each service is used on the bill.</p>
             </div>

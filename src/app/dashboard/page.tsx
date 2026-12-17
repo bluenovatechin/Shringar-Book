@@ -1081,19 +1081,32 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
               <Card key={g.key} className="p-4">
                 <p className="font-bold text-stone-900">{g.title}</p>
                 <p className="text-xs text-stone-500 mb-2">{g.subtitle} · Work: <span className="font-semibold text-stone-700">{g.invites[0].assignedWork}</span></p>
-                <div className="flex flex-wrap gap-1.5">
-                  {g.invites.map((inv) => (
-                    <span key={inv.id} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${inv.status === "ACCEPTED" ? "bg-emerald-50 border-emerald-200 text-emerald-800" : inv.status === "PENDING" ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-stone-50 border-stone-200 text-stone-400 line-through"}`}>
-                      {inv.event.title} · {fmtDay(inv.event.eventDate)}
-                      {(inv.status === "PENDING" || inv.status === "ACCEPTED") && (
-                        <button aria-label="Cancel invitation" title="Cancel invitation" className="hover:text-red-600"
-                          onClick={async () => { if (confirm(`Remove ${inv.helper?.displayName ?? "this helper"} from "${inv.event.title}" (${fmtDay(inv.event.eventDate)})? Only this day is removed, and they will be told.`)) { if (await act({ action: "CANCEL", invitationId: inv.id }, "Helper removed from this day")) reload(); } }}>
-                          <X className="h-3 w-3" />
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
+                <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
+                  {g.invites.map((inv) => {
+                    const live = inv.status === "PENDING" || inv.status === "ACCEPTED";
+                    return (
+                      <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                        <span className={`min-w-0 flex-1 text-sm ${live ? "text-stone-800" : "text-stone-400"}`}>
+                          <strong>{inv.event.title}</strong> · {fmtDay(inv.event.eventDate)}
+                        </span>
+                        {inv.status === "CANCELLED" ? (
+                          <span className="text-[11px] text-stone-500">{inv.cancelledBy === "HELPER" ? "Helper withdrew" : inv.cancelledBy === "BOOKING" ? "Booking cancelled" : "Removed by you"}</span>
+                        ) : <Badge status={inv.status} />}
+                        {live ? (
+                          <button className="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                            onClick={async () => { if (confirm(`Remove ${inv.helper?.displayName ?? "this helper"} from "${inv.event.title}" on ${fmtDay(inv.event.eventDate)}?\n\nOnly this day is removed. They will be told, and you can invite them again.`)) { if (await act({ action: "CANCEL", invitationId: inv.id }, "Helper removed from this day")) reload(); } }}>
+                            Remove
+                          </button>
+                        ) : (
+                          <button className="min-h-9 rounded-lg px-2 text-xs font-semibold text-[#6b0f2b] hover:bg-[#6b0f2b]/5"
+                            onClick={async () => { if (await act({ eventId: inv.event.id, helperUsername: inv.helper?.username ?? "", assignedWork: inv.assignedWork, agreedPay: inv.agreedPay }, "Invited again")) reload(); }}>
+                            Invite again
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </Card>
             ))}
           </div>
