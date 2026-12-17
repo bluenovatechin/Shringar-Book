@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CheckCircle2, ChevronDown, Edit3, Plus, Trash2, UserRound, Users, XCircle } from "lucide-react";
 import AddPeopleSheet from "./AddPeopleSheet";
 import {
-  api, errMsg, fmtMoney, Badge, Btn, Input,
+  api, errMsg, fmtMoney, useSingleFlight, Badge, Btn, Input,
   type RecordItem, type ServiceItem,
 } from "../_lib/ui";
 
@@ -64,6 +64,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   const [editForm, setEditForm] = useState({ participant: "", serviceName: "", quantity: 1, actualAmount: 0 });
   const [editingEvent, setEditingEvent] = useState<TeamEvent | null>(null);
   const [eventEditForm, setEventEditForm] = useState({ title: "", eventDate: "", venue: "" });
+  const { isBusy, runOnce } = useSingleFlight();
 
   useEffect(() => {
     let cancelled = false;
@@ -114,23 +115,29 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
 
   // ── actions ───────────────────────────────────────────────────────────────
   async function decide(rec: Rec, action: "APPROVE" | "REJECT") {
-    const r = await api("/api/service-records", "PATCH", { recordId: rec.id, action });
-    if (!r.ok) { showToast(errMsg(r, "Could not update")); return; }
-    load();
+    await runOnce(`decide:${rec.id}`, async () => {
+      const r = await api("/api/service-records", "PATCH", { recordId: rec.id, action });
+      if (!r.ok) { showToast(errMsg(r, "Could not update")); return; }
+      load();
+    });
   }
 
   async function approveAllPending() {
-    const pending = records.filter((r) => r.approvalStatus === "PENDING");
-    for (const rec of pending) await api("/api/service-records", "PATCH", { recordId: rec.id, action: "APPROVE" });
-    showToast(`Approved ${pending.length}`);
-    load();
+    await runOnce("approve-all", async () => {
+      const pending = records.filter((r) => r.approvalStatus === "PENDING");
+      for (const rec of pending) await api("/api/service-records", "PATCH", { recordId: rec.id, action: "APPROVE" });
+      showToast(`Approved ${pending.length}`);
+      load();
+    });
   }
 
   async function remove(rec: Rec) {
     if (!confirm(`Remove ${rec.participant ?? "this person"}${rec.serviceName ? ` (${rec.serviceName})` : ""}?`)) return;
-    const r = await api("/api/service-records", "DELETE", { recordId: rec.id });
-    if (!r.ok) { showToast(errMsg(r, "Could not remove")); return; }
-    load();
+    await runOnce(`remove:${rec.id}`, async () => {
+      const r = await api("/api/service-records", "DELETE", { recordId: rec.id });
+      if (!r.ok) { showToast(errMsg(r, "Could not remove")); return; }
+      load();
+    });
   }
 
   async function saveEdit() {
@@ -192,7 +199,11 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
         ))}
         {summary.total > 0 && <span className="text-xs text-stone-500">· approved {fmtMoney(summary.total)}</span>}
         {summary.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{summary.pending} to approve</span>}
-        {isMain && summary.pending > 0 && <button onClick={approveAllPending} className="min-h-7 px-1 text-xs font-semibold text-emerald-700">Approve all</button>}
+        {isMain && summary.pending > 0 && (
+          <button disabled={isBusy("approve-all")} onClick={() => void approveAllPending()} className="min-h-7 px-1 text-xs font-semibold text-emerald-700 disabled:opacity-50">
+            {isBusy("approve-all") ? "Approving…" : "Approve all"}
+          </button>
+        )}
       </div>
 
       {addFor && (
@@ -310,16 +321,16 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                           </p>
                           <span className="flex shrink-0 items-center">
                             {isMain && rec.approvalStatus !== "APPROVED" && (
-                              <button onClick={() => decide(rec, "APPROVE")} aria-label="Approve" className="inline-flex min-h-9 items-center gap-1 rounded-full bg-emerald-50 px-2.5 font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" /><span className="hidden sm:inline">Approve</span></button>
+                              <button disabled={isBusy(`decide:${rec.id}`)} onClick={() => void decide(rec, "APPROVE")} aria-label="Approve" className="inline-flex min-h-9 items-center gap-1 rounded-full bg-emerald-50 px-2.5 font-semibold text-emerald-700 disabled:opacity-50"><CheckCircle2 className="h-4 w-4" /><span className="hidden sm:inline">{isBusy(`decide:${rec.id}`) ? "Saving…" : "Approve"}</span></button>
                             )}
                             {isMain && rec.approvalStatus === "PENDING" && (
-                              <button onClick={() => decide(rec, "REJECT")} aria-label="Reject" className="inline-flex min-h-9 items-center rounded-full bg-red-50 px-2.5 font-semibold text-red-600"><XCircle className="h-3.5 w-3.5" /></button>
+                              <button disabled={isBusy(`decide:${rec.id}`)} onClick={() => void decide(rec, "REJECT")} aria-label="Reject" className="inline-flex min-h-9 items-center rounded-full bg-red-50 px-2.5 font-semibold text-red-600 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" /></button>
                             )}
                             {canChange(rec) && (
                               <>
                                 <button aria-label="Edit" onClick={() => { setEditing(rec); setEditForm({ participant: rec.participant ?? "", serviceName: rec.serviceName, quantity: rec.quantity, actualAmount: rec.actualAmount }); }}
                                   className="flex h-9 w-8 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 sm:w-9"><Edit3 className="h-3.5 w-3.5" /></button>
-                                <button aria-label="Remove" onClick={() => remove(rec)} className="flex h-9 w-8 items-center justify-center rounded-full text-red-400 hover:bg-red-50 sm:w-9"><Trash2 className="h-3.5 w-3.5" /></button>
+                                <button disabled={isBusy(`remove:${rec.id}`)} aria-label="Remove" onClick={() => void remove(rec)} className="flex h-9 w-8 items-center justify-center rounded-full text-red-400 hover:bg-red-50 disabled:opacity-50 sm:w-9"><Trash2 className="h-3.5 w-3.5" /></button>
                               </>
                             )}
                           </span>

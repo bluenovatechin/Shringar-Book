@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Loader2, Search } from "lucide-react";
 import { authFetch } from "@/lib/session";
 import { useBackToClose } from "@/lib/backStack";
 
@@ -78,6 +78,7 @@ export interface Profile {
   id: string; username: string; displayName: string; bio: string | null;
   city: string | null; state: string | null; serviceAreas: string | null;
   experienceYears: number; isPublished: boolean; showPhonePublic: boolean;
+  acceptingEnquiries: boolean; canInviteHelpers: boolean; canBeHelper: boolean; approval: "APPROVED" | "PENDING" | "REJECTED";
   profileImage: string | null;
   /** The artist's own order for their service groups. */
   serviceCategoryOrder?: string[];
@@ -570,7 +571,41 @@ export function Switch({ checked, onChange, label, description, disabled }: {
   );
 }
 
-export function Btn({ variant = "primary", size = "md", children, className = "", ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "gold" | "subtle"; size?: "sm" | "md" }) {
+/** Prevents an async action (button tap or form submit) from firing twice while in flight. */
+export function useSingleFlight() {
+  const activeRef = useRef(new Set<string>());
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  async function runOnce<T>(key: string, fn: () => Promise<T>): Promise<T | undefined> {
+    if (activeRef.current.has(key)) return undefined;
+    activeRef.current.add(key);
+    setBusyKey(key);
+    try { return await fn(); }
+    finally {
+      activeRef.current.delete(key);
+      setBusyKey((cur) => (cur === key ? null : cur));
+    }
+  }
+  return { busyKey, isBusy: (key: string) => busyKey === key || activeRef.current.has(key), runOnce };
+}
+
+export function Btn({ variant = "primary", size = "md", children, className = "", onClick, disabled, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "gold" | "subtle"; size?: "sm" | "md" }) {
+  const [pending, setPending] = useState(false);
+  const busyRef = useRef(false);
+
+  function handleClick(e: React.MouseEvent<HTMLButtonElement>) {
+    if (!onClick) return;
+    if (busyRef.current || disabled || pending) { e.preventDefault(); return; }
+    const out = onClick(e) as unknown;
+    if (out && typeof (out as Promise<unknown>).then === "function") {
+      busyRef.current = true;
+      setPending(true);
+      Promise.resolve(out).finally(() => {
+        busyRef.current = false;
+        setPending(false);
+      });
+    }
+  }
+
   const styles = {
     primary: "bg-[#6b0f2b] text-white hover:bg-[#4a081c]",
     gold: "bg-[#c8963e] text-white hover:bg-[#b07d2e]",
@@ -579,7 +614,15 @@ export function Btn({ variant = "primary", size = "md", children, className = ""
     subtle: "text-[#6b0f2b] hover:bg-[#6b0f2b]/5",
   };
   return (
-    <button type="button" {...props} className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition active:scale-[0.98] disabled:opacity-50 ${size === "sm" ? "min-h-9 px-3 py-1.5 text-xs" : "min-h-11 px-4 py-2 text-sm"} ${styles[variant]} ${className}`}>
+    <button
+      type="button"
+      {...props}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
+      onClick={handleClick}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-xl font-semibold transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-55 ${size === "sm" ? "min-h-9 px-3 py-1.5 text-xs" : "min-h-11 px-4 py-2 text-sm"} ${styles[variant]} ${className}`}
+    >
+      {pending && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden />}
       {children}
     </button>
   );

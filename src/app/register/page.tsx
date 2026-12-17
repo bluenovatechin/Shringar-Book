@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
@@ -20,6 +20,11 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // The admin can close new sign-ups; say so before anyone fills in the form.
+  const [signupsClosed, setSignupsClosed] = useState(false);
+  useEffect(() => {
+    fetch("/api/site").then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.signupsOpen === false) setSignupsClosed(true); }).catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,6 +62,11 @@ export default function RegisterPage() {
           Free forever for independent makeup artists
         </p>
 
+        {signupsClosed && (
+          <div role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            New sign-ups are closed right now. Please try again later. Already have an account? <Link href="/login" className="font-semibold underline">Log in</Link>
+          </div>
+        )}
         {error && (
           <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</div>
         )}

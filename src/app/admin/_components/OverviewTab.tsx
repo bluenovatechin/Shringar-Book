@@ -7,7 +7,7 @@ import type { AdminCtx } from "../_lib/admin";
 
 interface TopArtist { artistId: string; displayName: string; username: string; value: number }
 interface Overview {
-  artists: { total: number; last7: number; last30: number; published: number };
+  artists: { total: number; last7: number; last30: number; published: number; pending: number };
   clients: { total: number };
   bookings: { total: number; last7: number; last30: number; byStatus: Record<string, number> };
   money: {
@@ -35,7 +35,7 @@ function change(now: number, before: number): string | null {
   return `${pct >= 0 ? "+" : ""}${pct}% vs last month`;
 }
 
-export default function OverviewTab({ ctx, onOpenArtist }: { ctx: AdminCtx; onOpenArtist: (username: string) => void }) {
+export default function OverviewTab({ ctx, onOpenArtist, onShowPending }: { ctx: AdminCtx; onOpenArtist: (username: string) => void; onShowPending: () => void }) {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState("");
   const [version, setVersion] = useState(0);
@@ -70,6 +70,12 @@ export default function OverviewTab({ ctx, onOpenArtist }: { ctx: AdminCtx; onOp
 
   return (
     <div className="space-y-5">
+      {data.artists.pending > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span className="flex-1"><strong>{data.artists.pending} new artist{data.artists.pending === 1 ? " is" : "s are"} waiting for approval.</strong> They can&apos;t be seen or booked until you approve them.</span>
+          <Btn size="sm" onClick={onShowPending}>Review</Btn>
+        </div>
+      )}
       {/* Headline figures */}
       <Card className="grid grid-cols-2 divide-stone-100 lg:grid-cols-4 lg:divide-x">
         <Figure label="Artists" value={data.artists.total.toLocaleString("en-IN")} note={`${data.artists.published} published · +${data.artists.last7} this week`} />

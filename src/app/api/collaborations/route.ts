@@ -90,6 +90,10 @@ export async function POST(req: Request) {
     });
     if (!invite) return jsonError("Invitation not found", 404);
     if (invite.status !== "PENDING") return jsonError("You have already responded to this invitation", 400);
+    if (data.status === "ACCEPTED") {
+      const me = await prisma.artistProfile.findUnique({ where: { id: artistId }, select: { canBeHelper: true } });
+      if (!me?.canBeHelper) return jsonError("Helper work is turned off for your account. Please contact support.", 403);
+    }
 
     // The helper decides about same-day work; we never block acceptance.
     const updated = await prisma.helperInvitation.update({
@@ -137,6 +141,8 @@ export async function POST(req: Request) {
     include: { booking: { select: { clientName: true } } },
   });
   if (!event) return jsonError("Event not found", 404);
+  const me = await prisma.artistProfile.findUnique({ where: { id: artistId }, select: { canInviteHelpers: true } });
+  if (!me?.canInviteHelpers) return jsonError("Inviting helpers is turned off for your account. Please contact support.", 403);
 
   const helper = await prisma.artistProfile.findUnique({
     where: { username: (await currentUsername(invite.helperUsername)) ?? invite.helperUsername.toLowerCase() },
@@ -144,6 +150,7 @@ export async function POST(req: Request) {
   });
   if (!helper || helper.user.status !== "ACTIVE") return jsonError("Helper artist not found", 404);
   if (helper.id === artistId) return jsonError("Cannot invite yourself", 400);
+  if (!helper.canBeHelper) return jsonError(`@${helper.username} isn't taking helper work right now.`, 403);
 
   const existing = await prisma.helperInvitation.findUnique({
     where: { eventId_helperId: { eventId: event.id, helperId: helper.id } },

@@ -20,6 +20,7 @@ import ErrorsTab from "./_components/ErrorsTab";
 import Tour from "./_components/Tour";
 import HelperPicker from "./_components/HelperPicker";
 import SetupChecklist from "./_components/SetupChecklist";
+import AccountNotices from "./_components/AccountNotices";
 import { WELCOME_LATER_KEY } from "./_lib/onboarding";
 import { onSectionChange, pushSection, useBackToClose } from "@/lib/backStack";
 import {
@@ -80,6 +81,7 @@ function ArtistDashboardInner() {
   const [loadError, setLoadError] = useState("");
   const [isOwner, setIsOwner] = useState(false);
   const [supportView, setSupportView] = useState(false);
+  const [site, setSite] = useState<{ announcement: string; enquiriesPaused: boolean }>({ announcement: "", enquiriesPaused: false });
   const online = useOnline();
   const [toast, setToast] = useState("");
   const [showNotifs, setShowNotifs] = useState(false);
@@ -106,7 +108,7 @@ function ArtistDashboardInner() {
     if (!silent) setLoading(true);
     try {
       // All requests start together: waiting for /me first added a full round trip to every load.
-      const mePromise = api<{ profile: Profile; isOwner?: boolean; supportView?: boolean }>("/api/auth/me");
+      const mePromise = api<{ profile: Profile; isOwner?: boolean; supportView?: boolean; site?: { announcement: string; enquiriesPaused: boolean } }>("/api/auth/me");
       const listsPromise = Promise.all([
         api<{ bookings: BookingItem[] }>("/api/bookings"),
         api<{ clients: ClientItem[] }>("/api/clients"),
@@ -125,6 +127,7 @@ function ArtistDashboardInner() {
       setLoadError("");
       setIsOwner(!!me.data.isOwner);
       setSupportView(!!me.data.supportView);
+      if (me.data.site) setSite(me.data.site);
       setProfile(me.data.profile);
       const [b, c, s, col, n] = await listsPromise;
       if (b.ok) setBookings(b.data?.bookings ?? []);
@@ -410,6 +413,7 @@ function ArtistDashboardInner() {
               <span><strong>You&apos;re offline.</strong> You can look around, but changes won&apos;t save until you&apos;re back online.</span>
             </div>
           )}
+          <AccountNotices profile={profile} site={site} />
           {nav === "home" && !supportView && <SetupChecklist profile={profile} services={services} onGo={go} />}
           {nav === "home" && (
             <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}

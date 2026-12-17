@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, ExternalLink, UsersRound } from "lucide-react";
 import {
-  api, errMsg, fmtDay, todayKey, Badge, Btn, Card, Input,
+  api, errMsg, fmtDay, todayKey, useSingleFlight, Badge, Btn, Card, Input,
   type AvailBlock, type CalEvent,
 } from "../_lib/ui";
 
@@ -34,6 +34,7 @@ export default function CalendarTab({
     return () => clearTimeout(t);
   }, [startOnToday]);
   const [reason, setReason] = useState("");
+  const { isBusy, runOnce } = useSingleFlight();
 
   const year = calMonth.getFullYear();
   const month = calMonth.getMonth();
@@ -55,9 +56,11 @@ export default function CalendarTab({
     reload();
   }
   async function unblock(id: string) {
-    const r = await api("/api/availability", "DELETE", { blockId: id });
-    if (!r.ok) { showToast(errMsg(r, "Could not unblock")); return; }
-    reload();
+    await runOnce(`unblock:${id}`, async () => {
+      const r = await api("/api/availability", "DELETE", { blockId: id });
+      if (!r.ok) { showToast(errMsg(r, "Could not unblock")); return; }
+      reload();
+    });
   }
 
   const selEvents = selected ? eventsOn(selected) : [];
@@ -147,7 +150,9 @@ export default function CalendarTab({
               {selBlocks.map((b) => (
                 <div key={b.id} className="flex items-center justify-between rounded-xl bg-red-50 border border-red-100 px-3 py-2 text-xs text-red-700">
                   <span>Unavailable{b.reason ? ` · ${b.reason}` : ""}</span>
-                  <button onClick={() => unblock(b.id)} className="font-semibold hover:underline">Unblock</button>
+                  <button disabled={isBusy(`unblock:${b.id}`)} onClick={() => void unblock(b.id)} className="font-semibold hover:underline disabled:opacity-50">
+                    {isBusy(`unblock:${b.id}`) ? "Unblocking…" : "Unblock"}
+                  </button>
                 </div>
               ))}
               {selBlocks.length === 0 && (

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { publicArtistWhere } from "@/lib/artistAccess";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -8,8 +9,7 @@ export async function GET(req: Request) {
 
   const artists = await prisma.artistProfile.findMany({
     where: {
-      isPublished: true,
-      user: { status: "ACTIVE" },
+      ...publicArtistWhere,
       AND: [
         q
           ? {
@@ -38,7 +38,8 @@ export async function GET(req: Request) {
         take: 4,
       },
     },
-    orderBy: { createdAt: "desc" },
+    // Artists the admin featured come first.
+    orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
     take: 40,
   });
 

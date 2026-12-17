@@ -10,6 +10,7 @@ import { rateLimit } from "@/lib/rateLimit";
 import { logServerError } from "@/lib/errorLog";
 import { accountPhoneSchema } from "@/lib/phone";
 import { usernameAvailability, usernameSchema } from "@/lib/username";
+import { getSiteSettings } from "@/lib/siteSettings";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -26,6 +27,9 @@ export async function POST(req: Request) {
     if (!(await rateLimit(`register:ip:${clientIp(req)}`, 10, 60 * 60))) {
       return jsonError("Too many sign-ups from this network. Please try again later.", 429);
     }
+
+    const settings = await getSiteSettings();
+    if (!settings.signupsOpen) return jsonError("New sign-ups are closed right now. Please try again later.", 403);
 
     const body = await parseBody(req, registerSchema);
     if (!body.ok) return body.res;
@@ -53,6 +57,8 @@ export async function POST(req: Request) {
               username,
               displayName: fullName,
               city: city || null,
+              // While approval is on, new artists stay hidden until an admin approves them.
+              approval: settings.requireApproval ? "PENDING" : "APPROVED",
               bookingLinks: {
                 create: { token: crypto.randomBytes(8).toString("hex"), label: "Default Booking Link" },
               },

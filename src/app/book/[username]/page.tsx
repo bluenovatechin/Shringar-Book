@@ -10,6 +10,8 @@ function BookingFormContent() {
   const params = useParams<{ username: string }>();
   const username = params.username;
   const router = useRouter();
+  // Set when the artist isn't taking bookings (suspended, turned off by admin, paused site-wide).
+  const [closedReason, setClosedReason] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/artists/${username}/services`)
@@ -19,6 +21,7 @@ function BookingFormContent() {
         if (data?.username && data.username !== decodeURIComponent(username).toLowerCase()) {
           router.replace(`/book/${data.username}${window.location.search}`);
         }
+        if (data?.closedReason) setClosedReason(data.closedReason);
       })
       .catch(() => {});
   }, [username, router]);
@@ -99,7 +102,16 @@ function BookingFormContent() {
           </p>
         </div>
 
-        <BookingEnquiryForm submitLabel="Send Booking Enquiry" busyLabel="Submitting..." onSubmit={send} />
+        {closedReason ? (
+          <div role="status" className="px-5 py-8 text-center sm:px-7">
+            <p className="text-base font-semibold text-stone-900">{closedReason}</p>
+            <Link href="/" className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-stone-300 px-5 text-sm font-medium text-stone-700 hover:bg-stone-50">
+              See other artists
+            </Link>
+          </div>
+        ) : (
+          <BookingEnquiryForm submitLabel="Send Booking Enquiry" busyLabel="Submitting..." onSubmit={send} />
+        )}
       </div>
     </div>
   );

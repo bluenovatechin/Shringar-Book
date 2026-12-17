@@ -55,6 +55,25 @@ body {
   outline-offset: 2px;
 }
 
+/* Clear pointer cursor, mobile tap highlight & tactile click feedback across the entire app */
+:where(button, a[href], [role="button"], select, input[type="checkbox"], input[type="radio"]) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(107, 15, 43, 0.16);
+}
+
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)) {
+  cursor: pointer;
+}
+
+:where(button:disabled, [aria-disabled="true"], input:disabled, select:disabled, textarea:disabled) {
+  cursor: not-allowed;
+}
+
+:where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"])):active {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+
 /* Responsive safety rules
    - Grid children may shrink to the screen: a long word or a scrolling row of
      chips can never stretch the page wider than the phone.

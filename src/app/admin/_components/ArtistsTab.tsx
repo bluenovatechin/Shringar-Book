@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import {
-  Search, Edit3, CheckCircle2, Ban, Mail, Phone, KeyRound, Copy, Eye, MonitorSmartphone, History, Trash2, LogOut,
+  Search, Edit3, CheckCircle2, Ban, Mail, Phone, KeyRound, Copy, Eye, MonitorSmartphone, History, Trash2, LogOut, SlidersHorizontal,
 } from "lucide-react";
+import ManageArtistSheet from "./ManageArtistSheet";
 import { api, errMsg, fmt, Btn, Card, Input, Select, Modal } from "../../dashboard/_lib/ui";
 import { ago, deviceName, CsvButton, Pager, type AdminCtx, type Paging } from "../_lib/admin";
 
@@ -13,6 +14,7 @@ interface AdminArtist {
   phone: string;
   fullName: string;
   status: "ACTIVE" | "SUSPENDED";
+  suspendedReason?: string | null;
   createdAt: string;
   lastLoginAt: string | null;
   activeDevices: number;
@@ -20,6 +22,9 @@ interface AdminArtist {
     username: string;
     city: string | null;
     isPublished: boolean;
+    acceptingEnquiries: boolean;
+    featured: boolean;
+    approval: "APPROVED" | "PENDING" | "REJECTED";
     _count: { bookings: number; clients: number };
   } | null;
 }
@@ -29,7 +34,18 @@ interface SessionRow {
   revokedAt: string | null; active: boolean; supportView: boolean;
 }
 
-export interface ArtistStats { total: number; active: number; suspended: number; published: number }
+export interface ArtistStats { total: number; active: number; suspended: number; published: number; pending: number }
+
+/** The list filter: account status, or one of the admin views. */
+export type ArtistView = "" | "ACTIVE" | "SUSPENDED" | "PENDING" | "CLOSED" | "FEATURED";
+const VIEWS: { key: ArtistView; label: string }[] = [
+  { key: "", label: "All artists" },
+  { key: "PENDING", label: "Waiting for approval" },
+  { key: "ACTIVE", label: "Active only" },
+  { key: "SUSPENDED", label: "Suspended only" },
+  { key: "CLOSED", label: "Booking form off" },
+  { key: "FEATURED", label: "Featured" },
+];
 
 /** Readable random password without look-alike characters (0/O, 1/l/I). */
 function generatePassword(length = 10): string {
@@ -44,10 +60,11 @@ function loginText(l: { email: string; phone: string; password: string }): strin
 }
 
 export default function ArtistsTab({
-  ctx, initialQuery, onStats, onShowActivity,
+  ctx, initialQuery, initialView = "", onStats, onShowActivity,
 }: {
   ctx: AdminCtx;
   initialQuery: string;
+  initialView?: ArtistView;
   onStats: (s: ArtistStats) => void;
   onShowActivity: (targetId: string, label: string) => void;
 }) {
@@ -55,13 +72,14 @@ export default function ArtistsTab({
   const [artists, setArtists] = useState<AdminArtist[] | null>(null);
   const [paging, setPaging] = useState<Paging | null>(null);
   const [query, setQuery] = useState(initialQuery);
-  const [statusFilter, setStatusFilter] = useState<"" | "ACTIVE" | "SUSPENDED">("");
+  const [statusFilter, setStatusFilter] = useState<ArtistView>(initialView);
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
   const reload = () => setVersion((v) => v + 1);
 
   const [editing, setEditing] = useState<AdminArtist | null>(null);
-  const [form, setForm] = useState({ fullName: "", email: "", phone: "", city: "", status: "ACTIVE" as "ACTIVE" | "SUSPENDED", isPublished: true, newPassword: "" });
+  const [form, setForm] = useState({ fullName: "", email: "", phone: "", city: "", status: "ACTIVE" as "ACTIVE" | "SUSPENDED", suspendedReason: "", isPublished: true, newPassword: "" });
+  const [managing, setManaging] = useState<AdminArtist | null>(null);
   const [saving, setSaving] = useState(false);
   const [issuedLogin, setIssuedLogin] = useState<{ name: string; email: string; phone: string; password: string } | null>(null);
   const [devicesOf, setDevicesOf] = useState<AdminArtist | null>(null);
@@ -93,7 +111,7 @@ export default function ArtistsTab({
     setEditing(a);
     setForm({
       fullName: a.fullName, email: a.email, phone: a.phone, city: a.artistProfile?.city ?? "",
-      status: a.status, isPublished: a.artistProfile?.isPublished ?? false, newPassword: "",
+      status: a.status, suspendedReason: a.suspendedReason ?? "", isPublished: a.artistProfile?.isPublished ?? false, newPassword: "",
     });
   }
 
@@ -108,6 +126,7 @@ export default function ArtistsTab({
       email: form.email.trim(),
       phone: form.phone.trim(),
       status: form.status,
+      ...(form.status === "SUSPENDED" ? { suspendedReason: form.suspendedReason.trim() || null } : {}),
       ...(editing.artistProfile ? { city: form.city.trim(), isPublished: form.isPublished } : {}),
       ...(newPassword ? { newPassword } : {}),
     });
@@ -116,6 +135,14 @@ export default function ArtistsTab({
     showToast("Artist updated");
     if (newPassword) setIssuedLogin({ name: form.fullName.trim(), email: form.email.trim(), phone: form.phone.trim(), password: newPassword });
     setEditing(null);
+    reload();
+  }
+
+  async function setApproval(a: AdminArtist, approval: "APPROVED" | "REJECTED") {
+    if (approval === "REJECTED" && !confirm(`Reject ${a.fullName}? Clients won't be able to see or book them. You can approve them later.`)) return;
+    const r = await api("/api/admin/artists", "PATCH", { userId: a.id, approval });
+    if (!r.ok) { showToast(errMsg(r, "Could not update")); return; }
+    showToast(approval === "APPROVED" ? `${a.fullName} approved` : `${a.fullName} not approved`);
     reload();
   }
 
@@ -150,10 +177,8 @@ export default function ArtistsTab({
             className="pl-9"
           />
         </div>
-        <Select aria-label="Filter by status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as "" | "ACTIVE" | "SUSPENDED"); setPage(1); }}>
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active only</option>
-          <option value="SUSPENDED">Suspended only</option>
+        <Select aria-label="Show" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value as ArtistView); setPage(1); }}>
+          {VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
         </Select>
         <CsvButton url={`/api/admin/artists?${filterKey}${filterKey ? "&" : ""}format=csv`} ctx={ctx} />
       </div>
@@ -175,6 +200,10 @@ export default function ArtistsTab({
                     {a.status === "ACTIVE" ? "Active" : "Suspended"}
                   </span>
                   {a.artistProfile?.isPublished && <span className="rounded-full bg-[#6b0f2b]/10 px-2 py-0.5 text-[11px] font-semibold text-[#6b0f2b]">Published</span>}
+                  {a.artistProfile?.approval === "PENDING" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">Waiting for approval</span>}
+                  {a.artistProfile?.approval === "REJECTED" && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Not approved</span>}
+                  {a.artistProfile && !a.artistProfile.acceptingEnquiries && <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-600">Booking form off</span>}
+                  {a.artistProfile?.featured && <span className="rounded-full bg-[#c8963e]/15 px-2 py-0.5 text-[11px] font-semibold text-[#8a6420]">Featured</span>}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600">
                   <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3 text-stone-400" />{a.email}</span>
@@ -190,7 +219,18 @@ export default function ArtistsTab({
                   {a.artistProfile ? ` · ${a.artistProfile._count.clients} clients · ${a.artistProfile._count.bookings} bookings` : " · no artist profile yet"}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {a.artistProfile?.approval === "PENDING" && (
+                  <>
+                    <Btn size="sm" onClick={() => setApproval(a, "APPROVED")}><CheckCircle2 className="h-3.5 w-3.5" /> Approve</Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => setApproval(a, "REJECTED")}>Reject</Btn>
+                  </>
+                )}
+                {a.artistProfile && (
+                  <Btn size="sm" variant="ghost" onClick={() => setManaging(a)} title="Switches, profile, services, photos and bookings">
+                    <SlidersHorizontal className="h-3.5 w-3.5" /> Manage
+                  </Btn>
+                )}
                 {a.artistProfile && a.status === "ACTIVE" && (
                   <Btn size="sm" variant="ghost" onClick={() => openSupportView(a)} title="Open their dashboard read-only in a new tab">
                     <Eye className="h-3.5 w-3.5" /> View as artist
@@ -203,6 +243,18 @@ export default function ArtistsTab({
         </ul>
       )}
       <Pager paging={paging} onPage={setPage} />
+
+      {managing && (
+        <ManageArtistSheet
+          userId={managing.id}
+          ctx={ctx}
+          onClose={() => setManaging(null)}
+          onChanged={reload}
+          onShowActivity={() => { const m = managing; setManaging(null); onShowActivity(m.id, m.fullName); }}
+          onEditLogin={() => { const m = managing; setManaging(null); openEdit(m); }}
+          onViewAsArtist={() => void openSupportView(managing)}
+        />
+      )}
 
       {editing && (
         <Modal onClose={() => setEditing(null)} label={`Edit ${editing.fullName}`}>
@@ -218,6 +270,9 @@ export default function ArtistsTab({
               <option value="ACTIVE">Active</option>
               <option value="SUSPENDED">Suspended (can&apos;t log in)</option>
             </Select>
+            {form.status === "SUSPENDED" && (
+              <Input label="Reason (the artist sees this when they try to log in)" maxLength={300} placeholder="e.g. Payment pending for this month" value={form.suspendedReason} onChange={(e) => setForm((p) => ({ ...p, suspendedReason: e.target.value }))} />
+            )}
             {editing.artistProfile && (
               <label className="flex min-h-11 items-center gap-2 text-sm text-stone-700">
                 <input type="checkbox" checked={form.isPublished} onChange={(e) => setForm((p) => ({ ...p, isPublished: e.target.checked }))} className="h-4 w-4 accent-[#6b0f2b]" />

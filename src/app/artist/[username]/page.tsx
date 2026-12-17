@@ -26,7 +26,7 @@ export default async function PublicArtistProfilePage({
         take: 3,
         select: { id: true, imageUrl: true, caption: true },
       },
-      user: { select: { phone: true } },
+      user: { select: { phone: true, status: true } },
     },
   });
 
@@ -35,7 +35,8 @@ export default async function PublicArtistProfilePage({
     const current = await currentUsername(username);
     if (current) redirect(`/artist/${current}`);
   }
-  if (!artist || !artist.isPublished) {
+  // Hidden unless published, approved and the account is active (same rule as the marketplace).
+  if (!artist || !artist.isPublished || artist.approval !== "APPROVED" || artist.user.status !== "ACTIVE") {
     notFound();
   }
 

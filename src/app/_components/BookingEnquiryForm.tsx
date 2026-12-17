@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
 import { fieldCls, labelCls, Select } from "../dashboard/_lib/ui";
@@ -83,6 +83,7 @@ export default function BookingEnquiryForm({
   const [servicesText, setServicesText] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
 
   const touch = () => onDirtyChange?.(true);
   const setField = (k: keyof typeof form, v: string) => { setForm((p) => ({ ...p, [k]: v })); touch(); };
@@ -106,9 +107,10 @@ export default function BookingEnquiryForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (loading) return;
+    if (submittingRef.current || loading) return;
     if (occasionDates.length === 0 && events.some((ev) => !ev.date)) { setError("Please select at least one occasion date."); return; }
     if (brideCount === 0 && siderCount === 0) { setError("Please select at least 1 Bride or Sider."); return; }
+    submittingRef.current = true;
     setError("");
     setLoading(true);
     const occasion = form.occasion === "Other" ? customOccasion.trim() || "Other" : form.occasion;
@@ -127,6 +129,7 @@ export default function BookingEnquiryForm({
       });
       if (err) setError(err);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }

@@ -32,6 +32,7 @@ export async function GET(req: Request) {
     where: {
       id: { not: auth.session.artistId },
       user: { status: "ACTIVE" },
+      canBeHelper: true,
       OR: [
         { username: has },
         { displayName: has },

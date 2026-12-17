@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   const [
     artists, artists7, artists30, published, clients, bookings, bookings7, bookings30,
     byStatus, paidAll, paidThisMonth, paidLastMonth, invoiced, outstanding,
-    monthly, topByBookings, topByCollected, recentSignups,
+    monthly, topByBookings, topByCollected, recentSignups, pending,
   ] = await Promise.all([
     prisma.user.count({ where: artistUser }),
     prisma.user.count({ where: { ...artistUser, createdAt: { gte: d7 } } }),
@@ -73,10 +73,11 @@ export async function GET(req: Request) {
       take: 5,
       select: { id: true, fullName: true, createdAt: true, artistProfile: { select: { username: true, city: true } } },
     }),
+    prisma.artistProfile.count({ where: { approval: "PENDING", user: artistUser } }),
   ]);
 
   return NextResponse.json({
-    artists: { total: artists, last7: artists7, last30: artists30, published },
+    artists: { total: artists, last7: artists7, last30: artists30, published, pending },
     clients: { total: clients },
     bookings: {
       total: bookings,

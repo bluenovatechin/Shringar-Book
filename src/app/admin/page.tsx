@@ -3,18 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, LogOut } from "lucide-react";
+import { ShieldCheck, LogOut, UserCog } from "lucide-react";
 import { authFetch, clearTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
 import { onSectionChange, pushSection } from "@/lib/backStack";
-import { Btn, Card, Segmented } from "../dashboard/_lib/ui";
+import { api, Btn, Card, Segmented } from "../dashboard/_lib/ui";
 import ErrorsTab from "../dashboard/_components/ErrorsTab";
 import type { AdminCtx } from "./_lib/admin";
 import OverviewTab from "./_components/OverviewTab";
-import ArtistsTab, { type ArtistStats } from "./_components/ArtistsTab";
+import ArtistsTab, { type ArtistStats, type ArtistView } from "./_components/ArtistsTab";
 import ClientsTab from "./_components/ClientsTab";
+import BookingsTab from "./_components/BookingsTab";
 import ActivityTab from "./_components/ActivityTab";
+import SettingsTab from "./_components/SettingsTab";
+import AccountTab from "./_components/AccountTab";
 
-type Tab = "overview" | "artists" | "clients" | "activity" | "errors";
+const TABS = ["overview", "artists", "clients", "bookings", "activity", "errors", "settings", "account"] as const;
+type Tab = (typeof TABS)[number];
 
 export default function AdminPage() {
   const router = useRouter();
@@ -31,7 +35,7 @@ export default function AdminPage() {
   useEffect(() => {
     const fromHash = (): Tab => {
       const h = window.location.hash.slice(1);
-      return (["overview", "artists", "clients", "activity", "errors"] as string[]).includes(h) ? (h as Tab) : "overview";
+      return (TABS as readonly string[]).includes(h) ? (h as Tab) : "overview";
     };
     onSectionChange(() => setTabState(fromHash()));
     const t = setTimeout(() => setTabState(fromHash()), 0);
@@ -40,8 +44,9 @@ export default function AdminPage() {
   const [denied, setDenied] = useState<"" | "signin" | "forbidden">("");
   const [toast, setToast] = useState("");
   const [stats, setStats] = useState<ArtistStats | null>(null);
-  // Overview → "open this artist" lands on the Artists tab with that search filled in.
-  const [artistSearch, setArtistSearch] = useState({ q: "", key: 0 });
+  const [me, setMe] = useState<{ fullName: string; email: string } | null>(null);
+  // Overview → "open this artist" lands on the Artists tab with that search (or view) filled in.
+  const [artistSearch, setArtistSearch] = useState<{ q: string; view: ArtistView; key: number }>({ q: "", view: "", key: 0 });
   const [activityTarget, setActivityTarget] = useState<{ id: string; label: string } | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -57,11 +62,26 @@ export default function AdminPage() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    void api<{ admin: { fullName: string; email: string } }>("/api/admin/me").then((r) => {
+      if (cancelled) return;
+      if (r.status === 401 || r.status === 403) { onDenied(r.status); return; }
+      if (r.ok && r.data) setMe(r.data.admin);
+    });
+    return () => { cancelled = true; };
+  }, [onDenied]);
+
   async function logout() {
     await authFetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     await clearTabToken();
     router.replace("/login");
   }
+
+  const openArtists = (q: string, view: ArtistView = "") => {
+    setArtistSearch((s) => ({ q, view, key: s.key + 1 }));
+    setTab("artists");
+  };
 
   if (denied) {
     return (
@@ -89,8 +109,11 @@ export default function AdminPage() {
     { key: "overview", label: "Overview" },
     { key: "artists", label: "Artists", count: stats?.total },
     { key: "clients", label: "Clients" },
+    { key: "bookings", label: "Bookings" },
     { key: "activity", label: "Activity log" },
     { key: "errors", label: "App errors" },
+    { key: "settings", label: "Site settings" },
+    { key: "account", label: "Admins & my account" },
   ];
 
   return (
@@ -103,35 +126,45 @@ export default function AdminPage() {
         )}
 
         <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-semibold text-[#6b0f2b]">Shringar Book</p>
             <h1 className="text-2xl font-bold text-stone-900">Admin panel</h1>
             {stats && (
               <p className="mt-0.5 text-xs text-stone-500">
-                {stats.active} active · {stats.suspended} suspended · {stats.published} published on the marketplace
+                {stats.active} active · {stats.suspended} suspended · {stats.published} published
+                {stats.pending > 0 ? ` · ${stats.pending} waiting for approval` : ""}
               </p>
             )}
           </div>
-          <Btn size="sm" variant="ghost" onClick={logout}><LogOut className="h-3.5 w-3.5" /> Log out</Btn>
+          <div className="flex items-center gap-2">
+            <Btn size="sm" variant="ghost" onClick={() => setTab("account")} title={me ? `${me.fullName} · ${me.email}` : "My account"}>
+              <UserCog className="h-3.5 w-3.5" /> <span className="max-w-[9rem] truncate">{me?.fullName ?? "My account"}</span>
+            </Btn>
+            <Btn size="sm" variant="ghost" onClick={logout}><LogOut className="h-3.5 w-3.5" /> Log out</Btn>
+          </div>
         </header>
 
         <Segmented value={tab} onChange={setTab} options={tabs} />
 
         {tab === "overview" && (
-          <OverviewTab ctx={ctx} onOpenArtist={(username) => { setArtistSearch((s) => ({ q: username, key: s.key + 1 })); setTab("artists"); }} />
+          <OverviewTab ctx={ctx} onOpenArtist={(username) => openArtists(username)} onShowPending={() => openArtists("", "PENDING")} />
         )}
         {tab === "artists" && (
           <ArtistsTab
             key={artistSearch.key}
             ctx={ctx}
             initialQuery={artistSearch.q}
+            initialView={artistSearch.view}
             onStats={setStats}
             onShowActivity={(id, label) => { setActivityTarget({ id, label }); setTab("activity"); }}
           />
         )}
         {tab === "clients" && <ClientsTab ctx={ctx} />}
+        {tab === "bookings" && <BookingsTab ctx={ctx} />}
         {tab === "activity" && <ActivityTab ctx={ctx} target={activityTarget} onClearTarget={() => setActivityTarget(null)} />}
         {tab === "errors" && <ErrorsTab showToast={showToast} endpoint="/api/admin/errors" />}
+        {tab === "settings" && <SettingsTab ctx={ctx} onShowPending={() => openArtists("", "PENDING")} />}
+        {tab === "account" && <AccountTab ctx={ctx} onLogout={logout} />}
       </div>
     </div>
   );

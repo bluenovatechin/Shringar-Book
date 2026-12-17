@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { currentUsername } from "@/lib/username";
+import { bookingClosedReason } from "@/lib/artistAccess";
+import { getSiteSettings } from "@/lib/siteSettings";
 
 export async function GET(
   _req: Request,
@@ -14,6 +16,9 @@ export async function GET(
     select: {
       username: true,
       displayName: true,
+      acceptingEnquiries: true,
+      approval: true,
+      user: { select: { status: true } },
       services: {
         where: { isActive: true },
         select: { id: true, name: true, price: true, pricingUnit: true },
@@ -26,9 +31,11 @@ export async function GET(
     return NextResponse.json({ services: [] }, { status: 404 });
   }
 
+  // closedReason: the booking form shows this instead of the form when set.
+  const closedReason = bookingClosedReason(artist, await getSiteSettings());
   // Public price list: CDN may serve it for 30s, so price edits show up quickly.
   return NextResponse.json(
-    { username: artist.username, displayName: artist.displayName, services: artist.services },
+    { username: artist.username, displayName: artist.displayName, services: artist.services, closedReason },
     { headers: { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=120" } }
   );
 }

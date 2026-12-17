@@ -114,6 +114,19 @@ function isInstalledApp(): boolean {
 
 async function initSlot(): Promise<string> {
   purgeStaleTokens();
+  // Support view opened from /admin into a new tab: bind that token to its own fresh slot.
+  if (window.location.hash.startsWith("#support_token=")) {
+    const token = decodeURIComponent(window.location.hash.slice("#support_token=".length));
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (token) {
+      const slot = newSlotId();
+      sessionStorage.setItem(SLOT_KEY, slot);
+      writeStored(slot, token);
+      currentSlot = slot;
+      listenForSlotQuestions();
+      return slot;
+    }
+  }
   let slot = sessionStorage.getItem(SLOT_KEY);
 
   // The installed app has one window, and phones wipe sessionStorage whenever

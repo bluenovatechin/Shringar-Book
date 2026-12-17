@@ -7,6 +7,8 @@ import { clientIp, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
 import { addDaysUTC, dateKey, dateOnlySchema, parseDateOnly } from "@/lib/dates";
 import { logServerError } from "@/lib/errorLog";
+import { bookingClosedReason } from "@/lib/artistAccess";
+import { getSiteSettings } from "@/lib/siteSettings";
 
 const enquirySchema = z.object({
   username: z.string().trim().min(1).max(40),
@@ -38,7 +40,9 @@ export async function POST(req: Request) {
       where: { username: (await currentUsername(data.username)) ?? data.username.toLowerCase() },
       include: { user: { select: { id: true, email: true, fullName: true, status: true } } },
     });
-    if (!artist || artist.user.status !== "ACTIVE") return jsonError("Artist not found", 404);
+    if (!artist) return jsonError("Artist not found", 404);
+    const closed = bookingClosedReason(artist, await getSiteSettings());
+    if (closed) return jsonError(closed, 403);
 
     // A specific booking link was used: it must belong to this artist and still be on.
     if (data.token) {

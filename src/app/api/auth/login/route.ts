@@ -45,7 +45,12 @@ export async function POST(req: Request) {
       return jsonError("Invalid email/phone or password", 401);
     }
     if (user.status === "SUSPENDED") {
-      return jsonError("Your account has been suspended. Please contact support.", 403);
+      return jsonError(
+        user.suspendedReason
+          ? `Your account has been suspended: ${user.suspendedReason}. Please contact support.`
+          : "Your account has been suspended. Please contact support.",
+        403,
+      );
     }
 
     const token = await createSession(user.id, req.headers.get("user-agent"));

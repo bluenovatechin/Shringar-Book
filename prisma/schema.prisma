@@ -16,6 +16,14 @@ enum AccountStatus {
   SUSPENDED
 }
 
+/// Admin approval of a new artist. Existing artists are APPROVED. New sign-ups
+/// start PENDING only while the "new artists need approval" setting is on.
+enum ArtistApproval {
+  APPROVED
+  PENDING
+  REJECTED
+}
+
 enum BookingStatus {
   NEW_ENQUIRY
   UNDER_REVIEW
@@ -87,6 +95,8 @@ model User {
   fullName     String
   role         UserRole      @default(ARTIST)
   status       AccountStatus @default(ACTIVE)
+  /// Shown to the person when they try to log in while suspended.
+  suspendedReason String?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
@@ -111,6 +121,14 @@ model Session {
   readOnly       Boolean   @default(false)
 
   @@index([userId])
+}
+
+/// Site-wide switches set from the admin panel (one row per key). See lib/siteSettings.ts.
+model SiteSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 }
 
 /// Every change an admin makes (who, what, to whom), newest first in the panel.
@@ -161,6 +179,15 @@ model ArtistProfile {
   /// Printed on bills and in bill messages so clients know where to pay.
   upiId                String?
   bankDetails          String?
+  /// Admin controls. Off = that part is closed for this artist only.
+  acceptingEnquiries   Boolean        @default(true)
+  canInviteHelpers     Boolean        @default(true)
+  canBeHelper          Boolean        @default(true)
+  /// Listed first on the marketplace.
+  featured             Boolean        @default(false)
+  approval             ArtistApproval @default(APPROVED)
+  /// Private note, seen only by admins.
+  adminNote            String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
