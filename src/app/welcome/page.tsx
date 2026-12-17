@@ -8,7 +8,7 @@ import { onSectionChange, pushSection } from "@/lib/backStack";
 import { categoryNames } from "@/lib/serviceGroups";
 import ProfilePhotos from "../dashboard/_components/ProfilePhotos";
 import {
-  api, errMsg, fieldCls, fmtMoney, labelCls, Btn, Card, Input, PRICING_UNITS, Select, Switch, Textarea,
+  api, bookingFormLink, bookingShareText, errMsg, fieldCls, fmtMoney, labelCls, Btn, Card, Input, PRICING_UNITS, Select, Switch, Textarea,
   type Profile, type ServiceItem,
 } from "../dashboard/_lib/ui";
 import { useUsernameCheck } from "../dashboard/_lib/useUsernameCheck";
@@ -411,13 +411,14 @@ function LiveStep({ profile, hasServices, registerSave, showToast, jumpTo }: Ste
 
   useStepSave(registerSave, () => patchProfile({ isPublished: isPublished && ready, showPhonePublic }), [isPublished, showPhonePublic, ready]);
 
-  const url = typeof window !== "undefined" ? `${window.location.origin}/book/${profile.username}` : `/book/${profile.username}`;
-  const shareText = `Book me for your function: ${url}`;
+  const url = bookingFormLink(profile.username);
+  const shareText = bookingShareText(profile.displayName, url);
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white sm:p-5">
-        <p className="text-xs text-amber-100/80">Your booking link</p>
+        <p className="text-xs text-amber-100/80">Your booking form link</p>
         <p className="mt-1 break-all text-sm font-semibold">{url}</p>
+        <p className="mt-1 text-xs text-amber-100/80">Send it to clients. They fill in their dates, venue and services, and the booking comes to you.</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer"
             className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold hover:bg-emerald-600">

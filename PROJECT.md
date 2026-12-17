@@ -340,7 +340,9 @@ Client component. Fetches `GET /api/marketplace` on load. Shows hero search, art
 Server component with `export const instant = false`. Fetches artist + services + portfolio from DB. Groups services by the artist's own groups (`groupServices()`), in their chosen order, matching the dashboard Services tab. Shows "Available" pill per service (no prices shown publicly — enquiry required). Portfolio images in a 4-col grid.
 
 ### Booking Form (`/book/[username]`)
-Client component wrapped in `<Suspense>`. ~520 lines. Collects: client name/phone/email, occasion, event date(s), venue, bride services, sider entries with individual service selections. Submits to `POST /api/enquiries`. No auth required.
+Client component wrapped in `<Suspense>`. The form itself is `src/app/_components/BookingEnquiryForm.tsx`: client name/phone/email, city, venue, occasion, occasion dates, events (name + date), bride/sider counts, services needed, notes. The public page submits it to `POST /api/enquiries` (no auth). The dashboard's **New booking** / **New occasion** (`_components/NewBookingForm.tsx`) uses the same form: it saves the booking with `POST /api/bookings`, then each event with `POST /api/events`. Change the form in one place and both follow.
+
+The link is called **"Your booking form link"** everywhere (Home, More, setup, tour). The link, the share message and the share/copy actions come from `bookingFormLink`, `bookingShareText`, `shareBookingForm` and `copyBookingLink` in `dashboard/_lib/ui.tsx`.
 
 ---
 

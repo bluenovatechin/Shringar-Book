@@ -228,6 +228,32 @@ export function dayKey(d: string | Date) {
 export function fmtMoney(n: number) {
   return "₹" + Math.round(n).toLocaleString("en-IN");
 }
+/* ---------- Booking form link (the /book/<username> page clients fill in) ---------- */
+
+/** Full link to the artist's booking form, e.g. https://site.com/book/neha. */
+export function bookingFormLink(username: string) {
+  const path = `/book/${username}`;
+  return typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
+}
+/** The message sent with the link, so the client knows what it is and what to do. */
+export function bookingShareText(artistName: string, url: string) {
+  return `Hi! To book ${artistName}, please open this link and fill in your event details (dates, venue and services you need):\n${url}`;
+}
+/** Phones: the system share sheet with the message. Elsewhere: copy the message and link. */
+export async function shareBookingForm(artistName: string, url: string, showToast: (m: string) => void) {
+  const text = bookingShareText(artistName, url);
+  if (typeof navigator.share === "function") {
+    try { await navigator.share({ title: `Book ${artistName}`, text }); return; }
+    catch (err) { if ((err as Error)?.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(text); showToast("Booking form link copied. Paste it in a chat"); }
+  catch { showToast(url); }
+}
+export async function copyBookingLink(url: string, showToast: (m: string) => void) {
+  try { await navigator.clipboard.writeText(url); showToast("Link copied"); }
+  catch { showToast(url); }
+}
+
 export function todayKey() {
   const n = new Date();
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;

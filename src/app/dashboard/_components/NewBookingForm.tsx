@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
-import { api, confirmDiscard, errMsg, useUnsavedGuard, Btn, DatesPicker, Input, Select, Textarea } from "../_lib/ui";
+import BookingEnquiryForm, { type EnquiryData } from "../../_components/BookingEnquiryForm";
+import { api, confirmDiscard, errMsg, useUnsavedGuard } from "../_lib/ui";
 
 /**
- * Create a booking (an occasion for a client) with its event dates.
+ * New booking, filled in by the artist. It is the same form clients fill in
+ * from the booking link, so every booking carries the same details.
  * With `client` given, the booking is attached to that existing client.
  */
 export default function NewBookingForm({
@@ -22,82 +23,64 @@ export default function NewBookingForm({
   onCancel: () => void;
   showToast: (m: string) => void;
 }) {
-  const [form, setForm] = useState({
-    clientName: "",
-    clientPhone: "",
-    clientEmail: "",
-    occasion: OCCASION_OPTIONS[0] ?? "Wedding",
-    eventTitle: "",
-    venue: "",
-    city: "",
-    requirements: "",
-  });
-  const [dates, setDates] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const dirty = !saved && (dates.length > 0 || !!(form.clientName || form.clientPhone || form.clientEmail || form.eventTitle || form.venue || form.city || form.requirements));
+  const [dirty, setDirty] = useState(false);
   useUnsavedGuard(dirty);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      const b = await api<{ booking: { id: string; clientId: string | null } }>("/api/bookings", "POST", {
-        clientId: client?.id ?? null,
-        clientName: client?.name ?? form.clientName,
-        clientPhone: client?.phone ?? form.clientPhone.replace(/[\s()-]/g, ""),
-        clientEmail: client ? undefined : form.clientEmail.trim() || undefined,
-        occasion: form.occasion,
-        city: form.city || null,
-        eventAddress: form.venue || null,
-        requirements: form.requirements || null,
-      });
-      if (!b.ok || !b.data?.booking) { showToast(errMsg(b, "Could not create booking")); return; }
+  async function save(d: EnquiryData): Promise<string | null> {
+    const b = await api<{ booking: { id: string; clientId: string | null } }>("/api/bookings", "POST", {
+      clientId: client?.id ?? null,
+      clientName: d.clientName,
+      clientPhone: d.clientPhone,
+      clientEmail: d.clientEmail || undefined,
+      occasion: d.occasion,
+      city: d.city || null,
+      eventAddress: d.eventAddress || null,
+      requirements: d.requirements || null,
+      notes: d.notes || null,
+    });
+    if (!b.ok || !b.data?.booking) return errMsg(b, "Could not create booking");
+    const bookingId = b.data.booking.id;
 
-      if (dates.length > 0) {
-        const ev = await api("/api/events", "POST", {
-          bookingId: b.data.booking.id,
-          titlePrefix: form.eventTitle.trim() || form.occasion,
-          dates,
-          venue: form.venue || null,
-        });
-        if (!ev.ok) showToast(errMsg(ev, "Booking saved, but the dates could not be added"));
-      }
-      setSaved(true);
-      showToast(client ? "Booking added" : "Client and booking added");
-      onDone({ bookingId: b.data.booking.id, clientId: b.data.booking.clientId ?? null });
-    } finally {
-      setSaving(false);
+    // Same rule as the client's enquiry: the named events, else the occasion dates.
+    const venue = d.eventAddress || d.city || null;
+    const groups = d.events.length
+      ? d.events.map((ev) => ({ titlePrefix: ev.name, dates: [ev.date] }))
+      : [{ titlePrefix: d.occasion, dates: d.occasionDates }];
+    let failed = false;
+    for (const g of groups) {
+      const ev = await api("/api/events", "POST", { bookingId, ...g, venue });
+      if (!ev.ok) failed = true;
     }
+    if (failed) showToast("Booking saved, but some dates could not be added. Add them from the booking.");
+
+    setDirty(false);
+    showToast(client ? "Booking added" : "Client and booking added");
+    onDone({ bookingId, clientId: b.data.booking.clientId ?? null });
+    return null;
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <p className="text-lg font-bold text-stone-900">{title ?? (client ? `New event for ${client.name}` : "New booking")}</p>
-      {!client && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="Client name *" required value={form.clientName} onChange={(e) => setForm((p) => ({ ...p, clientName: e.target.value }))} placeholder="e.g. Priya Shah" />
-          <Input label="Client phone *" required type="tel" inputMode="tel" value={form.clientPhone} onChange={(e) => setForm((p) => ({ ...p, clientPhone: e.target.value }))} placeholder="9876543210" />
-          <Input label="Client email (optional)" type="email" className="sm:col-span-2" value={form.clientEmail} onChange={(e) => setForm((p) => ({ ...p, clientEmail: e.target.value }))} placeholder="For sending quotes by email" />
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Select label="Occasion" value={form.occasion} onChange={(e) => setForm((p) => ({ ...p, occasion: e.target.value }))}>
-          {OCCASION_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-        </Select>
-        <Input label="Event name (optional)" value={form.eventTitle} onChange={(e) => setForm((p) => ({ ...p, eventTitle: e.target.value }))} placeholder="e.g. Haldi, Wedding, Reception" />
-        <Input label="Venue" value={form.venue} onChange={(e) => setForm((p) => ({ ...p, venue: e.target.value }))} placeholder="Party plot / hall" />
-        <Input label="City" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
+    <div className="-mx-5 -mt-2 sm:-mt-5">
+      {/* Same header as the client's booking form */}
+      <div className="border-b-2 border-[#c8963e] bg-[#4a081c] px-5 py-4 sm:rounded-t-2xl">
+        <h2 className="font-serif text-xl font-semibold tracking-tight text-white sm:text-2xl">
+          {title ?? (client ? `New occasion for ${client.name}` : "New booking")}
+        </h2>
+        <p className="mt-0.5 text-xs text-stone-200/80">The same details your clients fill in from your booking link.</p>
       </div>
-      <div className="space-y-1">
-        <p className="text-xs font-semibold text-stone-600">Event dates <span className="font-normal text-stone-400">(one or more)</span></p>
-        <DatesPicker dates={dates} onChange={setDates} />
-      </div>
-      <Textarea label="Notes / requirements" rows={2} value={form.requirements} onChange={(e) => setForm((p) => ({ ...p, requirements: e.target.value }))} placeholder="Who needs to be made ready, special requests…" />
-      <div className="grid grid-cols-2 gap-2 sm:flex">
-        <Btn type="submit" disabled={saving}>{saving ? "Saving…" : "Save booking"}</Btn>
-        <Btn variant="ghost" onClick={() => { if (confirmDiscard()) onCancel(); }}>Cancel</Btn>
-      </div>
-    </form>
+      <BookingEnquiryForm
+        fixedClient={client ? { name: client.name, phone: client.phone } : undefined}
+        submitLabel="Save booking"
+        onSubmit={save}
+        onDirtyChange={setDirty}
+        className="space-y-6 px-5 pt-5"
+        secondaryAction={
+          <button type="button" onClick={() => { if (!dirty || confirmDiscard()) onCancel(); }}
+            className="w-full min-h-[48px] rounded-xl border border-stone-300 bg-white px-6 text-base font-semibold text-stone-700 hover:bg-stone-50 sm:text-sm">
+            Cancel
+          </button>
+        }
+      />
+    </div>
   );
 }

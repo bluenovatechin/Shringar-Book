@@ -7,7 +7,7 @@ import ReminderSheet, { bookingBalance } from "./ReminderSheet";
 import { pickCurrentBill } from "@/lib/bill";
 import type { HelperJob } from "./HelperJobSheet";
 import {
-  api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Modal, SearchInput, Segmented,
+  api, bookingShareText, copyBookingLink, errMsg, fmtDay, fmtMoney, shareBookingForm, todayKey, Badge, Btn, Modal, SearchInput, Segmented,
   type BookingItem, type CollabData, type Profile, type SameDayItem,
 } from "../_lib/ui";
 
@@ -137,27 +137,18 @@ export default function HomeTab({
   );
 
   const sameDayFor = (date: string): SameDayItem[] => collabs.sameDay.filter((s) => s.date === date.slice(0, 10));
-  const shareText = `Book me for your function: ${bookingUrl}`;
-
-  async function shareLink() {
-    // Phones: the system share sheet (WhatsApp, Instagram…). Elsewhere: copy the link.
-    if (typeof navigator.share === "function") {
-      try { await navigator.share({ title: profile.displayName, text: "Book me for your function:", url: bookingUrl }); return; }
-      catch (err) { if ((err as Error)?.name === "AbortError") return; }
-    }
-    try { await navigator.clipboard.writeText(bookingUrl); showToast("Booking link copied"); }
-    catch { showToast(bookingUrl); }
-  }
+  const shareText = bookingShareText(profile.displayName, bookingUrl);
+  const shareLink = () => shareBookingForm(profile.displayName, bookingUrl, showToast);
 
   const quickActions = (
     <nav aria-label="Quick actions" className="grid grid-cols-4 gap-1 rounded-2xl border border-stone-200 bg-white px-1 py-3">
       {([
         { label: "New booking", icon: Plus, run: () => setCreating(true) },
         { label: "Block date", icon: CalendarX, run: () => onQuickAction("block") },
-        { label: "Share link", icon: Share2, run: () => void shareLink() },
+        { label: "Booking link", icon: Share2, run: () => void shareLink() },
         { label: "My prices", icon: ReceiptIndianRupee, run: () => onQuickAction("services") },
       ] as const).map(({ label, icon: Icon, run }) => (
-        <button key={label} onClick={run} data-tour={label === "Share link" ? "share-link" : label === "New booking" ? "new-booking" : undefined} className="group flex min-h-[4.5rem] flex-col items-center justify-start gap-1.5 rounded-xl px-1 text-center">
+        <button key={label} onClick={run} data-tour={label === "Booking link" ? "share-link" : label === "New booking" ? "new-booking" : undefined} className="group flex min-h-[4.5rem] flex-col items-center justify-start gap-1.5 rounded-xl px-1 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#6b0f2b]/[0.07] text-[#6b0f2b] transition group-hover:bg-[#6b0f2b]/[0.12] group-active:scale-95">
             <Icon className="h-5 w-5" aria-hidden />
           </span>
@@ -224,15 +215,20 @@ export default function HomeTab({
 
   const share = (
     <div data-tour="share-link" className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white">
-      <p className="text-sm font-bold">Get more bookings</p>
-      <p className="mt-0.5 text-xs text-amber-100/80">Share your booking link on WhatsApp or Instagram.</p>
-      <p className="mt-2 truncate rounded-lg bg-white/10 px-3 py-2 text-xs">{bookingUrl}</p>
+      <p className="text-sm font-bold">Your booking form link</p>
+      <p className="mt-0.5 text-xs leading-relaxed text-amber-100/85">
+        Send this to a client. They open it, fill in their name, dates, venue and services, and the booking comes to you under Clients.
+      </p>
+      <a href={bookingUrl} target="_blank" rel="noopener noreferrer"
+        className="mt-2 block break-all rounded-lg bg-white/10 px-3 py-2 text-sm font-medium underline decoration-white/30 underline-offset-2 hover:bg-white/15">
+        {bookingUrl}
+      </a>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer"
           className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500 text-sm font-semibold hover:bg-emerald-600">
-          <MessageCircle className="h-4 w-4" />WhatsApp
+          <MessageCircle className="h-4 w-4" />Send on WhatsApp
         </a>
-        <button onClick={() => { navigator.clipboard.writeText(bookingUrl).then(() => showToast("Link copied")); }}
+        <button onClick={() => void copyBookingLink(bookingUrl, showToast)}
           className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white/15 text-sm font-semibold hover:bg-white/25">
           <Copy className="h-4 w-4" />Copy link
         </button>

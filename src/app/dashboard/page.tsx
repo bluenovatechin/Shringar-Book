@@ -23,7 +23,7 @@ import SetupChecklist from "./_components/SetupChecklist";
 import { WELCOME_LATER_KEY } from "./_lib/onboarding";
 import { onSectionChange, pushSection, useBackToClose } from "@/lib/backStack";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, Segmented, Select, Switch, Textarea, useUnsavedGuard,
+  api, bookingFormLink, errMsg, fmt, fmtDay, fmtMoney, shareBookingForm, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, Segmented, Select, Switch, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
   type NavSection, type Notification, type Profile, type ServiceItem,
 } from "./_lib/ui";
@@ -294,7 +294,7 @@ function ArtistDashboardInner() {
   if (loading || !profile) return <DashboardSkeleton />;
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
-  const bookingUrl = typeof window !== "undefined" ? `${window.location.origin}/book/${profile.username}` : `/book/${profile.username}`;
+  const bookingUrl = bookingFormLink(profile.username);
   const sheetBooking = sheet ? bookings.find((b) => b.id === sheet.bookingId) : undefined;
   const jobs = helperJobs(collabs);
   const sheetJob = helperSheet ? jobs.find((j) => j.key === helperSheet) : undefined;
@@ -477,16 +477,8 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount
     { key: "profile", label: "Profile & password", hint: "Photos, public profile, username, security", icon: UserCog },
     ...(isOwner ? [{ key: "errors" as NavSection, label: "App errors", hint: "Problems artists ran into (owner only)", icon: Bug }] : []),
   ];
-  const bookingUrl = typeof window !== "undefined" ? `${window.location.origin}/book/${profile.username}` : `/book/${profile.username}`;
-
-  async function shareLink() {
-    if (typeof navigator.share === "function") {
-      try { await navigator.share({ title: profile.displayName, text: "Book me for your function:", url: bookingUrl }); return; }
-      catch (err) { if ((err as Error)?.name === "AbortError") return; }
-    }
-    try { await navigator.clipboard.writeText(bookingUrl); showToast("Booking link copied"); }
-    catch { showToast(bookingUrl); }
-  }
+  const bookingUrl = bookingFormLink(profile.username);
+  const shareLink = () => shareBookingForm(profile.displayName, bookingUrl, showToast);
 
   const row = (it: Item) => (
     <li key={it.key}>
@@ -533,8 +525,13 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount
           )}
           <button onClick={() => void shareLink()}
             className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#6b0f2b] text-sm font-semibold text-white active:bg-[#4a081c]">
-            <Share2 className="h-4 w-4" />Share link
+            <Share2 className="h-4 w-4" />Send booking link
           </button>
+        </div>
+        <div className="mt-3 rounded-xl bg-stone-50 px-3 py-2.5">
+          <p className="text-xs font-semibold text-stone-700">Your booking form link</p>
+          <a href={bookingUrl} target="_blank" rel="noopener noreferrer" className="mt-0.5 block break-all text-sm text-[#6b0f2b] underline underline-offset-2">{bookingUrl}</a>
+          <p className="mt-1 text-xs text-stone-500">Clients open it and fill in their dates, venue and services. Their booking shows up in Clients.</p>
         </div>
       </div>
 

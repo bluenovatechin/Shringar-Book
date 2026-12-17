@@ -12,7 +12,7 @@ type Stop = { target: string; title: string; text: string };
 const STOPS: Stop[] = [
   { target: "nav-home", title: "Home", text: "Today's work, new enquiries and money to collect, all in one place." },
   { target: "new-booking", title: "Add a booking", text: "Got a call or a WhatsApp? Add the client and their dates here." },
-  { target: "share-link", title: "Your booking link", text: "Share it on WhatsApp or Instagram. Clients use it to send you enquiries." },
+  { target: "share-link", title: "Your booking form link", text: "Send this link to a client. They fill in their dates, venue and services, and the booking comes to you." },
   { target: "nav-calendar", title: "Calendar", text: "See your bookings by day, and block days you're not free." },
   { target: "nav-clients", title: "Clients", text: "Everyone who booked you, with their events, the people you made ready, and their bill." },
   { target: "nav-services", title: "Services", text: "Your services and prices. Clients see them on your booking page." },
