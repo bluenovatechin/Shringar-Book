@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ShieldCheck, LogOut, UserCog } from "lucide-react";
 import { authFetch, clearTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
 import { onSectionChange, pushSection } from "@/lib/backStack";
+import { adminPath, adminTabFromUrl, type AdminTabKey } from "@/lib/appPaths";
 import { api, Btn, Card, Segmented } from "../dashboard/_lib/ui";
 import ErrorsTab from "../dashboard/_components/ErrorsTab";
 import type { AdminCtx } from "./_lib/admin";
@@ -17,28 +18,30 @@ import ActivityTab from "./_components/ActivityTab";
 import SettingsTab from "./_components/SettingsTab";
 import AccountTab from "./_components/AccountTab";
 
-const TABS = ["overview", "artists", "clients", "bookings", "activity", "errors", "settings", "account"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = AdminTabKey;
 
-export default function AdminPage() {
+/** The tab in the address (/admin/artists). Old #links and unknown addresses show the clean address. */
+function tabFromUrl(): Tab {
+  const { tab, known } = adminTabFromUrl(window.location);
+  if (!known) window.history.replaceState(window.history.state, "", adminPath(tab) + window.location.search);
+  return tab;
+}
+
+export default function AdminApp() {
   const router = useRouter();
   const [tab, setTabState] = useState<Tab>("overview");
-  // Tabs live in the address (/admin#artists): back/forward and refresh keep the tab.
+  // Tabs live in the address (/admin/artists): back/forward and refresh keep the tab.
   const tabRef = useRef<Tab>("overview");
   useEffect(() => { tabRef.current = tab; }, [tab]);
   const setTab = useCallback((t: Tab) => {
     if (tabRef.current === t) return;
     tabRef.current = t;
     setTabState(t);
-    setTimeout(() => pushSection({ bmaTab: t }, t === "overview" ? window.location.pathname : `#${t}`), 0);
+    setTimeout(() => pushSection({ bmaTab: t }, adminPath(t)), 0);
   }, []);
   useEffect(() => {
-    const fromHash = (): Tab => {
-      const h = window.location.hash.slice(1);
-      return (TABS as readonly string[]).includes(h) ? (h as Tab) : "overview";
-    };
-    onSectionChange(() => setTabState(fromHash()));
-    const t = setTimeout(() => setTabState(fromHash()), 0);
+    onSectionChange(() => setTabState(tabFromUrl()));
+    const t = setTimeout(() => setTabState(tabFromUrl()), 0);
     return () => { clearTimeout(t); onSectionChange(null); };
   }, []);
   const [denied, setDenied] = useState<"" | "signin" | "forbidden">("");

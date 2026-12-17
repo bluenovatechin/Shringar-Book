@@ -339,6 +339,15 @@ Client component. Fetches `GET /api/marketplace` on load. Shows hero search, art
 ### Artist Profile (`/artist/[username]`)
 Server component with `export const instant = false`. Fetches artist + services + portfolio from DB. Groups services by the artist's own groups (`groupServices()`), in their chosen order, matching the dashboard Services tab. Shows "Available" pill per service (no prices shown publicly — enquiry required). Portfolio images in a 4-col grid.
 
+### Public site
+`/` home (what it is, how it works, billing, FAQ), `/artists` marketplace search, `/help` step-by-step guides and all FAQs, `/privacy`, `/terms`, a site-wide 404. All share `_components/PublicChrome.tsx` (header, footer). FAQ text lives once in `_components/faq.ts` (home, help and FAQ data for search engines). Contact and legal name come from `NEXT_PUBLIC_SUPPORT_EMAIL` and `NEXT_PUBLIC_LEGAL_NAME` (`lib/site.ts`); `SITE.legalUpdated` must change whenever the privacy or terms text changes. `robots.ts` keeps `/dashboard`, `/admin`, `/api` out of search; `sitemap.ts` lists public pages.
+
+### Addresses
+No `#` in app addresses: `/dashboard/calendar`, `/dashboard/clients`, `/dashboard/helpers`, `/admin/artists`, `/admin/settings` … One optional catch-all route per app (`dashboard/[[...section]]`, `admin/[[...tab]]`) renders `DashboardApp.tsx` / `AdminApp.tsx`; screens change with `history.pushState`, no reload. Mapping in `lib/appPaths.ts`. Old `#section` links are rewritten to the path. The only `#` left is the support-view key (`/admin/support#token=…`), on purpose: a hash never reaches servers or logs.
+
+### Security headers
+`next.config.ts`: Content-Security-Policy (only this site's scripts, images, connections; no framing), HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP; `poweredByHeader: false`. Scripts allow `'unsafe-inline'` because pages are prerendered (nonces would make every page dynamic).
+
 ### Booking Form (`/book/[username]`)
 Client component wrapped in `<Suspense>`. The form itself is `src/app/_components/BookingEnquiryForm.tsx`: client name/phone/email, city, venue, occasion, occasion dates, events (name + date), bride/sider counts, services needed, notes. The public page submits it to `POST /api/enquiries` (no auth). The dashboard's **New booking** / **New occasion** (`_components/NewBookingForm.tsx`) uses the same form: it saves the booking with `POST /api/bookings`, then each event with `POST /api/events`. Change the form in one place and both follow.
 

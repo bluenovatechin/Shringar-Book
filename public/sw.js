@@ -8,7 +8,7 @@
  * - Pages   → network first; the last copy is used only when offline;
  *             a page never visited shows /offline.html.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `shringar-static-${VERSION}`;
 const PAGE_CACHE = `shringar-pages-${VERSION}`;
 const OFFLINE_URL = "/offline.html";

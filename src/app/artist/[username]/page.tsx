@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { MapPin, Sparkles, Calendar, Clock, Star } from "lucide-react";
@@ -6,6 +7,24 @@ import { groupServices } from "@/lib/serviceGroups";
 import { currentUsername } from "@/lib/username";
 
 export const instant = false;
+
+/** Tab title and link preview: the artist's name, city and a line from their bio. */
+export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
+  const { username } = await params;
+  const a = await prisma.artistProfile.findUnique({
+    where: { username: username.toLowerCase() },
+    select: { displayName: true, username: true, city: true, bio: true, profileImage: true, isPublished: true },
+  });
+  if (!a?.isPublished) return { title: "Artist", robots: { index: false } };
+  const title = a.city ? `${a.displayName}, ${a.city}` : a.displayName;
+  const description = (a.bio?.trim() || `See ${a.displayName}'s services and photos, and send your event dates.`).slice(0, 160);
+  return {
+    title,
+    description,
+    alternates: { canonical: `/artist/${a.username}` },
+    openGraph: { title, description, ...(a.profileImage ? { images: [a.profileImage] } : {}) },
+  };
+}
 export default async function PublicArtistProfilePage({
   params,
 }: {

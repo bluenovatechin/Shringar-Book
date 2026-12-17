@@ -1,6 +1,33 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV === "development";
+
+/**
+ * Content-Security-Policy: the browser only runs scripts, loads images and sends
+ * forms to this site. Blocks scripts injected from other sites, the page being shown
+ * inside another site, and plugins. 'unsafe-inline' is needed by Next.js on cached
+ * (prerendered) pages; see node_modules/next/dist/docs/app/guides/content-security-policy.md.
+ * Development also needs 'unsafe-eval' and the hot-reload websocket.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' blob: data:",
+  "font-src 'self'",
+  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
 const nextConfig: NextConfig = {
+  // Don't advertise the framework in every response.
+  poweredByHeader: false,
   /* config options here */
   cacheComponents: true,
   // Shown at the bottom of the More screen, e.g. "v0.1.0 · 3f2a9c1", to tell which build someone is on.
@@ -14,9 +41,17 @@ const nextConfig: NextConfig = {
         // Basic protection for every page.
         source: "/(.*)",
         headers: [
+          { key: "Content-Security-Policy", value: csp },
+          // HTTPS only, for two years, on this domain and its subdomains.
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // The app never needs these, so no page (or injected script) can ask for them.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+          // Pages opened from here can't reach back into this tab (the support view opens a new tab).
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "X-DNS-Prefetch-Control", value: "on" },
         ],
       },
       {

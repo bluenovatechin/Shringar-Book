@@ -23,6 +23,7 @@ import SetupChecklist from "./_components/SetupChecklist";
 import AccountNotices from "./_components/AccountNotices";
 import { WELCOME_LATER_KEY } from "./_lib/onboarding";
 import { onSectionChange, pushSection, useBackToClose } from "@/lib/backStack";
+import { dashboardPath, dashboardSectionFromUrl } from "@/lib/appPaths";
 import {
   api, bookingFormLink, errMsg, fmt, fmtDay, fmtMoney, shareBookingForm, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, Segmented, Select, Switch, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
@@ -36,11 +37,13 @@ async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T |
 }
 
 // --- Main Component -----------------------------------------------------------
-const ALL_SECTIONS: NavSection[] = ["home", "calendar", "clients", "more", "services", "collaborations", "profile", "errors"];
-/** The section in the address (/dashboard#clients), so back/forward and refresh keep the screen. */
-function sectionFromHash(): NavSection {
-  const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
-  return (ALL_SECTIONS as string[]).includes(h) ? (h as NavSection) : "home";
+/** The section in the address (/dashboard/clients), so back/forward and refresh keep the screen. */
+function sectionFromUrl(): NavSection {
+  if (typeof window === "undefined") return "home";
+  const { section, known } = dashboardSectionFromUrl(window.location);
+  // Old #links and unknown addresses: show the clean address for the screen we open.
+  if (!known) window.history.replaceState(window.history.state, "", dashboardPath(section) + window.location.search);
+  return section;
 }
 const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
   ["home", "Home", Home],
@@ -157,7 +160,7 @@ function ArtistDashboardInner() {
     (async () => {
       if (!(await hasTabToken())) { if (!cancelled) goToLogin(); return; }
       if (cancelled) return;
-      setNav(sectionFromHash());
+      setNav(sectionFromUrl());
       void loadAll();
     })();
     return () => { cancelled = true; };
@@ -233,7 +236,7 @@ function ArtistDashboardInner() {
 
   // Back/forward between sections (when no sheet is open to close first).
   useEffect(() => {
-    onSectionChange(() => { setNav(sectionFromHash()); setIntent(null); setShowNotifs(false); });
+    onSectionChange(() => { setNav(sectionFromUrl()); setIntent(null); setShowNotifs(false); });
     return () => onSectionChange(null);
   }, []);
   useBackToClose(showNotifs, () => setShowNotifs(false));
@@ -272,7 +275,7 @@ function ArtistDashboardInner() {
     if (section === nav) return;
     setNav(section);
     // Each section is a back step. After this tick, so a sheet closing now removes its own step first.
-    const url = section === "home" ? window.location.pathname + window.location.search : `#${section}`;
+    const url = dashboardPath(section);
     setTimeout(() => pushSection({ bmaNav: section }, url), 0);
   }
 

@@ -72,10 +72,10 @@ function BookingFormContent() {
             The artist will review your dates and get back to you shortly.
           </p>
           <Link
-            href="/"
+            href="/artists"
             className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#6b0f2b] px-6 py-2.5 text-sm font-medium text-white transition hover:bg-[#4a081c]"
           >
-            Back to Marketplace
+            See other artists
           </Link>
         </div>
       </div>
@@ -105,12 +105,17 @@ function BookingFormContent() {
         {closedReason ? (
           <div role="status" className="px-5 py-8 text-center sm:px-7">
             <p className="text-base font-semibold text-stone-900">{closedReason}</p>
-            <Link href="/" className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-stone-300 px-5 text-sm font-medium text-stone-700 hover:bg-stone-50">
+            <Link href="/artists" className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg border border-stone-300 px-5 text-sm font-medium text-stone-700 hover:bg-stone-50">
               See other artists
             </Link>
           </div>
         ) : (
-          <BookingEnquiryForm submitLabel="Send Booking Enquiry" busyLabel="Submitting..." onSubmit={send} />
+          <>
+            <BookingEnquiryForm submitLabel="Send Booking Enquiry" busyLabel="Submitting..." onSubmit={send} />
+            <p className="px-5 pb-6 text-center text-xs text-stone-500 sm:px-7">
+              Your details go only to this artist. See our <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link> and <Link href="/terms" className="underline underline-offset-2">terms</Link>.
+            </p>
+          </>
         )}
       </div>
     </div>

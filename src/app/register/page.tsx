@@ -159,14 +159,17 @@ export default function RegisterPage() {
             disabled={loading}
             className="w-full min-h-12 rounded-xl bg-[#6b0f2b] py-2.5 text-base font-semibold text-white transition hover:bg-[#4a081c] disabled:opacity-50"
           >
-            {loading ? "Creating account..." : "Register Free"}
+            {loading ? "Creating account..." : "Create free account"}
           </button>
+          <p className="text-center text-xs text-stone-500">
+            By creating an account you agree to the <Link href="/terms" className="underline underline-offset-2">terms of use</Link> and <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
+          </p>
         </form>
 
         <p className="mt-6 text-center text-sm text-stone-600">
           Already have an account?{" "}
           <Link href="/login" className="font-semibold text-[#6b0f2b] hover:underline">
-            Sign in
+            Log in
           </Link>
         </p>
       </div>
