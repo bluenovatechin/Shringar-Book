@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
   MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug,
+  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug, Compass, Share2,
 } from "lucide-react";
 import { categoryOf, cleanCategory, groupServices, sameCategory } from "@/lib/serviceGroups";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
@@ -17,11 +17,16 @@ import CalendarTab from "./_components/CalendarTab";
 import InstallApp from "./_components/InstallApp";
 import ProfilePhotos from "./_components/ProfilePhotos";
 import ErrorsTab from "./_components/ErrorsTab";
+import Tour from "./_components/Tour";
+import SetupChecklist from "./_components/SetupChecklist";
+import { WELCOME_LATER_KEY } from "./_lib/onboarding";
+import { onSectionChange, pushSection, useBackToClose } from "@/lib/backStack";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, SectionTitle, Segmented, Select, Switch, Textarea, useUnsavedGuard,
+  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, SectionTitle, Segmented, Select, Switch, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
   type InvoiceRecord, type NavSection, type Notification, type Profile, type ServiceItem,
 } from "./_lib/ui";
+import { useUsernameCheck } from "./_lib/useUsernameCheck";
 
 /** Safely parse JSON — returns null on empty body or parse error */
 async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T | null> {
@@ -29,6 +34,12 @@ async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T |
 }
 
 // --- Main Component -----------------------------------------------------------
+const ALL_SECTIONS: NavSection[] = ["home", "calendar", "clients", "more", "services", "collaborations", "billing", "profile", "errors"];
+/** The section in the address (/dashboard#clients), so back/forward and refresh keep the screen. */
+function sectionFromHash(): NavSection {
+  const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
+  return (ALL_SECTIONS as string[]).includes(h) ? (h as NavSection) : "home";
+}
 const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
   ["home", "Home", Home],
   ["calendar", "Calendar", Calendar],
@@ -78,6 +89,10 @@ function ArtistDashboardInner() {
     return new Date(n.getFullYear(), n.getMonth(), 1);
   });
   const loadingRef = useRef(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  /** Set by a Home quick action so the next section opens ready to use. */
+  const [intent, setIntent] = useState<"block" | "invoice" | null>(null);
+  const firstRunChecked = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -141,7 +156,9 @@ function ArtistDashboardInner() {
     let cancelled = false;
     (async () => {
       if (!(await hasTabToken())) { if (!cancelled) goToLogin(); return; }
-      if (!cancelled) void loadAll();
+      if (cancelled) return;
+      setNav(sectionFromHash());
+      void loadAll();
     })();
     return () => { cancelled = true; };
   }, [loadAll, goToLogin]);
@@ -177,6 +194,50 @@ function ArtistDashboardInner() {
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
   }, [loadAll]);
 
+  // First visit: unfinished setup opens /welcome (unless "Finish later" was picked in this tab),
+  // and the tour runs once. A read-only support view never gets either.
+  useEffect(() => {
+    if (!profile || supportView || firstRunChecked.current) return;
+    firstRunChecked.current = true;
+    // Only a definite null means "not done". A missing field (an out-of-date server) must never
+    // send an artist who is already set up back to setup.
+    if (profile.onboardedAt === null && sessionStorage.getItem(WELCOME_LATER_KEY) !== "1") { router.replace("/welcome"); return; }
+    if (profile.tourDoneAt === null) {
+      const t = setTimeout(() => { setNav("home"); setTourOpen(true); }, 400);
+      return () => clearTimeout(t);
+    }
+  }, [profile, supportView, router]);
+
+  const endTour = useCallback(() => {
+    setTourOpen(false);
+    if (profile && profile.tourDoneAt === null) {
+      setProfile((p) => (p ? { ...p, tourDoneAt: new Date().toISOString() } : p));
+      void api("/api/onboarding", "PATCH", { tourDone: true });
+    }
+  }, [profile]);
+
+  function quickAction(action: "block" | "invoice") {
+    if (action === "block") {
+      const n = new Date();
+      setCalMonth(new Date(n.getFullYear(), n.getMonth(), 1));
+      go("calendar", "block");
+    } else {
+      go("billing", "invoice");
+    }
+  }
+
+  function startTour() {
+    go("home");
+    setTimeout(() => setTourOpen(true), 150);
+  }
+
+  // Back/forward between sections (when no sheet is open to close first).
+  useEffect(() => {
+    onSectionChange(() => { setNav(sectionFromHash()); setIntent(null); setShowNotifs(false); });
+    return () => onSectionChange(null);
+  }, []);
+  useBackToClose(showNotifs, () => setShowNotifs(false));
+
   const openBooking = useCallback((bookingId: string) => setSheet({ bookingId }), []);
   const closeSheet = useCallback(() => setSheet(null), []);
   const closeHelperSheet = useCallback(() => setHelperSheet(null), []);
@@ -204,10 +265,15 @@ function ArtistDashboardInner() {
     }
   }
 
-  function go(section: NavSection) {
-    setNav(section);
+  function go(section: NavSection, withIntent: "block" | "invoice" | null = null) {
+    setIntent(withIntent);
     setShowNotifs(false);
     window.scrollTo({ top: 0 });
+    if (section === nav) return;
+    setNav(section);
+    // Each section is a back step. After this tick, so a sheet closing now removes its own step first.
+    const url = section === "home" ? window.location.pathname + window.location.search : `#${section}`;
+    setTimeout(() => pushSection({ bmaNav: section }, url), 0);
   }
 
   if (!profile && loadError && !loading) {
@@ -251,7 +317,7 @@ function ArtistDashboardInner() {
             const active = nav === k || (k === "home" && nav === "more");
             const badge = k === "collaborations" ? pendingInvites : 0;
             return (
-              <button key={k} onClick={() => go(k)} title={label} aria-current={active ? "page" : undefined}
+              <button key={k} data-tour={`nav-${k}`} onClick={() => go(k)} title={label} aria-current={active ? "page" : undefined}
                 className={`relative flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-semibold transition lg:flex-row lg:gap-3 lg:px-3 lg:text-sm ${active ? "bg-white/15 text-white" : "text-amber-100/70 hover:bg-white/10 hover:text-white"}`}>
                 <Icon className="h-5 w-5 shrink-0" />
                 <span className="lg:flex-1 lg:text-left">{label}</span>
@@ -269,6 +335,12 @@ function ArtistDashboardInner() {
               <p className="truncate text-xs text-amber-100/70">@{profile.username}</p>
             </div>
           </div>
+          {!supportView && (
+            <button onClick={startTour} title="A quick tour of the app"
+              className="flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold text-amber-100/70 hover:bg-white/10 hover:text-white lg:flex-row lg:gap-3 lg:px-3 lg:text-sm">
+              <Compass className="h-5 w-5" /><span>Take the tour</span>
+            </button>
+          )}
           <button onClick={() => window.open("/login", "_blank", "noopener")} title="Log in another account (new tab)"
             className="flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold text-amber-100/70 hover:bg-white/10 hover:text-white lg:flex-row lg:gap-3 lg:px-3 lg:text-sm">
             <UserPlus className="h-5 w-5" /><span>Add account</span>
@@ -335,21 +407,22 @@ function ArtistDashboardInner() {
               <span><strong>You&apos;re offline.</strong> You can look around, but changes won&apos;t save until you&apos;re back online.</span>
             </div>
           )}
+          {nav === "home" && !supportView && <SetupChecklist profile={profile} services={services} onGo={go} />}
           {nav === "home" && (
             <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}
-              openBooking={openBooking} openHelperJob={setHelperSheet} />
+              openBooking={openBooking} openHelperJob={setHelperSheet} onQuickAction={quickAction} />
           )}
-          {nav === "calendar" && <CalendarTab calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
+          {nav === "calendar" && <CalendarTab startOnToday={intent === "block"} calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
           {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
           {nav === "more" && (
-            <MoreMenu profile={profile} pendingInvites={pendingInvites} isOwner={isOwner} onGo={go} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} />
+            <MoreMenu profile={profile} pendingInvites={pendingInvites} isOwner={isOwner} onGo={go} onTour={supportView ? undefined : startTour} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} showToast={showToast} />
           )}
           {nav !== "more" && MORE_SECTIONS.includes(nav) && (
             <button onClick={() => go("more")} className="-mt-1 flex min-h-9 items-center gap-1 text-sm font-semibold text-[#6b0f2b] md:hidden"><ChevronLeft className="h-4 w-4" />More</button>
           )}
           {nav === "services" && <ServicesTab services={services} categoryOrder={profile.serviceCategoryOrder ?? []} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
-          {nav === "billing" && <BillingTab invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "billing" && <BillingTab startCreating={intent === "invoice"} invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "errors" && isOwner && <ErrorsTab showToast={showToast} />}
         </main>
@@ -362,7 +435,7 @@ function ArtistDashboardInner() {
             const active = activeBottom === k;
             const badge = k === "more" && pendingInvites > 0 ? pendingInvites : 0;
             return (
-              <button key={k} onClick={() => go(k)} aria-current={active ? "page" : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : "text-stone-500"}`}>
+              <button key={k} data-tour={`nav-${k}`} onClick={() => go(k)} aria-current={active ? "page" : undefined} className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : "text-stone-500"}`}>
                 <span className={`flex h-8 w-14 items-center justify-center rounded-full transition ${active ? "bg-[#6b0f2b]/10" : ""}`}><Icon className="h-5 w-5" /></span>
                 {label}
                 {badge > 0 && <span className="absolute top-2 right-[calc(50%-1.5rem)] h-4 min-w-4 rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{badge}</span>}
@@ -379,80 +452,131 @@ function ArtistDashboardInner() {
       {sheetJob && (
         <HelperJobSheet key={sheetJob.key} job={sheetJob} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} onClose={closeHelperSheet} />
       )}
+      {tourOpen && <Tour onDone={endTour} />}
     </div>
   );
 }
 
 // --- MORE MENU ----------------------------------------------------------------
-function MoreMenu({ profile, pendingInvites, isOwner, onGo, onAddAccount, onLogout }: {
-  profile: Profile; pendingInvites: number; isOwner: boolean; onGo: (s: NavSection) => void; onAddAccount: () => void; onLogout: () => void;
+function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount, onLogout, showToast }: {
+  profile: Profile; pendingInvites: number; isOwner: boolean; onGo: (s: NavSection) => void; onTour?: () => void;
+  onAddAccount: () => void; onLogout: () => void; showToast: (m: string) => void;
 }) {
-  const items: { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number }[] = [
+  type Item = { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number };
+  const business: Item[] = [
     { key: "services", label: "My services & prices", hint: "What you offer and your rates", icon: Briefcase },
     { key: "billing", label: "All bills & payments", hint: "Every invoice in one list", icon: IndianRupee },
     { key: "collaborations", label: "Helpers", hint: "Invitations you sent and received", icon: Users, badge: pendingInvites },
-    { key: "profile", label: "Profile & password", hint: "Photos, public profile, security", icon: UserCog },
+  ];
+  const account: Item[] = [
+    { key: "profile", label: "Profile & password", hint: "Photos, public profile, username, security", icon: UserCog },
     ...(isOwner ? [{ key: "errors" as NavSection, label: "App errors", hint: "Problems artists ran into (owner only)", icon: Bug }] : []),
   ];
+  const bookingUrl = typeof window !== "undefined" ? `${window.location.origin}/book/${profile.username}` : `/book/${profile.username}`;
+
+  async function shareLink() {
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ title: profile.displayName, text: "Book me for your function:", url: bookingUrl }); return; }
+      catch (err) { if ((err as Error)?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(bookingUrl); showToast("Booking link copied"); }
+    catch { showToast(bookingUrl); }
+  }
+
+  const row = (it: Item) => (
+    <li key={it.key}>
+      <button onClick={() => onGo(it.key)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
+        <it.icon className="h-5 w-5 shrink-0 text-[#6b0f2b]" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-stone-900">{it.label}</span>
+          <span className="block truncate text-xs text-stone-500">{it.hint}</span>
+        </span>
+        {!!it.badge && <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">{it.badge}</span>}
+        <ChevronRight className="h-5 w-5 text-stone-300" />
+      </button>
+    </li>
+  );
+  const groupTitle = (t: string) => <h2 className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-stone-500">{t}</h2>;
+  const version = process.env.NEXT_PUBLIC_APP_VERSION;
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-2xl bg-white border border-stone-200 p-4">
-        {profile.profileImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={profile.profileImage} alt="" className="h-12 w-12 rounded-full object-cover" />
-        ) : (
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-lg font-bold text-[#6b0f2b]">{profile.displayName[0]?.toUpperCase()}</div>
-        )}
-        <div className="min-w-0">
-          <p className="truncate font-bold text-stone-900">{profile.displayName}</p>
-          <p className="truncate text-xs text-stone-500">@{profile.username} · {profile.user.phone}</p>
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-stone-200 bg-white p-4">
+        <div className="flex items-center gap-3">
+          {profile.profileImage ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={profile.profileImage} alt="" className="h-12 w-12 rounded-full object-cover" />
+          ) : (
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-lg font-bold text-[#6b0f2b]">{profile.displayName[0]?.toUpperCase()}</div>
+          )}
+          <div className="min-w-0">
+            <p className="truncate font-bold text-stone-900">{profile.displayName}</p>
+            <p className="truncate text-xs text-stone-500">@{profile.username} · {profile.user.phone}</p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {profile.isPublished ? (
+            <Link href={`/artist/${profile.username}`} target="_blank"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 text-sm font-semibold text-stone-700 active:bg-stone-50">
+              <ExternalLink className="h-4 w-4" />Public page
+            </Link>
+          ) : (
+            <button onClick={() => onGo("profile")}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 text-sm font-semibold text-stone-700 active:bg-stone-50">
+              <Eye className="h-4 w-4" />Go public
+            </button>
+          )}
+          <button onClick={() => void shareLink()}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#6b0f2b] text-sm font-semibold text-white active:bg-[#4a081c]">
+            <Share2 className="h-4 w-4" />Share link
+          </button>
         </div>
       </div>
-      <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
-        {items.map((it) => (
-          <li key={it.key}>
-            <button onClick={() => onGo(it.key)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
-              <it.icon className="h-5 w-5 text-[#6b0f2b]" />
+
+      <section>
+        {groupTitle("Your business")}
+        <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">{business.map(row)}</ul>
+      </section>
+
+      <section>
+        {groupTitle("Account & app")}
+        <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
+          {account.map(row)}
+          {onTour && (
+            <li>
+              <button onClick={onTour} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
+                <Compass className="h-5 w-5 shrink-0 text-[#6b0f2b]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-stone-900">Take the tour</span>
+                  <span className="block text-xs text-stone-500">A quick look at where everything is</span>
+                </span>
+              </button>
+            </li>
+          )}
+          <li className="empty:hidden"><InstallApp /></li>
+          <li>
+            <button onClick={onAddAccount} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
+              <UserPlus className="h-5 w-5 shrink-0 text-stone-500" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-stone-900">{it.label}</span>
-                <span className="block truncate text-xs text-stone-500">{it.hint}</span>
+                <span className="block text-[15px] font-semibold text-stone-900">Log in another account</span>
+                <span className="block text-xs text-stone-500">Opens a new tab. This one stays logged in.</span>
               </span>
-              {!!it.badge && <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">{it.badge}</span>}
-              <ChevronRight className="h-5 w-5 text-stone-300" />
             </button>
           </li>
-        ))}
-      </ul>
-      <ul className="overflow-hidden rounded-2xl border border-stone-200 bg-white divide-y divide-stone-100">
-        <li className="empty:hidden"><InstallApp /></li>
-        {profile.isPublished && (
           <li>
-            <Link href={`/artist/${profile.username}`} target="_blank" className="flex items-center gap-3 px-4 py-3.5 active:bg-stone-50">
-              <ExternalLink className="h-5 w-5 text-stone-500" /><span className="flex-1 text-[15px] font-semibold text-stone-900">View my public page</span>
-            </Link>
+            <button onClick={onLogout} className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-red-600 active:bg-red-50">
+              <LogOut className="h-5 w-5 shrink-0" /><span className="text-[15px] font-semibold">Log out of this tab</span>
+            </button>
           </li>
-        )}
-        <li>
-          <button onClick={onAddAccount} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
-            <UserPlus className="h-5 w-5 text-stone-500" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-semibold text-stone-900">Log in another account</span>
-              <span className="block text-xs text-stone-500">Opens a new tab — this one stays logged in</span>
-            </span>
-          </button>
-        </li>
-        <li>
-          <button onClick={onLogout} className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-red-600 active:bg-red-50">
-            <LogOut className="h-5 w-5" /><span className="text-[15px] font-semibold">Log out of this tab</span>
-          </button>
-        </li>
-      </ul>
+        </ul>
+      </section>
+
+      <p className="pb-2 text-center text-[11px] text-stone-400">Shringar Book{version ? ` · v${version}` : ""}</p>
     </div>
   );
 }
 
 // --- SERVICES TAB -------------------------------------------------------------
-const PRICING_UNITS = ["per person", "per hand", "per figure", "per event", "per hour"];
 
 const NEW_GROUP = "__new_group__";
 
@@ -987,8 +1111,8 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
 }
 
 // --- BILLING TAB --------------------------------------------------------------
-function BillingTab({ invoices, bookings, profile, showToast, reload }: { invoices: InvoiceRecord[]; bookings: BookingItem[]; profile: Profile; showToast: (m: string) => void; reload: () => void; }) {
-  const [showCreate, setShowCreate] = useState(false);
+function BillingTab({ invoices, bookings, profile, showToast, reload, startCreating = false }: { invoices: InvoiceRecord[]; bookings: BookingItem[]; profile: Profile; showToast: (m: string) => void; reload: () => void; startCreating?: boolean }) {
+  const [showCreate, setShowCreate] = useState(startCreating);
   const [selBookingId, setSelBookingId] = useState("");
   const [source, setSource] = useState<"people" | "manual">("people");
   const [manualItems, setManualItems] = useState([{ serviceName: "", artistName: profile.displayName, participant: "", quantity: 1, unitPrice: 0 }]);
@@ -998,6 +1122,7 @@ function BillingTab({ invoices, bookings, profile, showToast, reload }: { invoic
   const [payForm, setPayForm] = useState({ amount: "", method: "CASH", reference: "", notes: "", paymentDate: todayKey() });
   const [payFor, setPayFor] = useState<string | null>(null);
   const [waMsg, setWaMsg] = useState<{ message: string; url: string } | null>(null);
+  useBackToClose(!!waMsg, () => setWaMsg(null));
   const [saving, setSaving] = useState(false);
 
   async function createInvoice(e: React.FormEvent) {
@@ -1292,10 +1417,7 @@ function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToas
                 <dt className={labelCls}>Email</dt>
                 <dd className="min-w-0 break-all font-medium text-stone-800">{profile.user.email}</dd>
               </div>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-3">
-                <dt className={labelCls}>Username</dt>
-                <dd className="font-medium text-stone-800">@{profile.username}</dd>
-              </div>
+              <UsernameRow username={profile.username} showToast={showToast} reload={reload} />
               <PhoneRow phone={profile.user.phone} showToast={showToast} reload={reload} />
             </dl>
           </ProfileSection>
@@ -1322,6 +1444,78 @@ function ProfileSection({ title, note, children }: { title: string; note?: strin
       {note && <p className="mt-0.5 text-xs text-stone-500">{note}</p>}
       <div className="mt-4 space-y-4">{children}</div>
     </Card>
+  );
+}
+
+/** Change the username. Old links keep working: they redirect to the new name. */
+function UsernameRow({ username, showToast, reload }: { username: string; showToast: (m: string) => void; reload: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const { value, setValue, check, reset } = useUsernameCheck(username);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useUnsavedGuard(editing && value !== "");
+
+  function close() {
+    reset();
+    setEditing(false);
+    setError("");
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || check.state !== "ok") return;
+    setBusy(true);
+    setError("");
+    const r = await api<{ username: string }>("/api/auth/username", "POST", { username: value });
+    setBusy(false);
+    if (!r.ok) { setError(errMsg(r, "Could not change your username")); return; }
+    showToast(`Your username is now @${r.data?.username ?? value}`);
+    close();
+    reload();
+  }
+
+  const origin = typeof window !== "undefined" ? window.location.host : "";
+  return (
+    <div className="py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <dt className={labelCls}>Username</dt>
+        <dd className="flex items-center gap-2 font-medium text-stone-800">
+          @{username}
+          {!editing && <Btn size="sm" variant="subtle" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Change</Btn>}
+        </dd>
+      </div>
+      {editing && (
+        <form onSubmit={save} className="mt-3 max-w-sm space-y-3 rounded-xl bg-stone-50 p-3 sm:p-4">
+          <label className="block space-y-1">
+            <span className={labelCls}>New username</span>
+            <span className="relative block">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">@</span>
+              <input autoFocus value={value} onChange={(e) => { setValue(e.target.value); setError(""); }} placeholder={username}
+                autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" maxLength={24}
+                aria-invalid={check.state === "bad"} aria-describedby="username-status" className={`${fieldCls} pl-8`} />
+            </span>
+          </label>
+          <p id="username-status" aria-live="polite" className="min-h-5 text-xs">
+            {check.state === "checking" && <span className="text-stone-500">Checking…</span>}
+            {check.state === "ok" && <span className="font-semibold text-emerald-700">✓ @{value} is available</span>}
+            {check.state === "bad" && <span className="text-red-600">{check.reason}</span>}
+            {check.state === "idle" && <span className="text-stone-500">Lowercase letters, numbers, - and _ only.</span>}
+          </p>
+          {check.state === "ok" && (
+            <p className="text-xs text-stone-600">
+              Your booking link becomes <span className="break-all font-semibold text-stone-800">{origin}/book/{value}</span>.
+              Links with @{username} keep working and open your new page.
+            </p>
+          )}
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+          <div className="flex gap-2">
+            <Btn type="submit" disabled={busy || check.state !== "ok"}>{busy ? "Saving…" : "Save username"}</Btn>
+            <Btn type="button" variant="ghost" onClick={close}>Cancel</Btn>
+          </div>
+          <p className="text-[11px] text-stone-400">You can change it twice in 14 days.</p>
+        </form>
+      )}
+    </div>
   );
 }
 

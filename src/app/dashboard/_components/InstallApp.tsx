@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 import { clearInstallPrompt, getInstallPrompt, onInstallChange, startInstallCapture } from "@/lib/installPrompt";
+import { useBackToClose } from "@/lib/backStack";
 
 /**
  * "Install app" — Android/Chrome/Edge get the real install prompt; iPhone/iPad
@@ -37,6 +38,7 @@ export function useInstallState() {
 export default function InstallApp({ variant = "row" }: { variant?: "row" | "sidebar" }) {
   const { canPrompt, ios, installed } = useInstallState();
   const [showIosHelp, setShowIosHelp] = useState(false);
+  useBackToClose(showIosHelp, () => setShowIosHelp(false));
 
   if (installed || (!canPrompt && !ios)) return null;
 

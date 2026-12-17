@@ -6,6 +6,7 @@ import {
   Phone, Plus, Send, Trash2, UserPlus, X,
 } from "lucide-react";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
+import { useBackToClose } from "@/lib/backStack";
 import PeopleServices from "./PeopleServices";
 import StatusPanel from "./StatusPanel";
 import ReminderSheet from "./ReminderSheet";
@@ -153,6 +154,7 @@ export default function BookingSheet({
   b: BookingItem; services: ServiceItem[]; myArtistId: string; artistName: string; sentInvites: CollabItem[];
   showToast: (m: string) => void; reload: () => void; onClose: () => void; initialSection?: Section;
 }) {
+  useBackToClose(true, onClose);
   const [section, setSection] = useState<Section>(initialSection);
   const [quotes, setQuotes] = useState<Quotation[]>([]);
   const [quotesVersion, setQuotesVersion] = useState(0);

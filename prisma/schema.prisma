@@ -153,6 +153,11 @@ model ArtistProfile {
   showPhonePublic      Boolean  @default(false)
   /// The artist's own order for their service groups (category names). Groups not listed follow, oldest first.
   serviceCategoryOrder String[] @default([])
+  /// First-run setup (/welcome): the step reached, and when it was finished or skipped. Null = not done yet.
+  onboardingStep       Int       @default(0)
+  onboardedAt          DateTime?
+  /// When the dashboard tour was finished or skipped. Null = show it on the next dashboard visit.
+  tourDoneAt           DateTime?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -167,6 +172,18 @@ model ArtistProfile {
   serviceRecords     ServiceExecutionRecord[]
   quotations         Quotation[]
   invoices           Invoice[]
+  usernameAliases    UsernameAlias[]
+}
+
+/// An artist's earlier usernames. Old /artist/... and /book/... links redirect
+/// to the current username, and no one else can take these names.
+model UsernameAlias {
+  username  String        @id
+  artistId  String
+  artist    ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@index([artistId, createdAt])
 }
 
 /// No longer used: artists name their own service groups (ArtistService.category).

@@ -442,8 +442,11 @@ These are planned but not implemented. Build in this order:
 
 | Rule | Implementation |
 |---|---|
-| BR-001: Unique username | Unique constraint on `ArtistProfile.username`; checked during registration |
+| BR-001: Unique username | Unique on `ArtistProfile.username`; registration and changes also refuse other artists' old names (`UsernameAlias`). Rules in `src/lib/username.ts` |
+| BR-001a: Username can change | `POST /api/auth/username` (live check: `GET ?u=`). Max 2 changes per 14 days. Everything links by artist id, so the new name shows everywhere at once; `@old` in past notifications is rewritten. The last 5 old names stay as aliases: `/artist/old` and `/book/old` redirect, and enquiries/helper invites resolve them. Issued invoice lines keep the artist name they were made with |
 | BR-002: No admin approval needed | Artists are ACTIVE immediately after registration |
+| BR-002a: First-run setup | After sign-up → `/welcome`: 5 skippable steps (name & username, logo & photos, about, services, go live), each saved on Next; resumes at `ArtistProfile.onboardingStep`. "Finish later" skips it for that tab; it reopens on the next login until `onboardedAt` is set. Username changes during setup don't count toward the limit. Marketplace visibility can only be turned on there once the artist has a photo and a service. API: `PATCH /api/onboarding` |
+| BR-002b: Dashboard tour & checklist | Tour (`_components/Tour.tsx`) runs once when `tourDoneAt` is null; stops are picked by which `data-tour` targets are visible, so phones and desktops each get their own. "Take the tour" in the side menu / More replays it. Home shows a "Finish your profile" checklist until complete (can be hidden per device). Artists who existed before this were marked done by `scripts/backfill-onboarding.mjs` |
 | BR-003: Artist owns their clients | `Client.artistId` enforced on every query |
 | BR-004: Helpers must be registered artists | Invitation looks up `ArtistProfile.username`; 404 if not found |
 | BR-007: Helpers only see assigned events | Service records API checks `HelperInvitation.status = ACCEPTED` |

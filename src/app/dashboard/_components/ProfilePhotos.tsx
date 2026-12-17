@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImagePlus, Loader2, Star, Trash2, X, ZoomIn } from "lucide-react";
 import { authFetch } from "@/lib/session";
+import { useBackToClose } from "@/lib/backStack";
 import { shrinkPhoto } from "@/lib/imageResize";
 import { api, errMsg, Card } from "../_lib/ui";
 
@@ -21,6 +22,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
   const fileRef = useRef<HTMLInputElement>(null);
   const logoFileRef = useRef<HTMLInputElement>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  useBackToClose(!!cropSrc, () => setCropSrc(null));
   const [cropZoom, setCropZoom] = useState(1);
   const [cropOffset, setCropOffset] = useState({ x: 0, y: 0 });
   const dragStart = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);

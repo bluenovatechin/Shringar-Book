@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Bell, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, UsersRound, XCircle } from "lucide-react";
+import { Bell, CalendarX, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, ReceiptIndianRupee, Share2, UsersRound, XCircle } from "lucide-react";
 import NewBookingForm from "./NewBookingForm";
 import ReminderSheet, { bookingBalance } from "./ReminderSheet";
 import type { HelperJob } from "./HelperJobSheet";
@@ -48,11 +48,13 @@ function DateBlock({ date, tone }: { date?: string; tone: "green" | "amber" | "v
 }
 
 export default function HomeTab({
-  profile, bookings, collabs, bookingUrl, showToast, reload, openBooking, openHelperJob,
+  profile, bookings, collabs, bookingUrl, showToast, reload, openBooking, openHelperJob, onQuickAction,
 }: {
   profile: Profile; bookings: BookingItem[]; collabs: CollabData; bookingUrl: string;
   showToast: (m: string) => void; reload: () => void;
   openBooking: (id: string) => void; openHelperJob: (key: string) => void;
+  /** Quick actions that open another section ready to use. */
+  onQuickAction: (action: "block" | "invoice") => void;
 }) {
   const today = todayKey();
   const [filter, setFilter] = useState<Filter>("upcoming");
@@ -136,6 +138,34 @@ export default function HomeTab({
   const sameDayFor = (date: string): SameDayItem[] => collabs.sameDay.filter((s) => s.date === date.slice(0, 10));
   const shareText = `Book me for your function: ${bookingUrl}`;
 
+  async function shareLink() {
+    // Phones: the system share sheet (WhatsApp, Instagram…). Elsewhere: copy the link.
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({ title: profile.displayName, text: "Book me for your function:", url: bookingUrl }); return; }
+      catch (err) { if ((err as Error)?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(bookingUrl); showToast("Booking link copied"); }
+    catch { showToast(bookingUrl); }
+  }
+
+  const quickActions = (
+    <nav aria-label="Quick actions" className="grid grid-cols-4 gap-1 rounded-2xl border border-stone-200 bg-white px-1 py-3">
+      {([
+        { label: "New booking", icon: Plus, run: () => setCreating(true) },
+        { label: "Block date", icon: CalendarX, run: () => onQuickAction("block") },
+        { label: "Share link", icon: Share2, run: () => void shareLink() },
+        { label: "Send bill", icon: ReceiptIndianRupee, run: () => onQuickAction("invoice") },
+      ] as const).map(({ label, icon: Icon, run }) => (
+        <button key={label} onClick={run} data-tour={label === "Share link" ? "share-link" : label === "New booking" ? "new-booking" : undefined} className="group flex min-h-[4.5rem] flex-col items-center justify-start gap-1.5 rounded-xl px-1 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#6b0f2b]/[0.07] text-[#6b0f2b] transition group-hover:bg-[#6b0f2b]/[0.12] group-active:scale-95">
+            <Icon className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="text-[11px] font-semibold leading-tight text-stone-700">{label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+
   const stats = (
     <div className="grid grid-cols-3 gap-2">
       <button onClick={() => setFilter("enquiries")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-sky-300 active:scale-[0.98]">
@@ -187,7 +217,7 @@ export default function HomeTab({
   );
 
   const share = (
-    <div className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white">
+    <div data-tour="share-link" className="rounded-2xl bg-gradient-to-br from-[#6b0f2b] to-[#4a081c] p-4 text-white">
       <p className="text-sm font-bold">Get more bookings</p>
       <p className="mt-0.5 text-xs text-amber-100/80">Share your booking link on WhatsApp or Instagram.</p>
       <p className="mt-2 truncate rounded-lg bg-white/10 px-3 py-2 text-xs">{bookingUrl}</p>
@@ -206,11 +236,8 @@ export default function HomeTab({
 
   const list = (
     <div className="space-y-4">
-      {/* Search + new */}
-      <div className="flex gap-2">
-        <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" aria-label="Search bookings" className="flex-1" />
-        <Btn onClick={() => setCreating(true)} aria-label="New booking"><Plus className="h-5 w-5" /><span className="hidden sm:inline">New booking</span></Btn>
-      </div>
+      {/* New booking lives in the quick actions above. */}
+      <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search client, phone, occasion" aria-label="Search bookings" />
 
       {!q && (
         <Segmented<Filter>
@@ -288,11 +315,12 @@ export default function HomeTab({
         </div>
         <div className="space-y-5 lg:[grid-area:top]">
           {stats}
+          {quickActions}
           {invitations}
           {reminderCard}
         </div>
         <div className="lg:[grid-area:list]">{list}</div>
-        <div className="lg:[grid-area:share] lg:self-start">{share}</div>
+        <div className="hidden lg:block lg:[grid-area:share] lg:self-start">{share}</div>
       </div>
 
       {reminding && (

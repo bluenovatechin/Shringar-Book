@@ -4,6 +4,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { authFetch } from "@/lib/session";
+import { useBackToClose } from "@/lib/backStack";
 
 // ─── Unsaved-changes guard ────────────────────────────────────────────────────
 // A form with typed-but-unsaved input registers itself here. Closing a sheet
@@ -34,6 +35,8 @@ const dialogStack: HTMLElement[] = [];
 export function useDialogFocus(ref: React.RefObject<HTMLElement | null>, onEscape?: () => void) {
   const escRef = useRef(onEscape);
   useEffect(() => { escRef.current = onEscape; });
+  // The phone's back button closes the dialog (same as Esc) instead of leaving the app.
+  useBackToClose(!!onEscape, () => escRef.current?.());
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -78,6 +81,8 @@ export interface Profile {
   profileImage: string | null;
   /** The artist's own order for their service groups. */
   serviceCategoryOrder?: string[];
+  /** First-run setup and tour state; null dates = not done yet. */
+  onboardingStep?: number; onboardedAt?: string | null; tourDoneAt?: string | null;
   user: { email: string; phone: string; fullName: string; role: string };
 }
 export interface BookingEvent {
@@ -275,6 +280,9 @@ export function SubTitle({ children, action }: { children: React.ReactNode; acti
  * inset shadow so focusing never shifts the layout. 16px text on phones (stops iOS from
  * zooming into inputs), 14px from `sm` up.
  */
+/** Units a service price can be quoted in. */
+export const PRICING_UNITS = ["per person", "per hand", "per figure", "per event", "per hour"];
+
 export const fieldCls = "w-full rounded-md border border-stone-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-stone-900 placeholder:text-stone-400 outline-none! focus:outline-none! focus-visible:outline-none! focus:ring-0 transition focus:border-stone-300 focus:border-b-[#6b0f2b] focus:shadow-[inset_0_-1px_0_#6b0f2b] disabled:bg-stone-50 disabled:text-stone-500";
 
 /** Field label: small caps above the field. */
@@ -340,6 +348,7 @@ export function Select({
   label, hint, placeholder, children, className = "", triggerClassName, value, onChange, disabled, ...props
 }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string; hint?: React.ReactNode; placeholder?: string; triggerClassName?: string }) {
   const [open, setOpen] = useState(false);
+  useBackToClose(open, () => setOpen(false));
   const [active, setActive] = useState(-1);
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);

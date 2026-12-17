@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ShieldCheck, LogOut } from "lucide-react";
 import { authFetch, clearTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
+import { onSectionChange, pushSection } from "@/lib/backStack";
 import { Btn, Card, Segmented } from "../dashboard/_lib/ui";
 import ErrorsTab from "../dashboard/_components/ErrorsTab";
 import type { AdminCtx } from "./_lib/admin";
@@ -17,7 +18,25 @@ type Tab = "overview" | "artists" | "clients" | "activity" | "errors";
 
 export default function AdminPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTabState] = useState<Tab>("overview");
+  // Tabs live in the address (/admin#artists): back/forward and refresh keep the tab.
+  const tabRef = useRef<Tab>("overview");
+  useEffect(() => { tabRef.current = tab; }, [tab]);
+  const setTab = useCallback((t: Tab) => {
+    if (tabRef.current === t) return;
+    tabRef.current = t;
+    setTabState(t);
+    setTimeout(() => pushSection({ bmaTab: t }, t === "overview" ? window.location.pathname : `#${t}`), 0);
+  }, []);
+  useEffect(() => {
+    const fromHash = (): Tab => {
+      const h = window.location.hash.slice(1);
+      return (["overview", "artists", "clients", "activity", "errors"] as string[]).includes(h) ? (h as Tab) : "overview";
+    };
+    onSectionChange(() => setTabState(fromHash()));
+    const t = setTimeout(() => setTabState(fromHash()), 0);
+    return () => { clearTimeout(t); onSectionChange(null); };
+  }, []);
   const [denied, setDenied] = useState<"" | "signin" | "forbidden">("");
   const [toast, setToast] = useState("");
   const [stats, setStats] = useState<ArtistStats | null>(null);

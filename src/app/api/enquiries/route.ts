@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { currentUsername } from "@/lib/username";
 import { escapeHtml, sendBrevoEmail } from "@/lib/brevo";
 import { clientIp, jsonError, parseBody } from "@/lib/api";
 import { rateLimit } from "@/lib/rateLimit";
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
     const data = body.data;
 
     const artist = await prisma.artistProfile.findUnique({
-      where: { username: data.username.toLowerCase() },
+      where: { username: (await currentUsername(data.username)) ?? data.username.toLowerCase() },
       include: { user: { select: { id: true, email: true, fullName: true, status: true } } },
     });
     if (!artist || artist.user.status !== "ACTIVE") return jsonError("Artist not found", 404);

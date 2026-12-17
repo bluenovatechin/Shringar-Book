@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Shown at the bottom of the More screen, e.g. "v0.1.0 · 3f2a9c1", to tell which build someone is on.
+  env: {
+    NEXT_PUBLIC_APP_VERSION: [process.env.npm_package_version, process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7)].filter(Boolean).join(" · "),
+  },
   partialPrefetching: true,
   async headers() {
     return [

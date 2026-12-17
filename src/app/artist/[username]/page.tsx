@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { MapPin, Sparkles, Calendar, Clock, Star } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { groupServices } from "@/lib/serviceGroups";
+import { currentUsername } from "@/lib/username";
 
 export const instant = false;
 export default async function PublicArtistProfilePage({
@@ -29,6 +30,11 @@ export default async function PublicArtistProfilePage({
     },
   });
 
+  if (!artist) {
+    // An old username: send visitors to the artist's current page.
+    const current = await currentUsername(username);
+    if (current) redirect(`/artist/${current}`);
+  }
   if (!artist || !artist.isPublished) {
     notFound();
   }

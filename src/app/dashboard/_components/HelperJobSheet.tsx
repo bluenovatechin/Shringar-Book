@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
+import { useBackToClose } from "@/lib/backStack";
 import PeopleServices from "./PeopleServices";
 import { api, errMsg, fmtDay, fmtMoney, Badge, type CollabItem, type ServiceItem } from "../_lib/ui";
 
@@ -21,6 +22,7 @@ export default function HelperJobSheet({
   job: HelperJob; services: ServiceItem[]; myArtistId: string;
   showToast: (m: string) => void; reload: () => void; onClose: () => void;
 }) {
+  useBackToClose(true, onClose);
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";

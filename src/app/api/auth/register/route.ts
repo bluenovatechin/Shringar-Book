@@ -9,19 +9,14 @@ import { clientIp, configErrorResponse, isUniqueViolation, jsonError, parseBody 
 import { rateLimit } from "@/lib/rateLimit";
 import { logServerError } from "@/lib/errorLog";
 import { accountPhoneSchema } from "@/lib/phone";
+import { usernameAvailability, usernameSchema } from "@/lib/username";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   email: z.string().trim().toLowerCase().email().max(200),
   // Store the plain 10-digit mobile number so login works however it is typed.
   phone: accountPhoneSchema,
-  username: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(3)
-    .max(24)
-    .regex(/^[a-z0-9_-]+$/, "Username must be lowercase letters, numbers, - or _"),
+  username: usernameSchema,
   password: z.string().min(6).max(200),
   city: z.string().trim().max(100).optional(),
 });
@@ -39,8 +34,9 @@ export async function POST(req: Request) {
     const existingUser = await prisma.user.findFirst({ where: { OR: [{ email }, { phone }] } });
     if (existingUser) return jsonError("Email or mobile number is already registered", 409);
 
-    const existingUsername = await prisma.artistProfile.findUnique({ where: { username } });
-    if (existingUsername) return jsonError("Username is already taken", 409);
+    // Also refuses another artist's old username, which still redirects to them.
+    const free = await usernameAvailability(username, null);
+    if (!free.available) return jsonError(free.reason === "That username is taken" ? "Username is already taken" : free.reason, 409);
 
     const passwordHash = await bcrypt.hash(password, 10);
 

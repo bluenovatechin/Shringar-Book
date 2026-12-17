@@ -6,6 +6,7 @@ import {
   Phone, Plus, Trash2, Users, Wallet,
 } from "lucide-react";
 import { canTransition } from "@/lib/bookingStatus";
+import { useBackToClose } from "@/lib/backStack";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import PeopleServices from "./PeopleServices";
 import NewBookingForm from "./NewBookingForm";
@@ -394,6 +395,8 @@ export default function ClientsTab({
   const [view, setView] = useState<"mine" | "helper">("mine");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // On phones a client opens as its own screen: back returns to the list.
+  useBackToClose(!!selectedId, () => setSelectedId(null));
   const [showForm, setShowForm] = useState(false);
 
   const helperCount = receivedInvites.filter((i) => i.status === "ACCEPTED" || i.status === "COMPLETED").length;

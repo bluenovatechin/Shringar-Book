@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { currentUsername } from "@/lib/username";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
 import { findSameDayCommitments } from "@/lib/conflicts";
 import { notifyArtist } from "@/lib/notify";
@@ -137,7 +138,7 @@ export async function POST(req: Request) {
   if (!event) return jsonError("Event not found", 404);
 
   const helper = await prisma.artistProfile.findUnique({
-    where: { username: invite.helperUsername },
+    where: { username: (await currentUsername(invite.helperUsername)) ?? invite.helperUsername.toLowerCase() },
     include: { user: { select: { status: true } } },
   });
   if (!helper || helper.user.status !== "ACTIVE") return jsonError("Helper artist not found", 404);

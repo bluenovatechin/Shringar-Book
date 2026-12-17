@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, ExternalLink, UsersRound } from "lucide-react";
 import {
-  api, errMsg, fmtDay, Badge, Btn, Card, Input,
+  api, errMsg, fmtDay, todayKey, Badge, Btn, Card, Input,
   type AvailBlock, type CalEvent,
 } from "../_lib/ui";
 
@@ -18,12 +18,21 @@ function chipColor(e: CalEvent) {
 }
 
 export default function CalendarTab({
-  calMonth, setCalMonth, calBlocks, calEvents, showToast, reload, openBooking,
+  calMonth, setCalMonth, calBlocks, calEvents, showToast, reload, openBooking, startOnToday = false,
 }: {
   calMonth: Date; setCalMonth: (m: Date) => void; calBlocks: AvailBlock[]; calEvents: CalEvent[];
   showToast: (m: string) => void; reload: () => void; openBooking: (bookingId: string) => void;
+  /** Opened from "Block date": today is picked and the day panel is shown. */
+  startOnToday?: boolean;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => (startOnToday ? todayKey() : null));
+  const panelRef = useRef<HTMLDivElement>(null);
+  // On phones the day panel sits under the calendar: bring it into view.
+  useEffect(() => {
+    if (!startOnToday) return;
+    const t = setTimeout(() => panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 150);
+    return () => clearTimeout(t);
+  }, [startOnToday]);
   const [reason, setReason] = useState("");
 
   const year = calMonth.getFullYear();
@@ -109,6 +118,7 @@ export default function CalendarTab({
         </Card>
 
         {/* Day panel */}
+        <div ref={panelRef} className="h-fit scroll-mt-20">
         <Card className="p-4 h-fit">
           {!selected ? (
             <p className="text-sm text-stone-500">Tap a day to see who is booked and to mark it unavailable.</p>
@@ -150,6 +160,7 @@ export default function CalendarTab({
             </div>
           )}
         </Card>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-stone-600 sm:flex sm:flex-wrap">

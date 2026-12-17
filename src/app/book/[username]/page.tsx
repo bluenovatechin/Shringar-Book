@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Sparkles, CheckCircle2, Plus, Minus, Trash2 } from "lucide-react";
 import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
 import { fieldCls, labelCls, Select } from "../../dashboard/_lib/ui";
@@ -22,6 +22,7 @@ interface EventItem {
 function BookingFormContent() {
   const params = useParams<{ username: string }>();
   const username = params.username;
+  const router = useRouter();
 
   const [form, setForm] = useState({
     clientName: "",
@@ -46,12 +47,17 @@ function BookingFormContent() {
     fetch(`/api/artists/${username}/services`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
+        // An old username: move to the artist's current link, keeping any ?t= link token.
+        if (data?.username && data.username !== decodeURIComponent(username).toLowerCase()) {
+          router.replace(`/book/${data.username}${window.location.search}`);
+          return;
+        }
         if (data?.services?.length) {
           setArtistServices(data.services);
         }
       })
       .catch(() => {});
-  }, [username]);
+  }, [username, router]);
 
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [error, setError] = useState("");

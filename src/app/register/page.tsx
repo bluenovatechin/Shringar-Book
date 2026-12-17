@@ -37,7 +37,7 @@ export default function RegisterPage() {
         return;
       }
       await setTabToken(data.token);
-      router.replace("/dashboard");
+      router.replace("/welcome");
     } catch {
       setError("Network error. Please try again.");
     } finally {
