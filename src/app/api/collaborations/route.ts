@@ -53,6 +53,7 @@ export async function GET(req: Request) {
   const sameDay = pending.length
     ? await findSameDayCommitments(artistId, pending.map((i) => i.event.eventDate), {
         excludeEventIds: pending.map((i) => i.event.id),
+        includeOpen: true,
       })
     : [];
 
@@ -111,7 +112,7 @@ export async function POST(req: Request) {
     });
     if (!invite) return jsonError("Invitation not found", 404);
     if (invite.status !== "ACCEPTED") return jsonError("Only accepted jobs can be withdrawn", 400);
-    const updated = await prisma.helperInvitation.update({ where: { id: invite.id }, data: { status: "CANCELLED" } });
+    const updated = await prisma.helperInvitation.update({ where: { id: invite.id }, data: { status: "CANCELLED", cancelledBy: "HELPER" } });
     await notifyArtist(invite.event.mainArtistId, "Helper withdrew", `@${username} can no longer help with "${invite.event.title}".`);
     return NextResponse.json({ invitation: updated });
   }
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
     });
     if (!invite) return jsonError("Invitation not found", 404);
     if (invite.status === "CANCELLED") return NextResponse.json({ invitation: invite });
-    const updated = await prisma.helperInvitation.update({ where: { id: invite.id }, data: { status: "CANCELLED" } });
+    const updated = await prisma.helperInvitation.update({ where: { id: invite.id }, data: { status: "CANCELLED", cancelledBy: "MAIN" } });
     await notifyArtist(invite.helperId, "Invitation cancelled", `@${username} cancelled your invitation for "${invite.event.title}".`);
     return NextResponse.json({ invitation: updated });
   }
@@ -155,7 +156,7 @@ export async function POST(req: Request) {
   const invitation = existing
     ? await prisma.helperInvitation.update({
         where: { id: existing.id },
-        data: { status: "PENDING", assignedWork: invite.assignedWork, agreedPay: invite.agreedPay },
+        data: { status: "PENDING", assignedWork: invite.assignedWork, agreedPay: invite.agreedPay, cancelledBy: null },
       })
     : await prisma.helperInvitation.create({
         data: { eventId: event.id, helperId: helper.id, assignedWork: invite.assignedWork, agreedPay: invite.agreedPay },

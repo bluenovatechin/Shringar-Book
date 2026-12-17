@@ -70,3 +70,153 @@ svg,
 video {
   max-width: 100%;
 }
+
+/* ── Printed bill (dashboard Bill tab → Print / PDF) ─────────────────────────
+   The bill is rendered into #print-root only while printing; everything else
+   on the page is hidden from the printout. */
+#print-root {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body > *:not(#print-root) {
+    display: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+    overflow: visible !important;
+  }
+  #print-root {
+    display: block;
+  }
+}
+.bill-print {
+  color: #1c1917;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.bill-print p {
+  margin: 0;
+}
+.bill-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #6b0f2b;
+}
+.bill-brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.bill-logo {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.bill-artist {
+  font-size: 20px;
+  font-weight: 700;
+  color: #6b0f2b;
+}
+.bill-muted {
+  color: #57534e;
+}
+.bill-meta {
+  text-align: right;
+}
+.bill-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b0f2b;
+}
+.bill-to {
+  margin: 14px 0;
+}
+.bill-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #78716c;
+  margin-bottom: 2px !important;
+}
+.bill-strong {
+  font-weight: 700;
+  font-size: 14px;
+}
+.bill-table,
+.bill-totals {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bill-table th {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #57534e;
+  border-bottom: 1px solid #a8a29e;
+  padding: 6px 4px;
+}
+.bill-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid #e7e5e4;
+  vertical-align: top;
+}
+.bill-table .bill-group td {
+  font-weight: 700;
+  color: #6b0f2b;
+  background: #f8f1ec;
+  border-bottom: 1px solid #e7d9cf;
+  padding-top: 7px;
+}
+.bill-print .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.bill-table tbody {
+  break-inside: avoid;
+}
+.bill-totals {
+  width: 55%;
+  margin: 12px 0 0 auto;
+}
+.bill-totals td {
+  padding: 3px 4px;
+}
+.bill-totals .bill-grand td {
+  font-size: 15px;
+  font-weight: 700;
+  border-top: 2px solid #1c1917;
+  padding-top: 6px;
+}
+.bill-paid {
+  margin-top: 8px !important;
+  text-align: right;
+  font-weight: 700;
+  color: #047857;
+}
+.bill-section {
+  margin-top: 14px !important;
+  break-inside: avoid;
+}
+.bill-notes {
+  white-space: pre-line;
+  color: #44403c;
+}
+.bill-foot {
+  margin-top: 24px;
+  padding-top: 8px;
+  border-top: 1px solid #e7e5e4;
+  text-align: center;
+  color: #78716c;
+}

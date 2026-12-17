@@ -14,7 +14,7 @@ const STOPS: Stop[] = [
   { target: "new-booking", title: "Add a booking", text: "Got a call or a WhatsApp? Add the client and their dates here." },
   { target: "share-link", title: "Your booking link", text: "Share it on WhatsApp or Instagram. Clients use it to send you enquiries." },
   { target: "nav-calendar", title: "Calendar", text: "See your bookings by day, and block days you're not free." },
-  { target: "nav-clients", title: "Clients", text: "Everyone who booked you, with their events, people, quotations and bills." },
+  { target: "nav-clients", title: "Clients", text: "Everyone who booked you, with their events, the people you made ready, and their bill." },
   { target: "nav-services", title: "Services", text: "Your services and prices. Clients see them on your booking page." },
   { target: "nav-profile", title: "Profile", text: "Your photos, bio, username and password." },
   { target: "nav-more", title: "More", text: "Services, bills, helpers and your profile are in here." },

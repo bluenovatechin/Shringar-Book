@@ -116,14 +116,26 @@ export async function PATCH(req: Request) {
   if (!body.ok) return body.res;
   const { eventId, title, eventDate, venue, notes } = body.data;
 
+  // The main artist, or a helper who accepted work on this booking (they may be
+  // the one at the client's place and fix a name or date on the spot).
   const event = await prisma.event.findFirst({
-    where: { id: eventId, mainArtistId: artistId },
+    where: {
+      id: eventId,
+      OR: [
+        { mainArtistId: artistId },
+        { booking: { events: { some: { helperInvitations: { some: { helperId: artistId, status: { in: ["ACCEPTED", "COMPLETED"] } } } } } } },
+      ],
+    },
     include: {
-      booking: { select: { id: true, status: true } },
+      booking: { select: { id: true, status: true, clientName: true } },
       helperInvitations: { where: { status: { in: ["PENDING", "ACCEPTED"] } }, select: { helperId: true } },
     },
   });
   if (!event) return jsonError("Event not found", 404);
+  const isMain = event.mainArtistId === artistId;
+  if (!isMain && (event.booking.status === "CANCELLED" || event.booking.status === "REJECTED")) {
+    return jsonError("This booking was cancelled", 409);
+  }
 
   const newDate = eventDate ? parseDateOnly(eventDate)! : undefined;
   const updated = await prisma.event.update({
@@ -139,11 +151,19 @@ export async function PATCH(req: Request) {
   const dateChanged = newDate && newDate.getTime() !== event.eventDate.getTime();
   if (dateChanged) {
     for (const inv of event.helperInvitations) {
+      if (inv.helperId === artistId) continue;
       await notifyArtist(inv.helperId, "Event date changed", `@${auth.session.username} moved "${updated.title}" to ${eventDate}.`);
     }
   }
+  if (!isMain) {
+    await notifyArtist(
+      event.mainArtistId,
+      "Helper changed an event",
+      `@${auth.session.username} changed "${event.title}" for ${event.booking.clientName}${dateChanged ? ` (new date ${eventDate})` : ""}.`
+    );
+  }
   const sameDay =
-    dateChanged && event.booking.status === "CONFIRMED"
+    isMain && dateChanged && event.booking.status === "CONFIRMED"
       ? await findSameDayCommitments(artistId, [newDate], { excludeBookingId: event.booking.id })
       : [];
 

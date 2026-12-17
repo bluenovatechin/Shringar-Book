@@ -5,7 +5,7 @@ import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
 import { api, confirmDiscard, errMsg, useUnsavedGuard, Btn, DatesPicker, Input, Select, Textarea } from "../_lib/ui";
 
 /**
- * Create a booking (an occasion for a client) with its event dates and budget.
+ * Create a booking (an occasion for a client) with its event dates.
  * With `client` given, the booking is attached to that existing client.
  */
 export default function NewBookingForm({
@@ -30,13 +30,12 @@ export default function NewBookingForm({
     eventTitle: "",
     venue: "",
     city: "",
-    budget: "",
     requirements: "",
   });
   const [dates, setDates] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const dirty = !saved && (dates.length > 0 || !!(form.clientName || form.clientPhone || form.clientEmail || form.eventTitle || form.venue || form.city || form.budget || form.requirements));
+  const dirty = !saved && (dates.length > 0 || !!(form.clientName || form.clientPhone || form.clientEmail || form.eventTitle || form.venue || form.city || form.requirements));
   useUnsavedGuard(dirty);
 
   async function submit(e: React.FormEvent) {
@@ -52,7 +51,6 @@ export default function NewBookingForm({
         city: form.city || null,
         eventAddress: form.venue || null,
         requirements: form.requirements || null,
-        budget: form.budget ? Math.max(0, Math.round(Number(form.budget))) : null,
       });
       if (!b.ok || !b.data?.booking) { showToast(errMsg(b, "Could not create booking")); return; }
 
@@ -90,7 +88,6 @@ export default function NewBookingForm({
         <Input label="Event name (optional)" value={form.eventTitle} onChange={(e) => setForm((p) => ({ ...p, eventTitle: e.target.value }))} placeholder="e.g. Haldi, Wedding, Reception" />
         <Input label="Venue" value={form.venue} onChange={(e) => setForm((p) => ({ ...p, venue: e.target.value }))} placeholder="Party plot / hall" />
         <Input label="City" value={form.city} onChange={(e) => setForm((p) => ({ ...p, city: e.target.value }))} />
-        <Input label="Client's budget (₹)" type="number" inputMode="numeric" min={0} value={form.budget} onChange={(e) => setForm((p) => ({ ...p, budget: e.target.value }))} placeholder="e.g. 50000" />
       </div>
       <div className="space-y-1">
         <p className="text-xs font-semibold text-stone-600">Event dates <span className="font-normal text-stone-400">(one or more)</span></p>

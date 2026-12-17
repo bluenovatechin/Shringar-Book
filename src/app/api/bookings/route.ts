@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
 import { findSameDayCommitments } from "@/lib/conflicts";
 import { BOOKING_STATUSES, canTransition, isOpenStatus } from "@/lib/bookingStatus";
+import { ensureBillQuietly } from "@/lib/invoices";
 import { lockKey, notifyArtist } from "@/lib/notify";
 
 const bookingInclude = {
@@ -195,7 +196,7 @@ export async function PATCH(req: Request) {
       if (invites.length) {
         await tx.helperInvitation.updateMany({
           where: { id: { in: invites.map((i) => i.id) } },
-          data: { status: "CANCELLED" },
+          data: { status: "CANCELLED", cancelledBy: "BOOKING" },
         });
         releasedHelpers = [...new Set(invites.map((i) => i.helperId))];
       }
@@ -218,6 +219,8 @@ export async function PATCH(req: Request) {
   for (const helperId of result.releasedHelpers) {
     await notifyArtist(helperId, "Helper booking cancelled", `@${auth.session.username} cancelled a booking you were helping with.`);
   }
+  // Confirmed: its bill is made automatically from the people made ready.
+  if (status === "CONFIRMED") await ensureBillQuietly(bookingId);
   return NextResponse.json({ booking: result.booking });
 }
 

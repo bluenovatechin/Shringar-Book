@@ -11,6 +11,9 @@ import type { ServiceItem } from "../_lib/ui";
  * Full-screen form to record the people made ready at an event:
  * one card per person → name + the services they got (tap to pick),
  * each with quantity and rate. Saves everyone in one go.
+ *
+ * Helpers never price: they pick from the main artist's service names and the
+ * main artist's rate is applied when the row is approved.
  */
 
 interface TeamEvent { id: string; title: string; eventDate: string }
@@ -30,12 +33,16 @@ function catalogPrice(name: string, mine: ServiceItem[]) {
 }
 
 export default function AddPeopleSheet({
-  bookingId, events, isMain, services, defaultEventId, showToast, onClose, onSaved, onEventsChanged,
+  bookingId, events, isMain, services, mainServices = [], defaultEventId, showToast, onClose, onSaved, onEventsChanged,
 }: {
-  bookingId: string; events: TeamEvent[]; isMain: boolean; services: ServiceItem[]; defaultEventId?: string;
+  bookingId: string; events: TeamEvent[]; isMain: boolean; services: ServiceItem[];
+  /** For a helper: the main artist's service names (no prices). */
+  mainServices?: string[];
+  defaultEventId?: string;
   showToast: (m: string) => void; onClose: () => void; onSaved: () => void; onEventsChanged?: (newEventId: string) => void;
 }) {
-  const mine = services.filter((s) => s.isActive);
+  const mine = isMain ? services.filter((s) => s.isActive) : [];
+  const priced = isMain;
   const [eventId, setEventId] = useState(
     defaultEventId && (events.some((e) => e.id === defaultEventId) || defaultEventId.startsWith(NEW_PREFIX) || defaultEventId === NEW_OTHER)
       ? defaultEventId
@@ -102,7 +109,7 @@ export default function AddPeopleSheet({
       const rows = named.flatMap((p) => {
         const active = p.services.filter((s) => s.qty > 0);
         return active.length
-          ? active.map((s) => ({ participant: p.name.trim(), serviceName: s.name, quantity: Math.round(s.qty), actualAmount: Math.max(0, Math.round(s.rate || 0)) }))
+          ? active.map((s) => ({ participant: p.name.trim(), serviceName: s.name, quantity: Math.round(s.qty), actualAmount: priced ? Math.max(0, Math.round(s.rate || 0)) : 0 }))
           : [{ participant: p.name.trim(), serviceName: "", quantity: 1, actualAmount: 0 }];
       });
       const r = await api("/api/service-records", "POST", { eventId: target, rows });
@@ -178,7 +185,7 @@ export default function AddPeopleSheet({
                 <div className="flex items-center gap-2 border-b border-stone-100 px-3 py-2">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-xs font-bold text-[#6b0f2b]">{idx + 1}</span>
                   <p className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-700">{p.name.trim() || "New person"}</p>
-                  {personTotal > 0 && <span className="text-xs font-semibold text-stone-500">{fmtMoney(personTotal)}</span>}
+                  {priced && personTotal > 0 && <span className="text-xs font-semibold text-stone-500">{fmtMoney(personTotal)}</span>}
                   {people.length > 1 && (
                     <button aria-label={`Remove person ${idx + 1}`} onClick={() => setPeople((ps) => ps.filter((x) => x.key !== p.key))} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
                   )}
@@ -199,14 +206,16 @@ export default function AddPeopleSheet({
                         if (v === OTHER_SERVICE) update(p.key, (x) => ({ ...x, showAll: true }));
                         else if (v && !pickedNames.has(v)) toggleService(p.key, v);
                       }}>
-                      {groupServices(mine).map((g) => {
-                        const items = g.items.filter((s) => !pickedNames.has(s.name));
-                        return items.length ? (
-                          <optgroup key={g.category} label={g.category}>
-                            {items.map((s) => <option key={s.id} value={s.name}>{s.name} · {fmtMoney(s.price)}</option>)}
-                          </optgroup>
-                        ) : null;
-                      })}
+                      {priced
+                        ? groupServices(mine).map((g) => {
+                          const items = g.items.filter((s) => !pickedNames.has(s.name));
+                          return items.length ? (
+                            <optgroup key={g.category} label={g.category}>
+                              {items.map((s) => <option key={s.id} value={s.name}>{s.name} · {fmtMoney(s.price)}</option>)}
+                            </optgroup>
+                          ) : null;
+                        })
+                        : mainServices.filter((n) => !pickedNames.has(n)).map((n) => <option key={n} value={n}>{n}</option>)}
                       <option value={OTHER_SERVICE}>+ Other (type a name)</option>
                     </Select>
                     {p.showAll && (
@@ -228,12 +237,12 @@ export default function AddPeopleSheet({
                             <span className="w-6 text-center text-sm font-semibold tabular-nums">{s.qty}</span>
                             <button aria-label="More" onClick={() => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, qty: v.qty + 1 } : v)) }))} className="flex h-9 w-9 items-center justify-center text-stone-500"><Plus className="h-4 w-4" /></button>
                           </div>
-                          <label className="flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 transition focus-within:border-b-[#6b0f2b] focus-within:shadow-[inset_0_-1px_0_#6b0f2b]">
+                          {priced && <label className="flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 transition focus-within:border-b-[#6b0f2b] focus-within:shadow-[inset_0_-1px_0_#6b0f2b]">
                             <span className="text-sm text-stone-400">₹</span>
                             <input type="number" inputMode="numeric" min={0} value={s.rate || ""} placeholder="0" aria-label={`Rate for ${s.name}`}
                               onChange={(e) => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, rate: Number(e.target.value) } : v)) }))}
                               className="h-9 w-20 bg-transparent text-base outline-none! focus:outline-none! focus-visible:outline-none! sm:text-sm" />
-                          </label>
+                          </label>}
                           <button aria-label={`Remove ${s.name}`} onClick={() => toggleService(p.key, s.name)} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><X className="h-4 w-4" /></button>
                         </li>
                       ))}
@@ -263,7 +272,7 @@ export default function AddPeopleSheet({
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-stone-900">{named.length} {named.length === 1 ? "person" : "people"}{serviceCount ? ` · ${serviceCount} service${serviceCount === 1 ? "" : "s"}` : ""}</p>
-              <p className="text-xs text-stone-500">{total ? `Total ${fmtMoney(total)}` : "Services are optional"}</p>
+              <p className="text-xs text-stone-500">{!priced ? "The main artist sets the prices" : total ? `Total ${fmtMoney(total)}` : "Services are optional"}</p>
             </div>
             <Btn className="min-w-32" disabled={saving || named.length === 0} onClick={save}>{saving ? "Saving…" : "Save"}</Btn>
           </div>

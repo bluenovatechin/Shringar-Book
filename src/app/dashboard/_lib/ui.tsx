@@ -72,7 +72,7 @@ export function useDialogFocus(ref: React.RefObject<HTMLElement | null>, onEscap
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type NavSection =
   | "home" | "calendar" | "clients" | "more"
-  | "services" | "collaborations" | "billing" | "profile" | "errors";
+  | "services" | "collaborations" | "profile" | "errors";
 
 export interface Profile {
   id: string; username: string; displayName: string; bio: string | null;
@@ -83,6 +83,8 @@ export interface Profile {
   serviceCategoryOrder?: string[];
   /** First-run setup and tour state; null dates = not done yet. */
   onboardingStep?: number; onboardedAt?: string | null; tourDoneAt?: string | null;
+  /** Printed on bills so clients know where to pay. */
+  upiId?: string | null; bankDetails?: string | null;
   user: { email: string; phone: string; fullName: string; role: string };
 }
 export interface BookingEvent {
@@ -94,10 +96,14 @@ export interface Quotation {
   id: string; version: number; subtotal: number; totalAmount: number; discount: number; travelFee: number; advance: number;
   status: string; notes: string | null; items: QuotationItem[]; createdAt: string;
 }
-export interface InvoicePayment { id: string; amount: number; method: string; paymentDate: string; reference: string | null; }
-export interface InvoiceItem { serviceName: string; artistName: string; participant: string | null; quantity: number; unitPrice: number; totalPrice: number; }
+export interface InvoicePayment { id: string; amount: number; method: string; paymentDate: string; reference: string | null; notes?: string | null; receivedBy?: string | null; }
+export interface InvoiceItem {
+  id?: string; serviceName: string; artistName: string; participant: string | null; quantity: number; unitPrice: number; totalPrice: number;
+  eventTitle?: string | null; eventDate?: string | null;
+}
 export interface InvoiceRecord {
-  id: string; invoiceNumber: string; grandTotal: number; amountPaid: number; balanceDue: number; discount: number; travelFee: number;
+  id: string; invoiceNumber: string; subtotal: number; grandTotal: number; amountPaid: number; balanceDue: number; discount: number; travelFee: number;
+  adjustment: number; adjustmentNote: string | null; notes: string | null; finalizedAt: string | null;
   status: string; createdAt: string; bookingId?: string;
   booking: { clientName: string; clientPhone: string; occasion: string | null; city: string | null };
   items: InvoiceItem[]; payments: InvoicePayment[];
@@ -108,12 +114,12 @@ export interface BookingItem {
   notes: string | null; budget: number | null; status: string; createdAt: string;
   events: BookingEvent[];
   quotations: Quotation[];
-  invoices: { id: string; invoiceNumber: string; grandTotal: number; amountPaid: number; status: string; payments: InvoicePayment[] }[];
+  invoices: { id: string; invoiceNumber: string; grandTotal: number; amountPaid: number; status: string; createdAt?: string; payments: InvoicePayment[] }[];
 }
 export interface ClientBooking {
   id: string; occasion: string | null; status: string; budget: number | null; city: string | null; createdAt: string;
   events: BookingEvent[];
-  invoices: { grandTotal: number; amountPaid: number; status: string }[];
+  invoices: { grandTotal: number; amountPaid: number; status: string; createdAt?: string }[];
 }
 export interface ClientItem {
   id: string; name: string; phone: string; email: string | null; address: string | null; city: string | null; notes: string | null;
@@ -122,6 +128,8 @@ export interface ClientItem {
 export interface ServiceItem { id: string; name: string; category?: string | null; createdAt?: string; price: number; pricingUnit: string; durationMinutes: number; isCustom: boolean; isActive: boolean; }
 export interface CollabItem {
   id: string; status: string; assignedWork: string; agreedPay: number;
+  /** Who cancelled it: MAIN, HELPER or BOOKING (null for older rows). */
+  cancelledBy?: string | null;
   event: {
     id: string; title: string; eventDate: string; venue: string | null;
     mainArtist?: { displayName: string; username: string };

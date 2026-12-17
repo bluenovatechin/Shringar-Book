@@ -1,41 +1,3 @@
-export interface WhatsAppBillInput {
-  clientName: string;
-  clientPhone: string;
-  eventDate: string;
-  eventLocation: string;
-  artistName: string;
-  items: { serviceName: string; artistName: string; totalPrice: number }[];
-  grandTotal: number;
-  amountPaid: number;
-}
-
-export function formatWhatsAppBillMessage(data: WhatsAppBillInput): string {
-  const lines = [
-    `Hello ${data.clientName},`,
-    ``,
-    `Thank you for choosing us for your event!`,
-    `Here is your service summary:`,
-    ``,
-    `Event Date: ${data.eventDate}`,
-    `Event Location: ${data.eventLocation}`,
-    ``,
-    `SERVICE DETAILS`,
-    ...data.items.map(
-      (item, idx) =>
-        `${idx + 1}. ${item.serviceName} - ₹${item.totalPrice.toLocaleString("en-IN")}\n   By: ${item.artistName}`
-    ),
-    ``,
-    `----------------------------`,
-    `Total Amount: ₹${data.grandTotal.toLocaleString("en-IN")}`,
-    `Amount Paid: ₹${data.amountPaid.toLocaleString("en-IN")}`,
-    `Remaining Balance: ₹${Math.max(0, data.grandTotal - data.amountPaid).toLocaleString("en-IN")}`,
-    ``,
-    `Thank you for your trust!`,
-    data.artistName,
-  ];
-  return lines.join("\n");
-}
-
 export function buildWhatsAppShareUrl(phone: string, message: string): string {
   let digits = phone.replace(/\D/g, "");
   if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1); // 09876543210
@@ -43,7 +5,9 @@ export function buildWhatsAppShareUrl(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
-/* ── Free reminders: the artist copies the text or opens WhatsApp and sends it themselves ── */
+/* ── Free reminders: the artist copies the text or opens WhatsApp and sends it themselves ──
+ * Client-facing text never states a due/balance amount: it shows the total and
+ * what has been paid so far, and the rest is agreed by conversation. */
 
 export interface ReminderEvent { title: string; eventDate: string; venue?: string | null }
 
@@ -53,10 +17,13 @@ function reminderDay(d: string): string {
 function rupees(n: number): string {
   return `₹${Math.round(n).toLocaleString("en-IN")}`;
 }
+function payLines(payTo?: string[]): string[] {
+  return payTo && payTo.length ? [``, `Payment details`, ...payTo] : [];
+}
 
 /** "Your event is coming up" message, listing the upcoming days. */
 export function eventReminderMessage(input: {
-  clientName: string; artistName: string; events: ReminderEvent[]; city?: string | null; balance?: number;
+  clientName: string; artistName: string; events: ReminderEvent[]; city?: string | null;
 }): string {
   const events = [...input.events].sort((a, z) => a.eventDate.localeCompare(z.eventDate));
   const lines = [`Hello ${input.clientName},`, ``, `This is a friendly reminder about your upcoming booking with ${input.artistName}:`, ``];
@@ -65,24 +32,22 @@ export function eventReminderMessage(input: {
     lines.push(`• ${reminderDay(e.eventDate)} — ${e.title}${place ? ` (${place})` : ""}`);
   }
   if (events.length === 0) lines.push(`• Date to be confirmed`);
-  if (input.balance && input.balance > 0) lines.push(``, `Balance to be paid: ${rupees(input.balance)}`);
   lines.push(``, `Please let us know if anything has changed.`, `Thank you!`, input.artistName);
   return lines.join("\n");
 }
 
-/** Polite "payment due" message with the amounts. */
+/** Polite payment reminder: total and paid so far, plus where to pay. */
 export function paymentReminderMessage(input: {
-  clientName: string; artistName: string; total: number; paid: number; occasion?: string | null;
+  clientName: string; artistName: string; total: number; paid: number; occasion?: string | null; payTo?: string[];
 }): string {
-  const balance = Math.max(0, input.total - input.paid);
   return [
     `Hello ${input.clientName},`,
     ``,
     `A gentle reminder about the payment${input.occasion ? ` for ${input.occasion}` : ""}:`,
     ``,
     `Total: ${rupees(input.total)}`,
-    `Paid: ${rupees(input.paid)}`,
-    `Balance due: ${rupees(balance)}`,
+    ...(input.paid > 0 ? [`Paid so far: ${rupees(input.paid)}`] : []),
+    ...payLines(input.payTo),
     ``,
     `Please share the payment at your convenience. Thank you!`,
     input.artistName,

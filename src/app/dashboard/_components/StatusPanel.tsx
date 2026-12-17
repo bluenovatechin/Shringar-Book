@@ -1,42 +1,41 @@
 "use client";
 
-import { CalendarCheck, Check, CheckCircle2, FileText, Inbox, RotateCcw, Sparkles, XCircle } from "lucide-react";
+import { CalendarCheck, Check, CheckCircle2, Inbox, MessageCircle, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { Btn } from "../_lib/ui";
 
 /**
- * Booking progress at a glance: Enquiry → Quote → Confirmed → Done,
+ * Booking progress at a glance: Enquiry → Talking → Confirmed. There is no
+ * separate "done" step: a confirmed booking's bill is made automatically.
  * with ONE clear next step. Cancel / Reject stay available but quiet.
  */
 
 const STEPS = [
   { key: "enquiry", label: "Enquiry", icon: Inbox },
-  { key: "quote", label: "Quote", icon: FileText },
+  { key: "talks", label: "Talking", icon: MessageCircle },
   { key: "confirmed", label: "Confirmed", icon: CalendarCheck },
-  { key: "done", label: "Done", icon: Sparkles },
 ] as const;
 
 function stepIndex(status: string): number {
   if (["QUOTATION_DRAFT", "QUOTATION_SENT", "NEGOTIATION", "AWAITING_CONFIRMATION"].includes(status)) return 1;
-  if (status === "CONFIRMED") return 2;
-  if (status === "COMPLETED") return 3;
+  if (status === "CONFIRMED" || status === "COMPLETED") return 2;
   return 0;
 }
 
 const HINT: Record<string, string> = {
-  NEW_ENQUIRY: "New enquiry — check the dates, then send a quote or confirm.",
+  NEW_ENQUIRY: "New enquiry — check the dates, then confirm when the client agrees.",
   UNDER_REVIEW: "You're reviewing this enquiry.",
-  AVAILABILITY_APPROVED: "You're available — send a quote or confirm.",
-  QUOTATION_DRAFT: "Quote is ready — send it to the client on WhatsApp.",
-  QUOTATION_SENT: "Quote sent — waiting for the client's reply.",
-  NEGOTIATION: "Client wants changes — make a new quote version.",
-  AWAITING_CONFIRMATION: "Client accepted the quote — confirm the booking.",
+  AVAILABILITY_APPROVED: "You're available — confirm when the client agrees.",
+  QUOTATION_DRAFT: "Prices shared — confirm when the client agrees.",
+  QUOTATION_SENT: "Waiting for the client's reply.",
+  NEGOTIATION: "Client wants changes — talk it through, then confirm.",
+  AWAITING_CONFIRMATION: "Client agreed — confirm the booking.",
 };
 
 export default function StatusPanel({
-  status, busy, eventsCount, onChange, onQuote, compact = false,
+  status, busy, eventsCount, onChange, compact = false,
 }: {
   status: string; busy?: boolean; eventsCount: number;
-  onChange: (to: string) => void; onQuote?: () => void; compact?: boolean;
+  onChange: (to: string) => void; compact?: boolean;
 }) {
   const closed = status === "CANCELLED" || status === "REJECTED";
   const current = stepIndex(status);
@@ -86,26 +85,25 @@ export default function StatusPanel({
               <p className="text-xs text-emerald-800/80">{eventsCount} event day{eventsCount === 1 ? "" : "s"} locked in your calendar</p>
             </div>
           </div>
-          <Btn className="w-full" disabled={busy} onClick={() => onChange("COMPLETED")}><Sparkles className="h-4 w-4" />Mark as done</Btn>
+          <p className="text-xs text-stone-500">The bill is made automatically from the people you add. See the Bill tab.</p>
         </div>
       ) : status === "COMPLETED" ? (
         <div className="flex items-center gap-3 rounded-xl bg-teal-50 p-3">
           <Sparkles className="h-7 w-7 shrink-0 text-teal-600" />
           <div className="min-w-0 flex-1">
             <p className="font-bold text-teal-900">All done</p>
-            <p className="text-xs text-teal-800/80">Collect any balance in Payments.</p>
+            <p className="text-xs text-teal-800/80">Record payments and print the final bill in Bill.</p>
           </div>
           <button disabled={busy} onClick={() => onChange("CONFIRMED")} className="min-h-9 shrink-0 px-2 text-xs font-semibold text-teal-800 underline-offset-2 hover:underline">Undo</button>
         </div>
       ) : (
         <div className="space-y-3">
           {HINT[status] && <p className="text-sm text-stone-600">{HINT[status]}</p>}
-          <div className={`grid gap-2 ${onQuote && current === 0 ? "grid-cols-2" : "grid-cols-1"}`}>
+          <div className="grid grid-cols-1 gap-2">
             <button disabled={busy} onClick={() => onChange("CONFIRMED")}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50">
               <CalendarCheck className="h-4 w-4" />Confirm booking
             </button>
-            {onQuote && current === 0 && <Btn variant="ghost" className="min-h-12" onClick={onQuote}><FileText className="h-4 w-4" />Make quote</Btn>}
           </div>
         </div>
       )}

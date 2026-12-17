@@ -14,9 +14,11 @@ import {
  * - The main artist and every helper who accepted work on this booking use the
  *   same events (same event names), so everyone's people add up per event.
  * - Write names one per line (or paste a list). Service and rate are optional.
- * - Main artist: sees all rows, approves helpers' rows, can add a new event here.
- * - Helper: sees the team's people (not other artists' rates); own rows wait
- *   for the main artist's approval.
+ * - Main artist: sees all rows, approves helpers' rows.
+ * - Main artist and helpers can add a new event (name + date) or fix one here;
+ *   the main artist is told when a helper does.
+ * - Helper: sees the team's people but no prices (only the main artist bills);
+ *   own rows wait for the main artist's approval.
  */
 
 const ALL = "__all__";
@@ -41,6 +43,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   const [records, setRecords] = useState<Rec[]>([]);
   const [events, setEvents] = useState<TeamEvent[]>([]);
   const [isMain, setIsMain] = useState(true);
+  const [mainServices, setMainServices] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [version, setVersion] = useState(0);
@@ -65,13 +68,14 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const r = await api<{ records: Rec[]; events: TeamEvent[]; isMain: boolean }>(`/api/service-records?bookingId=${encodeURIComponent(bookingId)}`);
+      const r = await api<{ records: Rec[]; events: TeamEvent[]; isMain: boolean; mainServices?: string[] }>(`/api/service-records?bookingId=${encodeURIComponent(bookingId)}`);
       if (cancelled) return;
       if (!r.ok || !r.data) { setLoadError(errMsg(r, "Could not load people")); setLoading(false); return; }
       setLoadError("");
       setRecords(r.data.records ?? []);
       setEvents(r.data.events ?? []);
       setIsMain(r.data.isMain);
+      setMainServices(r.data.mainServices ?? []);
       onRecordsRef.current?.(r.data.records ?? []);
       setLoading(false);
     })();
@@ -98,13 +102,12 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
       entry.people.add(personKey(r));
       perArtist.set(r.artistId, entry);
     }
-    const mine = records.filter((r) => r.artistId === myArtistId);
     return {
       people: new Set(records.map(personKey)).size,
       perArtist: [...perArtist.entries()]
         .sort(([a], [b]) => (a === myArtistId ? -1 : b === myArtistId ? 1 : 0))
         .map(([id, v]) => ({ id, name: v.name, count: v.people.size })),
-      total: (isMain ? records.filter((r) => r.approvalStatus === "APPROVED") : mine).reduce((s, r) => s + r.quantity * r.actualAmount, 0),
+      total: isMain ? records.filter((r) => r.approvalStatus === "APPROVED").reduce((s, r) => s + r.quantity * r.actualAmount, 0) : 0,
       pending: records.filter((r) => r.approvalStatus === "PENDING").length,
     };
   }, [records, myArtistId, isMain]);
@@ -135,7 +138,8 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
     const r = await api("/api/service-records", "PATCH", {
       recordId: editing.id, action: "EDIT",
       participant: editForm.participant.trim(), serviceName: editForm.serviceName.trim(),
-      quantity: Math.max(1, Math.round(editForm.quantity)), actualAmount: Math.max(0, Math.round(editForm.actualAmount)),
+      quantity: Math.max(1, Math.round(editForm.quantity)),
+      ...(isMain ? { actualAmount: Math.max(0, Math.round(editForm.actualAmount)) } : {}),
     });
     if (!r.ok) { showToast(errMsg(r, "Could not save")); return; }
     setEditing(null);
@@ -177,19 +181,22 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
 
   return (
     <div className="space-y-3">
+      {!isMain && mainServices.length > 0 && (
+        <datalist id="main-service-names">{mainServices.map((n) => <option key={n} value={n} />)}</datalist>
+      )}
       {/* Summary: total + who made how many ready */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="flex items-center gap-1.5 pr-1 text-sm font-bold text-stone-900"><Users className="h-4 w-4 text-[#6b0f2b]" />{summary.people} {summary.people === 1 ? "person" : "people"} made ready</span>
         {summary.perArtist.length > 1 && summary.perArtist.map((a) => (
           <span key={a.id} className={`rounded-full px-2 py-0.5 text-xs font-semibold ${a.id === myArtistId ? "bg-[#6b0f2b]/10 text-[#6b0f2b]" : "bg-violet-50 text-violet-700"}`}>{a.name}: {a.count}</span>
         ))}
-        {summary.total > 0 && <span className="text-xs text-stone-500">· {isMain ? "approved" : "yours"} {fmtMoney(summary.total)}</span>}
+        {summary.total > 0 && <span className="text-xs text-stone-500">· approved {fmtMoney(summary.total)}</span>}
         {summary.pending > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{summary.pending} to approve</span>}
         {isMain && summary.pending > 0 && <button onClick={approveAllPending} className="min-h-7 px-1 text-xs font-semibold text-emerald-700">Approve all</button>}
       </div>
 
       {addFor && (
-        <AddPeopleSheet bookingId={bookingId} events={events} isMain={isMain} services={services} defaultEventId={addFor.eventId}
+        <AddPeopleSheet bookingId={bookingId} events={events} isMain={isMain} services={services} mainServices={mainServices} defaultEventId={addFor.eventId}
           showToast={showToast} onClose={() => setAddFor(null)} onSaved={load}
           onEventsChanged={() => { load(); onEventsChanged?.(); }} />
       )}
@@ -254,7 +261,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                       >
                         <Plus className="h-3.5 w-3.5" />Add<span className="hidden min-[380px]:inline"> person</span>
                       </button>
-                      {isMain && (
+                      {(
                         <button
                           aria-label={`Edit event ${ev.title}`}
                           onClick={() => {
@@ -285,21 +292,20 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                         <li key={rec.id} className="text-xs">
                           <div className="flex items-center gap-2">
                           <span className={`shrink-0 rounded-md px-1.5 py-0.5 ${rec.artistId === myArtistId ? "bg-[#6b0f2b]/5 text-[#6b0f2b]" : "bg-violet-50 text-violet-700"}`}>
-                            {rec.artistId === myArtistId ? "You" : rec.artist.displayName}
+                            by {rec.artistId === myArtistId ? "You" : rec.artist.displayName}
                           </span>
                           {/* Name, price and status wrap inside this block; the buttons stay on the right. */}
                           <p className="min-w-0 flex-1 leading-snug">
                           <span className="font-medium text-stone-800">{rec.serviceName || <span className="text-stone-400">no service noted</span>}</span>
-                          {!rec.amountHidden && rec.actualAmount > 0 && (
+                          {isMain && !rec.amountHidden && rec.actualAmount > 0 && (
                             <span className="whitespace-nowrap text-stone-500">
                               {" "}{rec.quantity > 1 ? `${rec.quantity} × ` : ""}{fmtMoney(rec.actualAmount)}
-                              {rec.agreedAmount != null && rec.agreedAmount > 0 && rec.actualAmount !== rec.agreedAmount && (
-                                <span className="ml-1 text-[11px] font-medium text-amber-700">
-                                  (changed by main artist from {fmtMoney(rec.agreedAmount)})
-                                </span>
-                              )}
                             </span>
                           )}
+                          {isMain && rec.approvalStatus === "APPROVED" && rec.serviceName && rec.actualAmount === 0 && (
+                            <span className="whitespace-nowrap text-[11px] font-medium text-amber-700"> · no price yet, tap edit</span>
+                          )}
+                          {rec.quantity > 1 && !isMain && <span className="text-stone-500"> × {rec.quantity}</span>}
                           {rec.approvalStatus !== "APPROVED" && <> <Badge status={rec.approvalStatus} /></>}
                           </p>
                           <span className="flex shrink-0 items-center">
@@ -321,9 +327,9 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                           {editing?.id === rec.id && (
                             <div className="mt-1 grid grid-cols-2 gap-2 rounded-xl bg-stone-50 p-3 sm:grid-cols-5">
                               <Input className="col-span-2 sm:col-span-1" value={editForm.participant} onChange={(e) => setEditForm((p) => ({ ...p, participant: e.target.value }))} placeholder="Name" />
-                              <Input className="col-span-2" value={editForm.serviceName} onChange={(e) => setEditForm((p) => ({ ...p, serviceName: e.target.value }))} placeholder="Service (optional)" />
+                              <Input className="col-span-2" list={isMain ? undefined : "main-service-names"} value={editForm.serviceName} onChange={(e) => setEditForm((p) => ({ ...p, serviceName: e.target.value }))} placeholder="Service (optional)" />
                               <Input type="number" inputMode="numeric" min={1} aria-label="Quantity" value={String(editForm.quantity)} onChange={(e) => setEditForm((p) => ({ ...p, quantity: Number(e.target.value) }))} />
-                              <Input type="number" inputMode="numeric" min={0} aria-label="Rate ₹" value={String(editForm.actualAmount)} onChange={(e) => setEditForm((p) => ({ ...p, actualAmount: Number(e.target.value) }))} />
+                              {isMain && <Input type="number" inputMode="numeric" min={0} aria-label="Rate ₹" value={String(editForm.actualAmount)} onChange={(e) => setEditForm((p) => ({ ...p, actualAmount: Number(e.target.value) }))} />}
                               <div className="col-span-2 grid grid-cols-2 gap-2 sm:col-span-5 sm:flex">
                                 <Btn size="sm" onClick={saveEdit}>Save</Btn>
                                 <Btn size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Btn>
@@ -341,7 +347,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
             </section>
           );
         })}
-          {isMain && (
+          {(
             <button
               onClick={() => setAddFor({})}
               className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#6b0f2b]/40 bg-white px-3 py-2.5 text-xs font-semibold text-[#6b0f2b] hover:bg-[#6b0f2b]/5"

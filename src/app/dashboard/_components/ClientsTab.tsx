@@ -2,14 +2,16 @@
 
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft, CalendarPlus, Edit3, ExternalLink, HandHelping, MapPin, MessageCircle, MoreHorizontal,
-  Phone, Plus, Trash2, Users, Wallet,
+  ArrowLeft, CalendarPlus, ChevronRight, Edit3, ExternalLink, HandHelping, MapPin, MessageCircle,
+  Phone, Plus, ReceiptIndianRupee, Trash2, Users,
 } from "lucide-react";
 import { canTransition } from "@/lib/bookingStatus";
 import { useBackToClose } from "@/lib/backStack";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import PeopleServices from "./PeopleServices";
 import NewBookingForm from "./NewBookingForm";
+import { pickCurrentBill } from "@/lib/bill";
+import type { Section as BookingSection } from "./BookingSheet";
 import {
   api, errMsg, fmtDay, fmtMoney, Btn, Card, DatesPicker, Input, Modal, SameDayList, SearchInput, SectionTitle, Select, STATUS_META, Textarea,
   type ClientBooking, type ClientItem, type CollabItem, type SameDayItem, type ServiceItem,
@@ -18,24 +20,21 @@ import {
 function clientStats(c: ClientItem) {
   const events = c.bookings.reduce((s, b) => s + b.events.length, 0);
   const people = c.bookings.reduce((s, b) => s + b.events.reduce((x, e) => x + (e._count?.serviceRecords ?? 0), 0), 0);
-  const budget = c.bookings.reduce((s, b) => s + (b.budget ?? 0), 0);
-  const live = c.bookings.flatMap((b) => b.invoices.filter((i) => i.status !== "CANCELLED"));
+  const bills = c.bookings.map((b) => pickCurrentBill(b.invoices)).filter((x) => x !== null);
   return {
     events,
     people,
-    budget,
-    invoiced: live.reduce((s, i) => s + i.grandTotal, 0),
-    paid: live.reduce((s, i) => s + i.amountPaid, 0),
+    invoiced: bills.reduce((s, i) => s + i.grandTotal, 0),
+    paid: bills.reduce((s, i) => s + i.amountPaid, 0),
   };
 }
 
 // ─── Client detail ───────────────────────────────────────────────────────────
-type BookingAction = { kind: "budget" | "event" | "more"; booking: ClientBooking } | null;
+type BookingAction = { kind: "event"; booking: ClientBooking } | null;
 
 const STATUS_CHOICES: { value: string; label: string }[] = [
   { value: "NEW_ENQUIRY", label: "Enquiry" },
   { value: "CONFIRMED", label: "Confirmed" },
-  { value: "COMPLETED", label: "Done" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
@@ -61,13 +60,14 @@ function StatusSelect({ status, busy, onChange }: { status: string; busy: boolea
 }
 
 function ClientBookingCard({
-  b, services, myArtistId, showToast, reload, onAction, onStatus, busy,
+  b, services, myArtistId, showToast, reload, onAction, onStatus, onBill, onOpen, busy,
 }: {
   b: ClientBooking; services: ServiceItem[]; myArtistId: string; busy: boolean;
   showToast: (m: string) => void; reload: () => void;
-  onAction: (a: BookingAction) => void; onStatus: (b: ClientBooking, to: string) => void;
+  onAction: (a: BookingAction) => void; onStatus: (b: ClientBooking, to: string) => void; onBill: () => void; onOpen: () => void;
 }) {
-  const paid = b.invoices.filter((i) => i.status !== "CANCELLED").reduce((s, i) => s + i.amountPaid, 0);
+  const bill = pickCurrentBill(b.invoices);
+  const paid = bill?.amountPaid ?? 0;
   const closed = b.status === "CANCELLED" || b.status === "REJECTED";
   const accent = b.status === "CONFIRMED" ? "border-l-emerald-500" : b.status === "COMPLETED" ? "border-l-teal-500" : closed ? "border-l-stone-300" : "border-l-amber-400";
 
@@ -79,19 +79,37 @@ function ClientBookingCard({
             <h3 className="break-words text-base font-bold leading-snug text-stone-900">{b.occasion ?? "Event"}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-stone-500">
               {b.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{b.city}</span>}
-              <button onClick={() => onAction({ kind: "budget", booking: b })} className="min-h-6 font-semibold hover:text-[#6b0f2b]">
-                Budget {b.budget != null ? fmtMoney(b.budget) : <span className="text-[#6b0f2b]">+ add</span>}
-              </button>
               {paid > 0 && <span className="font-semibold text-emerald-700">Paid {fmtMoney(paid)}</span>}
             </p>
           </div>
           <StatusSelect status={b.status} busy={busy} onChange={(to) => onStatus(b, to)} />
-          <button aria-label="More options" onClick={() => onAction({ kind: "more", booking: b })}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-stone-200 text-stone-500 hover:bg-stone-50"><MoreHorizontal className="h-4 w-4" /></button>
         </div>
 
         {/* Events → people made ready (pick the event from the dropdown) */}
         <PeopleServices bookingId={b.id} services={services} myArtistId={myArtistId} showToast={showToast} onEventsChanged={reload} />
+      </div>
+      {/* Booking actions, always visible */}
+      <div className="border-t border-stone-100 bg-stone-50/60">
+        <button onClick={onBill} className="flex min-h-12 w-full items-center gap-2 px-3 text-left text-sm hover:bg-stone-50 sm:px-4">
+          <ReceiptIndianRupee className="h-4 w-4 shrink-0 text-[#6b0f2b]" />
+          <span className="min-w-0 flex-1">
+            <span className="font-semibold text-stone-800">Bill & payments</span>
+            <span className="block truncate text-xs text-stone-500">
+              {bill ? `Total ${fmtMoney(bill.grandTotal)} · paid so far ${fmtMoney(paid)}` : "Made from the people above when you confirm"}
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" />
+        </button>
+        <div className="grid grid-cols-2 border-t border-stone-100">
+          {[
+            { label: "Helpers & details", icon: ExternalLink, run: onOpen },
+            { label: "Add event date", icon: CalendarPlus, run: () => onAction({ kind: "event", booking: b }) },
+          ].map(({ label, icon: Icon, run }) => (
+            <button key={label} onClick={run} className="flex min-h-12 items-center justify-center gap-2 px-2 text-center text-xs font-semibold text-stone-700 hover:bg-stone-50 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-stone-100">
+              <Icon className="h-4 w-4 shrink-0 text-[#6b0f2b]" aria-hidden />{label}
+            </button>
+          ))}
+        </div>
       </div>
     </article>
   );
@@ -101,13 +119,12 @@ function ClientDetail({
   client, services, myArtistId, showToast, reload, onBack, openBooking,
 }: {
   client: ClientItem; services: ServiceItem[]; myArtistId: string;
-  showToast: (m: string) => void; reload: () => void; onBack: () => void; openBooking: (id: string) => void;
+  showToast: (m: string) => void; reload: () => void; onBack: () => void; openBooking: (id: string, section?: BookingSection) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: client.name, phone: client.phone, email: client.email ?? "", city: client.city ?? "", address: client.address ?? "", notes: client.notes ?? "" });
   const [addingEvent, setAddingEvent] = useState(false);
   const [action, setAction] = useState<BookingAction>(null);
-  const [budget, setBudget] = useState("");
   const [eventForm, setEventForm] = useState({ title: "", venue: "", dates: [] as string[] });
   const [sameDay, setSameDay] = useState<{ booking: ClientBooking; items: SameDayItem[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -150,15 +167,6 @@ function ClientDetail({
     reload();
   }
 
-  async function saveBudget() {
-    if (!action) return;
-    const r = await api("/api/bookings", "PATCH", { bookingId: action.booking.id, budget: budget === "" ? null : Math.max(0, Math.round(Number(budget))) });
-    if (!r.ok) { showToast(errMsg(r, "Could not save budget")); return; }
-    setAction(null);
-    showToast("Budget saved");
-    reload();
-  }
-
   async function addEventDates() {
     if (!action) return;
     if (!eventForm.title.trim() || eventForm.dates.length === 0) { showToast("Enter the event name and pick a date"); return; }
@@ -171,7 +179,6 @@ function ClientDetail({
   }
 
   const openAction = (a: BookingAction) => {
-    if (a?.kind === "budget") setBudget(a.booking.budget != null ? String(a.booking.budget) : "");
     if (a?.kind === "event") setEventForm({ title: a.booking.occasion ?? "", venue: "", dates: [] });
     setAction(a);
   };
@@ -200,7 +207,7 @@ function ClientDetail({
           <button onClick={remove} className="flex flex-col items-center gap-1 rounded-xl bg-stone-50 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" />Delete</button>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2">
-          {[["Events", String(stats.events)], ["People", String(stats.people)], ["Budget", stats.budget ? fmtMoney(stats.budget) : "—"]].map(([label, value]) => (
+          {[["Events", String(stats.events)], ["People", String(stats.people)], ["Billed", stats.invoiced ? fmtMoney(stats.invoiced) : "—"]].map(([label, value]) => (
             <div key={label} className="rounded-xl border border-stone-100 bg-stone-50 px-2.5 py-2 min-[360px]:px-3">
               <p className="text-[11px] text-stone-500">{label}</p>
               <p className="truncate text-sm font-bold text-stone-900 min-[360px]:text-base">{value}</p>
@@ -208,26 +215,26 @@ function ClientDetail({
           ))}
         </div>
         {(stats.invoiced > 0 || stats.paid > 0) && (
-          <p className="mt-2 text-xs text-stone-500">Billed {fmtMoney(stats.invoiced)} · Received <span className="font-semibold text-emerald-700">{fmtMoney(stats.paid)}</span>{stats.invoiced > stats.paid ? <> · Due <span className="font-semibold text-red-600">{fmtMoney(stats.invoiced - stats.paid)}</span></> : null}</p>
+          <p className="mt-2 text-xs text-stone-500">Paid so far <span className="font-semibold text-emerald-700">{fmtMoney(stats.paid)}</span>{stats.invoiced > stats.paid ? <> · Remaining <span className="font-semibold text-stone-800">{fmtMoney(stats.invoiced - stats.paid)}</span></> : null}</p>
         )}
       </section>
 
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-bold text-stone-900">Bookings</h3>
-        <Btn size="sm" className="min-h-10" onClick={() => setAddingEvent(true)}><Plus className="h-4 w-4" />New booking</Btn>
+        <Btn size="sm" className="min-h-10" onClick={() => setAddingEvent(true)}><Plus className="h-4 w-4" />New occasion</Btn>
       </div>
 
       {client.bookings.length === 0 ? (
         <button onClick={() => setAddingEvent(true)} className="flex w-full flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-stone-300 p-8 text-center hover:bg-white">
           <CalendarPlus className="h-7 w-7 text-[#6b0f2b]" />
           <span className="text-sm font-semibold text-stone-800">Add this client&apos;s first event</span>
-          <span className="text-xs text-stone-500">Occasion, dates, venue and budget</span>
+          <span className="text-xs text-stone-500">Occasion, dates and venue</span>
         </button>
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {client.bookings.map((b) => (
             <ClientBookingCard key={b.id} b={{ ...b, status: shownStatus(b) }} services={services} myArtistId={myArtistId} busy={busy} showToast={showToast} reload={reload}
-              onAction={openAction} onStatus={(bk, to) => void setStatus(bk, to)} />
+              onAction={openAction} onStatus={(bk, to) => void setStatus(bk, to)} onBill={() => openBooking(b.id, "bill")} onOpen={() => openBooking(b.id)} />
           ))}
         </div>
       )}
@@ -258,18 +265,6 @@ function ClientDetail({
         </Modal>
       )}
 
-      {action?.kind === "budget" && (
-        <Modal onClose={() => setAction(null)}>
-          <p className="text-lg font-bold text-stone-900">Client&apos;s budget</p>
-          <p className="mb-3 text-sm text-stone-500">{action.booking.occasion ?? "Event"}</p>
-          <Input label="Budget ₹" type="number" inputMode="numeric" min={0} autoFocus value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="e.g. 50000" />
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <Btn onClick={saveBudget}>Save</Btn>
-            <Btn variant="ghost" onClick={() => setAction(null)}>Cancel</Btn>
-          </div>
-        </Modal>
-      )}
-
       {action?.kind === "event" && (
         <Modal onClose={() => setAction(null)}>
           <p className="mb-3 text-lg font-bold text-stone-900">Add event date</p>
@@ -285,28 +280,6 @@ function ClientDetail({
             <Btn onClick={addEventDates}>Add</Btn>
             <Btn variant="ghost" onClick={() => setAction(null)}>Cancel</Btn>
           </div>
-        </Modal>
-      )}
-
-      {action?.kind === "more" && (
-        <Modal onClose={() => setAction(null)}>
-          <p className="text-lg font-bold text-stone-900">{action.booking.occasion ?? "Booking"}</p>
-          <p className="mb-3 text-sm text-stone-500">{client.name}</p>
-          <ul className="overflow-hidden rounded-2xl border border-stone-200 divide-y divide-stone-100">
-            {[
-              { label: "Quote, payments & helpers", hint: "Open the full booking", icon: ExternalLink, onClick: () => { setAction(null); openBooking(action.booking.id); } },
-              { label: "Add event date", hint: "Another function or day (no people yet)", icon: CalendarPlus, onClick: () => openAction({ kind: "event", booking: action.booking }) },
-              { label: action.booking.budget != null ? "Change budget" : "Add budget", hint: action.booking.budget != null ? fmtMoney(action.booking.budget) : "Client's budget", icon: Wallet, onClick: () => openAction({ kind: "budget", booking: action.booking }) },
-            ].map((it) => (
-              <li key={it.label}>
-                <button onClick={it.onClick} className="flex min-h-14 w-full items-center gap-3 px-4 text-left hover:bg-stone-50">
-                  <it.icon className="h-5 w-5 text-[#6b0f2b]" />
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-stone-900">{it.label}</span><span className="block truncate text-xs text-stone-500">{it.hint}</span></span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <Btn variant="ghost" className="mt-3 w-full" onClick={() => setAction(null)}>Close</Btn>
         </Modal>
       )}
 
@@ -390,7 +363,7 @@ export default function ClientsTab({
   clients, receivedInvites, services, myArtistId, showToast, reload, openBooking,
 }: {
   clients: ClientItem[]; receivedInvites: CollabItem[]; services: ServiceItem[]; myArtistId: string;
-  showToast: (m: string) => void; reload: () => void; openBooking: (bookingId: string) => void;
+  showToast: (m: string) => void; reload: () => void; openBooking: (bookingId: string, section?: BookingSection) => void;
 }) {
   const [view, setView] = useState<"mine" | "helper">("mine");
   const [search, setSearch] = useState("");

@@ -16,14 +16,16 @@ describe("reminder messages", () => {
     expect(m).not.toContain("Balance");
     expect(m.trim().endsWith("Glam by Anu")).toBe(true);
   });
-  it("adds the balance only when something is due", () => {
-    const m = eventReminderMessage({ clientName: "R", artistName: "A", events: [], balance: 2500 });
-    expect(m).toContain("Balance to be paid: ₹2,500");
+  it("says when no date is set", () => {
+    const m = eventReminderMessage({ clientName: "R", artistName: "A", events: [] });
     expect(m).toContain("Date to be confirmed");
   });
-  it("payment reminder never shows a negative balance", () => {
-    const m = paymentReminderMessage({ clientName: "R", artistName: "A", total: 10000, paid: 12000, occasion: "Wedding" });
+  it("payment reminder shows total and paid so far, never a due amount", () => {
+    const m = paymentReminderMessage({ clientName: "R", artistName: "A", total: 10000, paid: 4000, occasion: "Wedding", payTo: ["UPI: anu@upi"] });
     expect(m).toContain("for Wedding");
-    expect(m).toContain("Balance due: ₹0");
+    expect(m).toContain("Total: ₹10,000");
+    expect(m).toContain("Paid so far: ₹4,000");
+    expect(m).toContain("UPI: anu@upi");
+    expect(m).not.toMatch(/due|balance|remaining/i);
   });
 });

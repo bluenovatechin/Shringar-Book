@@ -14,6 +14,9 @@ const profileSchema = z.object({
   experienceYears: z.coerce.number().int().min(0).max(80).optional(),
   isPublished: z.boolean().optional(),
   showPhonePublic: z.boolean().optional(),
+  /** Printed on bills so clients know where to pay. */
+  upiId: optText(100),
+  bankDetails: optText(500),
 });
 
 export async function PATCH(req: Request) {
@@ -34,6 +37,8 @@ export async function PATCH(req: Request) {
       ...(d.experienceYears !== undefined ? { experienceYears: d.experienceYears } : {}),
       ...(d.isPublished !== undefined ? { isPublished: d.isPublished } : {}),
       ...(d.showPhonePublic !== undefined ? { showPhonePublic: d.showPhonePublic } : {}),
+      ...(d.upiId !== undefined ? { upiId: d.upiId || null } : {}),
+      ...(d.bankDetails !== undefined ? { bankDetails: d.bankDetails || null } : {}),
     },
   });
   return NextResponse.json({ profile: updated });

@@ -35,7 +35,7 @@ export async function GET(req: Request) {
             select: { id: true, title: true, eventDate: true, venue: true, _count: { select: { serviceRecords: true } } },
             orderBy: { eventDate: "asc" },
           },
-          invoices: { select: { grandTotal: true, amountPaid: true, status: true } },
+          invoices: { select: { grandTotal: true, amountPaid: true, status: true, createdAt: true } },
         },
         orderBy: { createdAt: "desc" },
       },

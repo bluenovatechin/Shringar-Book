@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { ensureBillQuietly } from "@/lib/invoices";
 import { notifyArtist } from "@/lib/notify";
 
 /**
@@ -13,7 +14,10 @@ import { notifyArtist } from "@/lib/notify";
  * one place:
  * - Main artist: sees every row, approves helpers' rows.
  * - Helper: can add rows to any event of a booking they accepted work on, and
- *   sees the whole team's list — but only their own rates.
+ *   sees the whole team's list. Helpers never price: they note the person and
+ *   the service (picked from the main artist's service names). Only the main
+ *   artist sets rates, and on approval a helper's row takes the main artist's
+ *   price for that service name.
  *
  * `actualAmount` is the rate per unit; row total = quantity × actualAmount.
  */
@@ -39,7 +43,6 @@ function teamEventWhere(artistId: string) {
   };
 }
 
-type RecordRow = Awaited<ReturnType<typeof loadBookingRecords>>[number];
 function loadBookingRecords(bookingId: string) {
   return prisma.serviceExecutionRecord.findMany({
     where: { event: { bookingId } },
@@ -48,11 +51,31 @@ function loadBookingRecords(bookingId: string) {
   });
 }
 
-/** Helpers see the whole team's people, but not other artists' rates. */
-function maskForHelper(records: RecordRow[], artistId: string) {
-  return records.map((r) =>
-    r.artistId === artistId ? r : { ...r, actualAmount: 0, agreedAmount: 0, amountHidden: true }
-  );
+/** Helpers see the whole team's people, but no prices: billing is the main artist's. */
+function maskForHelper<T extends { actualAmount: number; agreedAmount: number }>(records: T[]) {
+  return records.map((r) => ({ ...r, actualAmount: 0, agreedAmount: 0, amountHidden: true }));
+}
+
+/** The main artist's service names, for a helper's service picker. */
+async function mainServiceNames(mainArtistId: string) {
+  const rows = await prisma.artistService.findMany({
+    where: { artistId: mainArtistId, isActive: true },
+    select: { name: true },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+  });
+  return [...new Set(rows.map((r) => r.name))];
+}
+
+/** The main artist's price for a service name (case-insensitive), or 0. */
+async function mainPriceFor(mainArtistId: string, serviceName: string) {
+  const name = serviceName.trim();
+  if (!name) return 0;
+  const svc = await prisma.artistService.findFirst({
+    where: { artistId: mainArtistId, name: { equals: name, mode: "insensitive" } },
+    select: { price: true },
+    orderBy: { isActive: "desc" },
+  });
+  return svc?.price ?? 0;
 }
 
 export async function GET(req: Request) {
@@ -77,11 +100,15 @@ export async function GET(req: Request) {
       return NextResponse.json({ records: [], events: [], isMain: true });
     }
     const isMain = events[0].mainArtistId === artistId;
-    const records = await loadBookingRecords(bookingId);
+    const [records, mainServices] = await Promise.all([
+      loadBookingRecords(bookingId),
+      isMain ? Promise.resolve([] as string[]) : mainServiceNames(events[0].mainArtistId),
+    ]);
     return NextResponse.json({
-      records: isMain ? records : maskForHelper(records, artistId),
+      records: isMain ? records : maskForHelper(records),
       events: events.map((e) => ({ id: e.id, title: e.title, eventDate: e.eventDate, venue: e.venue })),
       isMain,
+      mainServices,
     });
   }
 
@@ -97,7 +124,7 @@ export async function GET(req: Request) {
       include: recordInclude,
       orderBy: { createdAt: "asc" },
     });
-    return NextResponse.json({ records: isMain ? records : maskForHelper(records, artistId) });
+    return NextResponse.json({ records: isMain ? records : maskForHelper(records) });
   }
 
   // All rows this artist entered (own work + helper work).
@@ -105,12 +132,15 @@ export async function GET(req: Request) {
     where: { artistId },
     include: {
       ...recordInclude,
-      event: { select: { id: true, title: true, eventDate: true, bookingId: true, booking: { select: { clientName: true, occasion: true } } } },
+      event: { select: { id: true, title: true, eventDate: true, bookingId: true, mainArtistId: true, booking: { select: { clientName: true, occasion: true } } } },
     },
     orderBy: { createdAt: "desc" },
     take: 500,
   });
-  return NextResponse.json({ records });
+  // Rows on someone else's booking (helper work) carry no price for the helper.
+  return NextResponse.json({
+    records: records.map((r) => (r.event.mainArtistId === artistId ? r : maskForHelper([r])[0])),
+  });
 }
 
 const rowSchema = z.object({
@@ -152,8 +182,9 @@ export async function POST(req: Request) {
           participant: r.participant,
           serviceName: r.serviceName,
           quantity: r.quantity,
-          agreedAmount: r.actualAmount,
-          actualAmount: r.actualAmount,
+          // Helpers don't price; the main artist's rate is applied on approval.
+          agreedAmount: isMain ? r.actualAmount : 0,
+          actualAmount: isMain ? r.actualAmount : 0,
           notes: r.notes || null,
           execStatus: isMain ? "APPROVED" : "SUBMITTED",
           approvalStatus: isMain ? "APPROVED" : "PENDING",
@@ -172,7 +203,8 @@ export async function POST(req: Request) {
       `@${username} added ${new Set(rows.map((r) => r.participant.toLowerCase())).size} people for ${event.booking.clientName} · ${event.title}. Please review.`
     );
   }
-  return NextResponse.json({ records: created }, { status: 201 });
+  await ensureBillQuietly(event.bookingId);
+  return NextResponse.json({ records: isMain ? created : maskForHelper(created) }, { status: 201 });
 }
 
 const patchSchema = z.union([
@@ -201,7 +233,7 @@ export async function PATCH(req: Request) {
 
   const record = await prisma.serviceExecutionRecord.findUnique({
     where: { id: data.recordId },
-    include: { event: { select: { mainArtistId: true, title: true } } },
+    include: { event: { select: { mainArtistId: true, title: true, bookingId: true } } },
   });
   if (!record) return jsonError("Record not found", 404);
   const isMainArtist = record.event.mainArtistId === artistId;
@@ -210,9 +242,14 @@ export async function PATCH(req: Request) {
   if (data.action !== "EDIT") {
     if (!isMainArtist) return jsonError("Only the main artist can approve", 403);
     const approved = data.action === "APPROVE";
+    // A helper's row has no price yet: take the main artist's price for that service.
+    const fillPrice = approved && record.actualAmount === 0 && !isOwner
+      ? await mainPriceFor(artistId, record.serviceName)
+      : 0;
     const updated = await prisma.serviceExecutionRecord.update({
       where: { id: record.id },
       data: {
+        ...(fillPrice > 0 ? { actualAmount: fillPrice, agreedAmount: fillPrice } : {}),
         approvalStatus: approved ? "APPROVED" : "REJECTED",
         execStatus: approved ? "APPROVED" : "REJECTED",
         approvedBy: artistId,
@@ -227,6 +264,7 @@ export async function PATCH(req: Request) {
         `@${username} ${approved ? "approved" : "rejected"} ${record.serviceName} for ${record.participant ?? "a guest"} (${record.event.title}).`
       );
     }
+    await ensureBillQuietly(record.event.bookingId);
     return NextResponse.json({ record: updated });
   }
 
@@ -239,7 +277,8 @@ export async function PATCH(req: Request) {
     participant: data.participant,
     serviceName: data.serviceName,
     quantity: data.quantity,
-    actualAmount: data.actualAmount,
+    // Only the main artist sets prices.
+    actualAmount: isMainArtist ? data.actualAmount : undefined,
     notes: data.notes,
   };
   const updated = await prisma.serviceExecutionRecord.update({
@@ -251,7 +290,8 @@ export async function PATCH(req: Request) {
     },
     include: recordInclude,
   });
-  return NextResponse.json({ record: updated });
+  await ensureBillQuietly(record.event.bookingId);
+  return NextResponse.json({ record: isMainArtist ? updated : maskForHelper([updated])[0] });
 }
 
 const deleteSchema = z.object({ recordId: z.string().min(1) });
@@ -265,7 +305,7 @@ export async function DELETE(req: Request) {
 
   const record = await prisma.serviceExecutionRecord.findUnique({
     where: { id: body.data.recordId },
-    include: { event: { select: { mainArtistId: true } } },
+    include: { event: { select: { mainArtistId: true, bookingId: true } } },
   });
   if (!record) return jsonError("Record not found", 404);
   const isMainArtist = record.event.mainArtistId === artistId;
@@ -275,5 +315,6 @@ export async function DELETE(req: Request) {
   }
 
   await prisma.serviceExecutionRecord.delete({ where: { id: record.id } });
+  await ensureBillQuietly(record.event.bookingId);
   return NextResponse.json({ ok: true });
 }

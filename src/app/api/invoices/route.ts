@@ -1,17 +1,25 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { billTotals } from "@/lib/money";
+import { billGrandTotal, billMessage, pickCurrentBill } from "@/lib/bill";
+import { invoiceInclude, itemsFromRecords, nextInvoiceNumber, recompute } from "@/lib/invoices";
 import { jsonError, parseBody, requireArtist } from "@/lib/api";
 import { lockKey } from "@/lib/notify";
 import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
-import { formatWhatsAppBillMessage, buildWhatsAppShareUrl } from "@/lib/whatsapp";
+import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 
-const invoiceInclude = {
-  booking: { select: { clientName: true, clientPhone: true, occasion: true, city: true } },
-  items: true,
-  payments: { orderBy: { paymentDate: "asc" as const } },
-};
+/**
+ * The client's bill: one current bill per booking, built from the approved
+ * "people made ready" rows (main artist's and helpers', priced by the main
+ * artist), grouped by event date and event.
+ *
+ * - While the bill is open (not final), its items follow the approved rows
+ *   (SYNC) and travel, discount and adjustment can change (UPDATE).
+ * - Payments can be recorded at any time, with who received them.
+ * - FINALIZE locks the bill as the final document; REOPEN unlocks it.
+ * - Client-facing text never shows a due amount (see lib/bill).
+ */
+
 
 export async function GET(req: Request) {
   const auth = await requireArtist(req);
@@ -28,18 +36,8 @@ export async function GET(req: Request) {
   return NextResponse.json({ invoices });
 }
 
-const itemSchema = z.object({
-  serviceName: z.string().trim().min(1).max(150),
-  artistName: z.string().trim().max(100).optional().nullable(),
-  participant: z.string().trim().max(100).optional().nullable(),
-  quantity: z.number().int().min(1).max(1000).default(1),
-  unitPrice: z.number().int().min(0).max(10_000_000),
-});
-
 const createSchema = z.object({
   bookingId: z.string().min(1),
-  /** Leave empty to build the invoice from the approved people & services. */
-  items: z.array(itemSchema).max(300).optional(),
   discount: z.number().int().min(0).max(100_000_000).default(0),
   travelFee: z.number().int().min(0).max(100_000_000).default(0),
 });
@@ -52,140 +50,176 @@ const paymentSchema = z.object({
     method: z.enum(["CASH", "UPI", "BANK_TRANSFER", "OTHER"]).default("CASH"),
     reference: z.string().trim().max(100).optional().nullable(),
     notes: z.string().trim().max(500).optional().nullable(),
+    receivedBy: z.string().trim().max(100).optional().nullable(),
     paymentDate: dateOnlySchema.optional().or(z.literal("")),
   }),
 });
 
+const deletePaymentSchema = z.object({
+  action: z.literal("DELETE_PAYMENT"),
+  invoiceId: z.string().min(1),
+  paymentId: z.string().min(1),
+});
+
+const updateSchema = z.object({
+  action: z.literal("UPDATE"),
+  invoiceId: z.string().min(1),
+  discount: z.number().int().min(0).max(100_000_000).optional(),
+  travelFee: z.number().int().min(0).max(100_000_000).optional(),
+  adjustment: z.number().int().min(-100_000_000).max(100_000_000).optional(),
+  adjustmentNote: z.string().trim().max(200).optional().nullable(),
+  notes: z.string().trim().max(1000).optional().nullable(),
+});
+
 const simpleAction = z.object({
-  action: z.enum(["FINALIZE", "WHATSAPP", "CANCEL"]),
+  action: z.enum(["FINALIZE", "REOPEN", "SYNC", "WHATSAPP", "CANCEL"]),
   invoiceId: z.string().min(1),
 });
+
+
+/** Thrown inside a transaction so nothing is saved, then sent as a JSON error. */
+class BillError extends Error {
+  constructor(message: string, public code = 400) { super(message); }
+}
+
+async function billTx<T>(run: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof BillError) return jsonError(e.message, e.code);
+    throw e;
+  }
+}
 
 export async function POST(req: Request) {
   const auth = await requireArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
-  const body = await parseBody(req, z.union([paymentSchema, simpleAction, createSchema]));
+  const body = await parseBody(req, z.union([paymentSchema, deletePaymentSchema, updateSchema, simpleAction, createSchema]));
   if (!body.ok) return body.res;
   const data = body.data;
 
-  // ── Record a payment ──────────────────────────────────────────────────────
-  if ("action" in data && data.action === "RECORD_PAYMENT") {
-    const p = data.payment;
-    const result = await prisma.$transaction(async (tx) => {
-      // Lock this invoice so two payments saved at the same moment can't
-      // overwrite each other's total.
+  if ("action" in data) {
+    // WHATSAPP only reads.
+    if (data.action === "WHATSAPP") {
+      const invoice = await prisma.invoice.findFirst({
+        where: { id: data.invoiceId, artistId },
+        include: { ...invoiceInclude, artist: { select: { displayName: true, upiId: true, bankDetails: true } } },
+      });
+      if (!invoice) return jsonError("Bill not found", 404);
+      const message = billMessage({
+        clientName: invoice.booking.clientName,
+        artistName: invoice.artist.displayName,
+        invoiceNumber: invoice.invoiceNumber,
+        occasion: invoice.booking.occasion,
+        lines: invoice.items,
+        amounts: invoice,
+        paid: invoice.amountPaid,
+        final: invoice.finalizedAt !== null,
+        pay: invoice.artist,
+      });
+      return NextResponse.json({ message, url: buildWhatsAppShareUrl(invoice.booking.clientPhone, message) });
+    }
+
+    const result = await billTx(() => prisma.$transaction(async (tx) => {
+      // One change at a time per bill, so totals never overwrite each other.
       await lockKey(tx, `invoice:${data.invoiceId}`);
       const invoice = await tx.invoice.findFirst({ where: { id: data.invoiceId, artistId } });
-      if (!invoice) return { error: "Invoice not found", code: 404 } as const;
-      if (invoice.status === "CANCELLED") return { error: "This invoice is cancelled", code: 400 } as const;
+      if (!invoice) throw new BillError("Bill not found", 404);
+      if (invoice.status === "CANCELLED") throw new BillError("This bill is cancelled", 400);
+      const locked = invoice.finalizedAt !== null;
 
-      await tx.payment.create({
-        data: {
-          invoiceId: invoice.id,
-          amount: p.amount,
-          method: p.method,
-          reference: p.reference || null,
-          notes: p.notes || null,
-          paymentDate: p.paymentDate ? parseDateOnly(p.paymentDate)! : new Date(),
-        },
-      });
-      const agg = await tx.payment.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } });
-      const totalPaid = agg._sum.amount ?? 0;
-      const balanceDue = invoice.grandTotal - totalPaid;
-      const status = balanceDue <= 0 ? "PAID" : "PARTIALLY_PAID";
-
-      const updated = await tx.invoice.update({
-        where: { id: invoice.id },
-        data: { amountPaid: totalPaid, balanceDue: Math.max(0, balanceDue), status },
-        include: invoiceInclude,
-      });
+      switch (data.action) {
+        case "RECORD_PAYMENT": {
+          const p = data.payment;
+          await tx.payment.create({
+            data: {
+              invoiceId: invoice.id,
+              amount: p.amount,
+              method: p.method,
+              reference: p.reference || null,
+              notes: p.notes || null,
+              receivedBy: p.receivedBy || null,
+              paymentDate: p.paymentDate ? parseDateOnly(p.paymentDate)! : new Date(),
+            },
+          });
+          break;
+        }
+        case "DELETE_PAYMENT": {
+          if (locked) throw new BillError("This bill is final. Reopen it to change payments.", 400);
+          const del = await tx.payment.deleteMany({ where: { id: data.paymentId, invoiceId: invoice.id } });
+          if (del.count === 0) throw new BillError("Payment not found", 404);
+          break;
+        }
+        case "UPDATE": {
+          if (locked) throw new BillError("This bill is final. Reopen it to make changes.", 400);
+          await tx.invoice.update({
+            where: { id: invoice.id },
+            data: {
+              ...(data.discount !== undefined ? { discount: data.discount } : {}),
+              ...(data.travelFee !== undefined ? { travelFee: data.travelFee } : {}),
+              ...(data.adjustment !== undefined ? { adjustment: data.adjustment } : {}),
+              ...(data.adjustmentNote !== undefined ? { adjustmentNote: data.adjustmentNote || null } : {}),
+              ...(data.notes !== undefined ? { notes: data.notes || null } : {}),
+            },
+          });
+          break;
+        }
+        case "SYNC": {
+          if (locked) throw new BillError("This bill is final. Reopen it to refresh the items.", 400);
+          const items = await itemsFromRecords(tx, invoice.bookingId);
+          await tx.invoiceItem.deleteMany({ where: { invoiceId: invoice.id } });
+          if (items.length) await tx.invoiceItem.createMany({ data: items.map((i) => ({ ...i, invoiceId: invoice.id })) });
+          break;
+        }
+        case "FINALIZE": {
+          if (locked) throw new BillError("This bill is already final", 400);
+          await tx.invoice.update({ where: { id: invoice.id }, data: { finalizedAt: new Date() } });
+          break;
+        }
+        case "REOPEN": {
+          if (!locked) throw new BillError("This bill is already open", 400);
+          await tx.invoice.update({ where: { id: invoice.id }, data: { finalizedAt: null } });
+          break;
+        }
+        case "CANCEL": {
+          // Bills are never deleted: they are cancelled and kept for records.
+          const paid = await tx.payment.count({ where: { invoiceId: invoice.id } });
+          if (paid > 0) throw new BillError("This bill has payments recorded, so it can't be cancelled", 400);
+          await tx.invoice.update({ where: { id: invoice.id }, data: { status: "CANCELLED" } });
+          return { invoice: await tx.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: invoiceInclude }) } as const;
+        }
+      }
+      const updated = await recompute(tx, invoice.id);
+      if (updated.grandTotal < 0) throw new BillError("The discount or adjustment is more than the bill", 400);
       return { invoice: updated } as const;
-    });
-    if ("error" in result) return jsonError(result.error!, result.code!);
+    }));
+    if (result instanceof Response) return result;
     return NextResponse.json({ invoice: result.invoice });
   }
 
-  if ("action" in data) {
-    const invoice = await prisma.invoice.findFirst({
-      where: { id: data.invoiceId, artistId },
-      include: { ...invoiceInclude, artist: { select: { displayName: true } } },
-    });
-    if (!invoice) return jsonError("Invoice not found", 404);
-
-    if (data.action === "FINALIZE") {
-      if (invoice.status !== "DRAFT") return jsonError("Only draft invoices can be finalized", 400);
-      const updated = await prisma.invoice.update({
-        where: { id: invoice.id },
-        data: { status: "FINALIZED", finalizedAt: new Date() },
-        include: invoiceInclude,
-      });
-      return NextResponse.json({ invoice: updated });
-    }
-
-    if (data.action === "CANCEL") {
-      // Invoices are never deleted — they are cancelled and kept for records.
-      if (invoice.payments.length > 0) {
-        return jsonError("This invoice has payments recorded, so it can't be cancelled", 400);
-      }
-      const updated = await prisma.invoice.update({
-        where: { id: invoice.id },
-        data: { status: "CANCELLED" },
-        include: invoiceInclude,
-      });
-      return NextResponse.json({ invoice: updated });
-    }
-
-    // WHATSAPP
-    const message = formatWhatsAppBillMessage({
-      clientName: invoice.booking.clientName,
-      clientPhone: invoice.booking.clientPhone,
-      eventDate: invoice.booking.occasion ?? "Event",
-      eventLocation: invoice.booking.city ?? "Venue",
-      artistName: invoice.artist.displayName,
-      items: invoice.items.map((i) => ({ serviceName: i.serviceName, artistName: i.artistName, totalPrice: i.totalPrice })),
-      grandTotal: invoice.grandTotal,
-      amountPaid: invoice.amountPaid,
-    });
-    return NextResponse.json({ message, url: buildWhatsAppShareUrl(invoice.booking.clientPhone, message) });
-  }
-
-  // ── Create invoice ────────────────────────────────────────────────────────
-  const booking = await prisma.booking.findFirst({ where: { id: data.bookingId, artistId } });
+  // ── Create the booking's bill ─────────────────────────────────────────────
+  const booking = await prisma.booking.findFirst({ where: { id: data.bookingId, artistId }, select: { id: true } });
   if (!booking) return jsonError("Booking not found", 404);
-  const artist = await prisma.artistProfile.findUnique({ where: { id: artistId }, select: { displayName: true } });
 
-  let items = (data.items ?? []).filter((i) => i.unitPrice > 0);
-  if (items.length === 0) {
-    // Build from approved people & services (main artist + helpers).
-    const records = await prisma.serviceExecutionRecord.findMany({
-      where: { event: { bookingId: booking.id }, approvalStatus: "APPROVED" },
-      include: { artist: { select: { displayName: true } } },
-      orderBy: { createdAt: "asc" },
-    });
-    // Names recorded without a price are part of the head-count, not the bill.
-    items = records.filter((r) => r.actualAmount > 0).map((r) => ({
-      serviceName: r.serviceName || "Make-ready",
-      artistName: r.artist.displayName,
-      participant: r.participant,
-      quantity: r.quantity,
-      unitPrice: r.actualAmount,
-    }));
-  }
-  if (items.length === 0) return jsonError("No items to invoice. Add services, or approve people & services first.", 400);
-
-  const { subtotal, total: grandTotal } = billTotals(items, data.discount, data.travelFee);
-  if (grandTotal < 0) return jsonError("Discount can't be more than the total", 400);
-
-  const invoice = await prisma.$transaction(async (tx) => {
-    // Sequential per-artist numbers: INV-2026-0001, INV-2026-0002, ...
+  const result = await billTx(() => prisma.$transaction(async (tx) => {
     await lockKey(tx, `invoice-number:${artistId}`);
-    const year = new Date().getUTCFullYear();
-    const prefix = `INV-${year}-`;
-    const count = await tx.invoice.count({ where: { artistId, invoiceNumber: { startsWith: prefix } } });
-    const invoiceNumber = `${prefix}${String(count + 1).padStart(4, "0")}`;
+    // One current bill per booking: return it if it already exists.
+    const existing = pickCurrentBill(await tx.invoice.findMany({
+      where: { bookingId: booking.id, artistId, status: { not: "CANCELLED" } },
+      include: invoiceInclude,
+    }));
+    if (existing) return { invoice: existing, created: false } as const;
 
-    return tx.invoice.create({
+    const items = await itemsFromRecords(tx, booking.id);
+    if (items.length === 0) throw new BillError("Nothing to bill yet. Add people with services and prices, and approve helpers' entries.");
+
+    const invoiceNumber = await nextInvoiceNumber(tx, artistId);
+    const subtotal = items.reduce((s, i) => s + i.totalPrice, 0);
+    const grandTotal = billGrandTotal(subtotal, data.discount, data.travelFee);
+    if (grandTotal < 0) throw new BillError("Discount can't be more than the total");
+
+    const invoice = await tx.invoice.create({
       data: {
         invoiceNumber,
         bookingId: booking.id,
@@ -197,20 +231,12 @@ export async function POST(req: Request) {
         amountPaid: 0,
         balanceDue: grandTotal,
         status: "DRAFT",
-        items: {
-          create: items.map((i) => ({
-            serviceName: i.serviceName,
-            artistName: i.artistName || artist?.displayName || "Artist",
-            participant: i.participant || null,
-            quantity: i.quantity,
-            unitPrice: i.unitPrice,
-            totalPrice: i.unitPrice * i.quantity,
-          })),
-        },
+        items: { create: items },
       },
       include: invoiceInclude,
     });
-  });
-
-  return NextResponse.json({ invoice }, { status: 201 });
+    return { invoice, created: true } as const;
+  }));
+  if (result instanceof Response) return result;
+  return NextResponse.json({ invoice: result.invoice }, { status: result.created ? 201 : 200 });
 }

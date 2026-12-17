@@ -158,6 +158,9 @@ model ArtistProfile {
   onboardedAt          DateTime?
   /// When the dashboard tour was finished or skipped. Null = show it on the next dashboard visit.
   tourDoneAt           DateTime?
+  /// Printed on bills and in bill messages so clients know where to pay.
+  upiId                String?
+  bankDetails          String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -362,6 +365,8 @@ model HelperInvitation {
   assignedWork String
   agreedPay    Int                @default(0)
   status       HelperInviteStatus @default(PENDING)
+  /// Who cancelled it: MAIN (main artist removed the day), HELPER (withdrew), BOOKING (booking cancelled).
+  cancelledBy  String?
   notes        String?
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
@@ -444,6 +449,9 @@ model Invoice {
   balanceDue    Int
   status        InvoiceStatus @default(DRAFT)
   notes         String?
+  /// Amount settled by conversation (negative = reduced, positive = added), with a note.
+  adjustment     Int          @default(0)
+  adjustmentNote String?
   finalizedAt   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -461,11 +469,15 @@ model InvoiceItem {
   invoiceId   String
   invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   serviceName String
+  /// Internal only: who did the work. Bills shown to clients use the main artist's name.
   artistName  String
   participant String?
   quantity    Int     @default(1)
   unitPrice   Int
   totalPrice  Int
+  /// Bills are grouped by event date and title.
+  eventTitle  String?
+  eventDate   DateTime?
 }
 
 model Payment {
@@ -476,6 +488,8 @@ model Payment {
   method      PaymentMethod @default(UPI)
   reference   String?
   notes       String?
+  /// Who took the money: the main artist or a helper's name.
+  receivedBy  String?
   paymentDate DateTime      @default(now())
   createdAt   DateTime      @default(now())
 

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Bell, CalendarX, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, ReceiptIndianRupee, Share2, UsersRound, XCircle } from "lucide-react";
 import NewBookingForm from "./NewBookingForm";
 import ReminderSheet, { bookingBalance } from "./ReminderSheet";
+import { pickCurrentBill } from "@/lib/bill";
 import type { HelperJob } from "./HelperJobSheet";
 import {
   api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Modal, SearchInput, Segmented,
@@ -54,7 +55,7 @@ export default function HomeTab({
   showToast: (m: string) => void; reload: () => void;
   openBooking: (id: string) => void; openHelperJob: (key: string) => void;
   /** Quick actions that open another section ready to use. */
-  onQuickAction: (action: "block" | "invoice") => void;
+  onQuickAction: (action: "block" | "services") => void;
 }) {
   const today = todayKey();
   const [filter, setFilter] = useState<Filter>("upcoming");
@@ -72,7 +73,7 @@ export default function HomeTab({
   const upcoming = bookings.filter((b) => b.status === "CONFIRMED" && (nextDate(b) || b.events.length === 0)).sort((a, z) => (nextDate(a) ?? "9").localeCompare(nextDate(z) ?? "9"));
   const enquiries = bookings.filter((b) => OPEN.includes(b.status));
   const done = bookings.filter((b) => ["COMPLETED", "CANCELLED", "REJECTED"].includes(b.status) || (b.status === "CONFIRMED" && b.events.length > 0 && !nextDate(b)));
-  const due = bookings.reduce((s, b) => s + b.invoices.filter((i) => i.status !== "CANCELLED").reduce((x, i) => x + Math.max(0, i.grandTotal - i.amountPaid), 0), 0);
+  const due = bookings.reduce((s, b) => { const bill = pickCurrentBill(b.invoices); return s + (bill ? Math.max(0, bill.grandTotal - bill.amountPaid) : 0); }, 0);
 
   const lists: Record<Filter, BookingItem[]> = { upcoming, enquiries, helping: [], done, all: bookings };
   const q = search.trim().toLowerCase();
@@ -154,7 +155,7 @@ export default function HomeTab({
         { label: "New booking", icon: Plus, run: () => setCreating(true) },
         { label: "Block date", icon: CalendarX, run: () => onQuickAction("block") },
         { label: "Share link", icon: Share2, run: () => void shareLink() },
-        { label: "Send bill", icon: ReceiptIndianRupee, run: () => onQuickAction("invoice") },
+        { label: "My prices", icon: ReceiptIndianRupee, run: () => onQuickAction("services") },
       ] as const).map(({ label, icon: Icon, run }) => (
         <button key={label} onClick={run} data-tour={label === "Share link" ? "share-link" : label === "New booking" ? "new-booking" : undefined} className="group flex min-h-[4.5rem] flex-col items-center justify-start gap-1.5 rounded-xl px-1 text-center">
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#6b0f2b]/[0.07] text-[#6b0f2b] transition group-hover:bg-[#6b0f2b]/[0.12] group-active:scale-95">
@@ -199,13 +200,18 @@ export default function HomeTab({
             <ul className="space-y-1.5">
               {pending.map((inv) => (
                 <li key={inv.id} className="rounded-xl bg-white px-3 py-2 text-sm">
-                  <span className="font-semibold">{fmtDay(inv.event.eventDate)}</span> · {inv.event.title}
+                  <span className="font-semibold">{fmtDay(inv.event.eventDate)}</span> · {inv.event.title}{inv.event.venue ? ` · ${inv.event.venue}` : ""}
                   {sameDayFor(inv.event.eventDate).map((s, i) => (
-                    <p key={i} className="mt-1 text-xs text-amber-700">You also have: {s.label}</p>
+                    <p key={i} className="mt-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">Same day: {s.label}</p>
                   ))}
                 </li>
               ))}
             </ul>
+            {pending.some((inv) => sameDayFor(inv.event.eventDate).length > 0) && (
+              <p role="note" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span className="font-bold">You already have work on {pending.filter((inv) => sameDayFor(inv.event.eventDate).length > 0).length === 1 ? "one of these days" : "some of these days"}</span> (shown above). You can still accept if you can manage both.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Btn disabled={responding === job.key} onClick={() => respond(job, "ACCEPTED")}><CheckCircle2 className="h-4 w-4" />Accept{pending.length > 1 ? ` ${pending.length} days` : ""}</Btn>
               <Btn variant="ghost" disabled={responding === job.key} onClick={() => respond(job, "REJECTED")}><XCircle className="h-4 w-4" />Decline</Btn>
@@ -324,7 +330,7 @@ export default function HomeTab({
       </div>
 
       {reminding && (
-        <ReminderSheet booking={reminding.b} artistName={profile.displayName} initialKind={reminding.kind}
+        <ReminderSheet booking={reminding.b} artistName={profile.displayName} payTo={profile} initialKind={reminding.kind}
           onClose={() => setReminding(null)} showToast={showToast} />
       )}
 

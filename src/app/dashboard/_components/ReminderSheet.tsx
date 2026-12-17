@@ -3,26 +3,33 @@
 import { useState } from "react";
 import { Copy, MessageCircle } from "lucide-react";
 import { buildWhatsAppShareUrl, eventReminderMessage, paymentReminderMessage } from "@/lib/whatsapp";
+import { paymentDetailLines, pickCurrentBill } from "@/lib/bill";
 import { Btn, fieldCls, Modal, Segmented, todayKey, type BookingItem } from "../_lib/ui";
 
 type Kind = "event" | "payment";
 
-/** Money still to collect — same rule as the Payments tab: latest quote total, else invoiced. */
+/**
+ * Money still to collect, for the artist's own view (never sent to the client):
+ * the bill total if there is a bill, else an older quote's total.
+ */
 export function bookingBalance(b: BookingItem) {
-  const live = b.invoices.filter((i) => i.status !== "CANCELLED");
-  const invoiced = live.reduce((s, i) => s + i.grandTotal, 0);
-  const paid = live.reduce((s, i) => s + i.amountPaid, 0);
-  const total = b.quotations?.find((q) => q.status !== "REVISED")?.totalAmount ?? invoiced;
+  const bill = pickCurrentBill(b.invoices);
+  const paid = bill?.amountPaid ?? 0;
+  const total = bill ? bill.grandTotal : b.quotations?.find((q) => q.status !== "REVISED")?.totalAmount ?? 0;
   return { total, paid, due: Math.max(0, total - paid) };
 }
 
-function buildMessage(kind: Kind, b: BookingItem, artistName: string) {
-  const { total, paid, due } = bookingBalance(b);
-  if (kind === "payment") return paymentReminderMessage({ clientName: b.clientName, artistName, total, paid, occasion: b.occasion });
+export interface PayTo { upiId?: string | null; bankDetails?: string | null }
+
+function buildMessage(kind: Kind, b: BookingItem, artistName: string, payTo?: PayTo) {
+  const { total, paid } = bookingBalance(b);
+  if (kind === "payment") {
+    return paymentReminderMessage({ clientName: b.clientName, artistName, total, paid, occasion: b.occasion, payTo: paymentDetailLines(payTo ?? {}) });
+  }
   const today = todayKey();
   const upcoming = b.events.filter((e) => e.eventDate.slice(0, 10) >= today);
   return eventReminderMessage({
-    clientName: b.clientName, artistName, city: b.city, balance: due,
+    clientName: b.clientName, artistName, city: b.city,
     events: (upcoming.length ? upcoming : b.events).map((e) => ({ title: e.title, eventDate: e.eventDate, venue: e.venue })),
   });
 }
@@ -31,16 +38,16 @@ function buildMessage(kind: Kind, b: BookingItem, artistName: string) {
  * Free reminders: no paid SMS/WhatsApp API. The artist edits the text if they want,
  * then copies it or opens WhatsApp with it filled in and presses send themselves.
  */
-export default function ReminderSheet({ booking, artistName, initialKind, onClose, showToast }: {
-  booking: BookingItem; artistName: string; initialKind?: Kind; onClose: () => void; showToast: (m: string) => void;
+export default function ReminderSheet({ booking, artistName, payTo, initialKind, onClose, showToast }: {
+  booking: BookingItem; artistName: string; payTo?: PayTo; initialKind?: Kind; onClose: () => void; showToast: (m: string) => void;
 }) {
   const due = bookingBalance(booking).due;
   const [kind, setKind] = useState<Kind>(initialKind ?? "event");
-  const [text, setText] = useState(() => buildMessage(initialKind ?? "event", booking, artistName));
+  const [text, setText] = useState(() => buildMessage(initialKind ?? "event", booking, artistName, payTo));
 
   function switchKind(k: Kind) {
     setKind(k);
-    setText(buildMessage(k, booking, artistName));
+    setText(buildMessage(k, booking, artistName, payTo));
   }
 
   async function copy() {
@@ -61,7 +68,7 @@ export default function ReminderSheet({ booking, artistName, initialKind, onClos
         </div>
         {due > 0 && (
           <Segmented value={kind} onChange={switchKind}
-            options={[{ key: "event", label: "Event reminder" }, { key: "payment", label: "Payment due" }]} />
+            options={[{ key: "event", label: "Event reminder" }, { key: "payment", label: "Payment reminder" }]} />
         )}
         <textarea aria-label="Reminder text" value={text} onChange={(e) => setText(e.target.value)} rows={10}
           className={`${fieldCls} resize-y leading-relaxed`} />

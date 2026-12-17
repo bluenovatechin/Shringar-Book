@@ -3,14 +3,14 @@ import { useEffect, useState, useCallback, useRef, useSyncExternalStore, Suspens
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Sparkles, LogOut, Home, Calendar, Users, IndianRupee, Briefcase, Menu, ChevronLeft, ChevronRight,
-  MessageCircle, UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
-  CheckCircle2, XCircle, FileText, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug, Compass, Share2,
+  Sparkles, LogOut, Home, Calendar, Users, Briefcase, Menu, ChevronLeft, ChevronRight,
+  UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
+  CheckCircle2, XCircle, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug, Compass, Share2,
 } from "lucide-react";
 import { categoryOf, cleanCategory, groupServices, sameCategory } from "@/lib/serviceGroups";
 import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
 import HomeTab, { helperJobs } from "./_components/HomeTab";
-import BookingSheet from "./_components/BookingSheet";
+import BookingSheet, { type Section as BookingSection } from "./_components/BookingSheet";
 import HelperJobSheet from "./_components/HelperJobSheet";
 import ClientsTab from "./_components/ClientsTab";
 import CalendarTab from "./_components/CalendarTab";
@@ -18,13 +18,14 @@ import InstallApp from "./_components/InstallApp";
 import ProfilePhotos from "./_components/ProfilePhotos";
 import ErrorsTab from "./_components/ErrorsTab";
 import Tour from "./_components/Tour";
+import HelperPicker from "./_components/HelperPicker";
 import SetupChecklist from "./_components/SetupChecklist";
 import { WELCOME_LATER_KEY } from "./_lib/onboarding";
 import { onSectionChange, pushSection, useBackToClose } from "@/lib/backStack";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, todayKey, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, SectionTitle, Segmented, Select, Switch, Textarea, useUnsavedGuard,
+  api, errMsg, fmt, fmtDay, fmtMoney, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, Segmented, Select, Switch, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
-  type InvoiceRecord, type NavSection, type Notification, type Profile, type ServiceItem,
+  type NavSection, type Notification, type Profile, type ServiceItem,
 } from "./_lib/ui";
 import { useUsernameCheck } from "./_lib/useUsernameCheck";
 
@@ -34,7 +35,7 @@ async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T |
 }
 
 // --- Main Component -----------------------------------------------------------
-const ALL_SECTIONS: NavSection[] = ["home", "calendar", "clients", "more", "services", "collaborations", "billing", "profile", "errors"];
+const ALL_SECTIONS: NavSection[] = ["home", "calendar", "clients", "more", "services", "collaborations", "profile", "errors"];
 /** The section in the address (/dashboard#clients), so back/forward and refresh keep the screen. */
 function sectionFromHash(): NavSection {
   const h = typeof window === "undefined" ? "" : window.location.hash.slice(1);
@@ -46,33 +47,31 @@ const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
   ["clients", "Clients", Users],
   ["more", "More", Menu],
 ];
-const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "billing", "profile", "errors"];
+const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "profile", "errors"];
 // Tablets & laptops: every section visible in the sidebar.
 const SIDE_NAV: [NavSection, string, typeof Home][] = [
   ["home", "Home", Home],
   ["calendar", "Calendar", Calendar],
   ["clients", "Clients", Users],
   ["collaborations", "Helpers", HandHelping],
-  ["billing", "Billing", IndianRupee],
   ["services", "Services", Briefcase],
   ["profile", "Profile", UserCog],
 ];
 const SECTION_TITLES: Record<NavSection, string> = {
   home: "Home", calendar: "Calendar", clients: "Clients", more: "More",
-  services: "Services & prices", collaborations: "Helpers", billing: "Bills & payments", profile: "Profile & settings",
+  services: "Services & prices", collaborations: "Helpers", profile: "Profile & settings",
   errors: "App errors",
 };
 
 function ArtistDashboardInner() {
   const router = useRouter();
   const [nav, setNav] = useState<NavSection>("home");
-  const [sheet, setSheet] = useState<{ bookingId: string } | null>(null);
+  const [sheet, setSheet] = useState<{ bookingId: string; section?: BookingSection } | null>(null);
   const [helperSheet, setHelperSheet] = useState<string | null>(null);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [collabs, setCollabs] = useState<CollabData>({ receivedInvites: [], sentInvites: [], sameDay: [] });
   const [calBlocks, setCalBlocks] = useState<AvailBlock[]>([]);
   const [calEvents, setCalEvents] = useState<CalEvent[]>([]);
@@ -91,7 +90,7 @@ function ArtistDashboardInner() {
   const loadingRef = useRef(false);
   const [tourOpen, setTourOpen] = useState(false);
   /** Set by a Home quick action so the next section opens ready to use. */
-  const [intent, setIntent] = useState<"block" | "invoice" | null>(null);
+  const [intent, setIntent] = useState<"block" | "payment-details" | null>(null);
   const firstRunChecked = useRef(false);
 
   const showToast = useCallback((msg: string) => {
@@ -112,7 +111,6 @@ function ArtistDashboardInner() {
         api<{ bookings: BookingItem[] }>("/api/bookings"),
         api<{ clients: ClientItem[] }>("/api/clients"),
         api<{ services: ServiceItem[] }>("/api/services"),
-        api<{ invoices: InvoiceRecord[] }>("/api/invoices"),
         api<CollabData>("/api/collaborations"),
         api<{ notifications: Notification[] }>("/api/notifications"),
       ]);
@@ -128,11 +126,10 @@ function ArtistDashboardInner() {
       setIsOwner(!!me.data.isOwner);
       setSupportView(!!me.data.supportView);
       setProfile(me.data.profile);
-      const [b, c, s, i, col, n] = await listsPromise;
+      const [b, c, s, col, n] = await listsPromise;
       if (b.ok) setBookings(b.data?.bookings ?? []);
       if (c.ok) setClients(c.data?.clients ?? []);
       if (s.ok) setServices(s.data?.services ?? []);
-      if (i.ok) setInvoices(i.data?.invoices ?? []);
       if (col.ok && col.data) setCollabs({ receivedInvites: col.data.receivedInvites ?? [], sentInvites: col.data.sentInvites ?? [], sameDay: col.data.sameDay ?? [] });
       if (n.ok) setNotifications(n.data?.notifications ?? []);
     } finally {
@@ -216,13 +213,13 @@ function ArtistDashboardInner() {
     }
   }, [profile]);
 
-  function quickAction(action: "block" | "invoice") {
+  function quickAction(action: "block" | "services") {
     if (action === "block") {
       const n = new Date();
       setCalMonth(new Date(n.getFullYear(), n.getMonth(), 1));
       go("calendar", "block");
     } else {
-      go("billing", "invoice");
+      go("services");
     }
   }
 
@@ -238,7 +235,7 @@ function ArtistDashboardInner() {
   }, []);
   useBackToClose(showNotifs, () => setShowNotifs(false));
 
-  const openBooking = useCallback((bookingId: string) => setSheet({ bookingId }), []);
+  const openBooking = useCallback((bookingId: string, section?: BookingSection) => setSheet({ bookingId, section }), []);
   const closeSheet = useCallback(() => setSheet(null), []);
   const closeHelperSheet = useCallback(() => setHelperSheet(null), []);
 
@@ -265,7 +262,7 @@ function ArtistDashboardInner() {
     }
   }
 
-  function go(section: NavSection, withIntent: "block" | "invoice" | null = null) {
+  function go(section: NavSection, withIntent: "block" | "payment-details" | null = null) {
     setIntent(withIntent);
     setShowNotifs(false);
     window.scrollTo({ top: 0 });
@@ -274,6 +271,12 @@ function ArtistDashboardInner() {
     // Each section is a back step. After this tick, so a sheet closing now removes its own step first.
     const url = section === "home" ? window.location.pathname + window.location.search : `#${section}`;
     setTimeout(() => pushSection({ bmaNav: section }, url), 0);
+  }
+
+  /** From a bill: open Profile at the payment details. */
+  function editPaymentDetails() {
+    setSheet(null);
+    setTimeout(() => go("profile", "payment-details"), 0);
   }
 
   if (!profile && loadError && !loading) {
@@ -422,8 +425,7 @@ function ArtistDashboardInner() {
           )}
           {nav === "services" && <ServicesTab services={services} categoryOrder={profile.serviceCategoryOrder ?? []} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
-          {nav === "billing" && <BillingTab startCreating={intent === "invoice"} invoices={invoices} bookings={bookings} profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
-          {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "profile" && <ProfileTab profile={profile} startOnPayment={intent === "payment-details"} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "errors" && isOwner && <ErrorsTab showToast={showToast} />}
         </main>
       </div>
@@ -446,8 +448,12 @@ function ArtistDashboardInner() {
       </nav>
 
       {sheetBooking && (
-        <BookingSheet key={sheetBooking.id} b={sheetBooking} services={services} myArtistId={profile.id} artistName={profile.displayName}
-          sentInvites={collabs.sentInvites} showToast={showToast} reload={reloadEverything} onClose={closeSheet} />
+        <BookingSheet key={sheetBooking.id} b={sheetBooking} services={services} myArtistId={profile.id} initialSection={sheet?.section}
+          artist={{
+            displayName: profile.displayName, profileImage: profile.profileImage, city: profile.city, state: profile.state,
+            phone: profile.user.phone, upiId: profile.upiId, bankDetails: profile.bankDetails,
+          }}
+          sentInvites={collabs.sentInvites} showToast={showToast} reload={reloadEverything} onClose={closeSheet} onEditPaymentDetails={editPaymentDetails} />
       )}
       {sheetJob && (
         <HelperJobSheet key={sheetJob.key} job={sheetJob} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} onClose={closeHelperSheet} />
@@ -465,7 +471,6 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount
   type Item = { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number };
   const business: Item[] = [
     { key: "services", label: "My services & prices", hint: "What you offer and your rates", icon: Briefcase },
-    { key: "billing", label: "All bills & payments", hint: "Every invoice in one list", icon: IndianRupee },
     { key: "collaborations", label: "Helpers", hint: "Invitations you sent and received", icon: Users, badge: pendingInvites },
   ];
   const account: Item[] = [
@@ -677,7 +682,7 @@ function ServicesTab({ services, categoryOrder, showToast, reload }: {
   }
 
   async function deleteService() {
-    if (!editing || !confirm(`Delete "${editing.name}"? Old quotes and bills keep it as written.`)) return;
+    if (!editing || !confirm(`Delete "${editing.name}"? Old bills keep it as written.`)) return;
     const r = await api(`/api/services?id=${encodeURIComponent(editing.id)}`, "DELETE");
     if (!r.ok) { showToast(errMsg(r, "Could not delete service")); return; }
     showToast("Service deleted");
@@ -827,7 +832,7 @@ function ServicesTab({ services, categoryOrder, showToast, reload }: {
       {editing && (
         <Modal onClose={() => setEditing(null)} label={`Edit ${editing.name}`}>
           <p className="text-lg font-bold text-stone-900">Edit service</p>
-          <p className="mb-4 text-xs text-stone-500">New quotes use the new name and price. Old quotes and bills stay as they were.</p>
+          <p className="mb-4 text-xs text-stone-500">Open bills use the new price for helpers&apos; entries approved from now on. Final bills stay as they were.</p>
           <div className="space-y-3">
             <Input label="Service name" value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} />
             <GroupPicker label="Group" value={editForm.category} onChange={(v) => setEditForm((p) => ({ ...p, category: v }))} groups={groupNames} />
@@ -874,8 +879,6 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
   const [selBookingId, setSelBookingId] = useState("");
   const [selEventIds, setSelEventIds] = useState<string[]>([]);
   const [helperUsername, setHelperUsername] = useState("");
-  const [helperName, setHelperName] = useState<string | null>(null);
-  const [lookupState, setLookupState] = useState<"idle" | "loading" | "found" | "missing">("idle");
   const [assignedWork, setAssignedWork] = useState("");
   const [agreedPay, setAgreedPay] = useState("");
   const [sending, setSending] = useState(false);
@@ -886,16 +889,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
 
   function resetForm() {
     setShowInviteForm(false); setSelBookingId(""); setSelEventIds([]); setHelperUsername("");
-    setHelperName(null); setLookupState("idle"); setAssignedWork(""); setAgreedPay("");
-  }
-
-  async function lookupHelper(username: string) {
-    if (username.length < 3) { setLookupState("idle"); setHelperName(null); return; }
-    setLookupState("loading");
-    const res = await fetch(`/api/artists/${encodeURIComponent(username)}/services`);
-    const data = res.ok ? await safeJson<{ displayName?: string }>(res) : null;
-    setHelperName(data?.displayName ?? null);
-    setLookupState(data?.displayName ? "found" : "missing");
+    setAssignedWork(""); setAgreedPay("");
   }
 
   async function sendInvite(e: React.FormEvent) {
@@ -990,20 +984,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                 })}
               </div>
             )}
-            <div className="space-y-1.5">
-              <label htmlFor="helper-username" className={labelCls}>3. Helper artist username *</label>
-              <div className="relative">
-                <input id="helper-username" value={helperUsername} required placeholder="e.g. priya_artist" autoCapitalize="none" autoCorrect="off"
-                  onChange={(e) => { setHelperUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "")); setLookupState("idle"); }}
-                  onBlur={() => lookupHelper(helperUsername)}
-                  className={`${fieldCls} pr-36`} />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs">
-                  {lookupState === "loading" && <span className="text-stone-400">Looking up…</span>}
-                  {lookupState === "found" && <span className="text-emerald-700 font-semibold">✓ {helperName}</span>}
-                  {lookupState === "missing" && <span className="text-red-500">Not found</span>}
-                </span>
-              </div>
-            </div>
+            <HelperPicker label="3. Helper artist" required onChange={setHelperUsername} />
             <div className="grid gap-3 sm:grid-cols-3">
               <Input className="sm:col-span-2" label="4. Work assigned *" required value={assignedWork} onChange={(e) => setAssignedWork(e.target.value)} placeholder="e.g. Makeup for 4 siders" />
               <Input label="Agreed pay (₹)" type="number" min={0} value={agreedPay} onChange={(e) => setAgreedPay(e.target.value)} />
@@ -1047,16 +1028,37 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                                 onChange={() => setSelected((p) => ({ ...p, [g.key]: sel.includes(inv.id) ? sel.filter((x) => x !== inv.id) : [...sel, inv.id] }))} />
                             ) : inv.status === "ACCEPTED" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-stone-400" />}
                             <span className="flex-1 text-sm"><strong>{inv.event.title}</strong> · {fmtDay(inv.event.eventDate)}{inv.event.venue ? ` · ${inv.event.venue}` : ""}</span>
-                            <Badge status={inv.status} />
+                            {inv.status === "CANCELLED" ? (
+                              <span className="text-right text-[11px] leading-tight text-stone-500">
+                                {inv.cancelledBy === "HELPER" ? "You withdrew" : inv.cancelledBy === "BOOKING" ? "Booking cancelled" : `Removed by ${inv.event.mainArtist?.displayName ?? "the main artist"}`}
+                              </span>
+                            ) : <Badge status={inv.status} />}
                             {inv.status === "ACCEPTED" && (
                               <button className="text-xs text-red-500 hover:underline" onClick={async () => { if (confirm("Withdraw from this day? The main artist will be told.")) { if (await act({ action: "WITHDRAW", invitationId: inv.id }, "Withdrawn")) reload(); } }}>Withdraw</button>
                             )}
                           </div>
-                          {others.length > 0 && <div className="mt-2"><p className="text-[11px] text-stone-500 mb-1">You also have that day:</p><SameDayList items={others} /></div>}
+                          {others.length > 0 && <div className="mt-2"><p className="mb-1 text-[11px] font-semibold text-amber-800">Same day — you already have:</p><SameDayList items={others} /></div>}
                         </div>
                       );
                     })}
                   </div>
+                  {pending.length > 0 && (() => {
+                    // Before answering: everything else on the chosen days, in one place.
+                    const chosen = pending.filter((i) => sel.includes(i.id));
+                    const clashes = chosen.flatMap((i) => sameDayFor(i.event.eventDate));
+                    const sameMain = chosen.filter((i) => g.invites.some((o) => o.id !== i.id && o.status === "ACCEPTED" && o.event.eventDate.slice(0, 10) === i.event.eventDate.slice(0, 10)));
+                    if (clashes.length === 0 && sameMain.length === 0) return null;
+                    return (
+                      <div role="note" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                        <p className="font-bold">Before you accept: you already have work on {clashes.length + sameMain.length === 1 ? "this day" : "these days"}</p>
+                        <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
+                          {clashes.map((c, i) => <li key={`c${i}`}><span className="font-semibold">{fmtDay(c.date)}</span> · {c.label}</li>)}
+                          {sameMain.map((i) => <li key={i.id}><span className="font-semibold">{fmtDay(i.event.eventDate)}</span> · another event of this booking you accepted</li>)}
+                        </ul>
+                        <p className="mt-1.5">You can still accept both if you can manage them.</p>
+                      </div>
+                    );
+                  })()}
                   {pending.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       <Btn disabled={sel.length === 0} onClick={() => respondGroup(g.key, sel, "ACCEPTED")}><CheckCircle2 className="h-3.5 w-3.5" />Accept {sel.length === pending.length ? "all" : sel.length}</Btn>
@@ -1085,7 +1087,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                       {inv.event.title} · {fmtDay(inv.event.eventDate)}
                       {(inv.status === "PENDING" || inv.status === "ACCEPTED") && (
                         <button aria-label="Cancel invitation" title="Cancel invitation" className="hover:text-red-600"
-                          onClick={async () => { if (confirm("Cancel this helper for this day?")) { if (await act({ action: "CANCEL", invitationId: inv.id }, "Invitation cancelled")) reload(); } }}>
+                          onClick={async () => { if (confirm(`Remove ${inv.helper?.displayName ?? "this helper"} from "${inv.event.title}" (${fmtDay(inv.event.eventDate)})? Only this day is removed, and they will be told.`)) { if (await act({ action: "CANCEL", invitationId: inv.id }, "Helper removed from this day")) reload(); } }}>
                           <X className="h-3 w-3" />
                         </button>
                       )}
@@ -1110,222 +1112,11 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
   );
 }
 
-// --- BILLING TAB --------------------------------------------------------------
-function BillingTab({ invoices, bookings, profile, showToast, reload, startCreating = false }: { invoices: InvoiceRecord[]; bookings: BookingItem[]; profile: Profile; showToast: (m: string) => void; reload: () => void; startCreating?: boolean }) {
-  const [showCreate, setShowCreate] = useState(startCreating);
-  const [selBookingId, setSelBookingId] = useState("");
-  const [source, setSource] = useState<"people" | "manual">("people");
-  const [manualItems, setManualItems] = useState([{ serviceName: "", artistName: profile.displayName, participant: "", quantity: 1, unitPrice: 0 }]);
-  const [discount, setDiscount] = useState(0);
-  const [travelFee, setTravelFee] = useState(0);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [payForm, setPayForm] = useState({ amount: "", method: "CASH", reference: "", notes: "", paymentDate: todayKey() });
-  const [payFor, setPayFor] = useState<string | null>(null);
-  const [waMsg, setWaMsg] = useState<{ message: string; url: string } | null>(null);
-  useBackToClose(!!waMsg, () => setWaMsg(null));
-  const [saving, setSaving] = useState(false);
-
-  async function createInvoice(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selBookingId) { showToast("Select a booking"); return; }
-    const items = source === "manual"
-      ? manualItems.filter((i) => i.serviceName.trim() && i.unitPrice > 0).map((i) => ({ ...i, quantity: Math.max(1, Math.round(i.quantity)), unitPrice: Math.round(i.unitPrice) }))
-      : [];
-    if (source === "manual" && items.length === 0) { showToast("Add at least one line with a price"); return; }
-    setSaving(true);
-    const r = await api("/api/invoices", "POST", { bookingId: selBookingId, items, discount, travelFee });
-    setSaving(false);
-    if (!r.ok) { showToast(errMsg(r, "Could not create invoice")); return; }
-    showToast("Invoice created");
-    setShowCreate(false);
-    reload();
-  }
-
-  async function invoiceAction(invoiceId: string, action: "FINALIZE" | "CANCEL", ok: string) {
-    const r = await api("/api/invoices", "POST", { action, invoiceId });
-    if (!r.ok) { showToast(errMsg(r, "Could not update invoice")); return; }
-    showToast(ok);
-    reload();
-  }
-
-  async function recordPayment(invoiceId: string) {
-    const amount = Math.round(Number(payForm.amount));
-    if (!amount || amount <= 0) { showToast("Enter a payment amount"); return; }
-    const r = await api("/api/invoices", "POST", { action: "RECORD_PAYMENT", invoiceId, payment: { ...payForm, amount } });
-    if (!r.ok) { showToast(errMsg(r, "Could not record payment")); return; }
-    showToast("Payment recorded");
-    setPayFor(null);
-    setPayForm({ amount: "", method: "CASH", reference: "", notes: "", paymentDate: todayKey() });
-    reload();
-  }
-
-  async function getWhatsApp(invoiceId: string) {
-    const r = await api<{ message: string; url: string }>("/api/invoices", "POST", { action: "WHATSAPP", invoiceId });
-    if (r.ok && r.data) setWaMsg(r.data); else showToast(errMsg(r, "Could not build message"));
-  }
-
-  const billable = bookings.filter((b) => !["CANCELLED", "REJECTED"].includes(b.status));
-
-  return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-3">
-        <SectionTitle>Billing & Payments</SectionTitle>
-        <Btn className="ml-auto" onClick={() => setShowCreate(!showCreate)}><Plus className="h-4 w-4" />New invoice</Btn>
-      </div>
-
-      {waMsg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setWaMsg(null)}>
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg">
-            <Card className="p-5 bg-white">
-              <div className="flex items-center justify-between mb-4">
-                <p className="font-bold text-stone-900">WhatsApp bill message</p>
-                <button aria-label="Close" onClick={() => setWaMsg(null)}><X className="h-5 w-5 text-stone-400" /></button>
-              </div>
-              <pre className="text-xs text-stone-700 whitespace-pre-wrap rounded-xl bg-stone-50 border border-stone-200 p-4 max-h-64 overflow-y-auto">{waMsg.message}</pre>
-              <div className="flex gap-3 mt-4">
-                <a href={waMsg.url} target="_blank" rel="noopener noreferrer" className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-                  <MessageCircle className="h-4 w-4" />Open WhatsApp
-                </a>
-                <Btn variant="ghost" onClick={() => { navigator.clipboard.writeText(waMsg.message); showToast("Copied!"); }}>Copy text</Btn>
-              </div>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      {showCreate && (
-        <Card className="p-5">
-          <form onSubmit={createInvoice} className="space-y-4">
-            <Select label="Booking *" placeholder="Choose a booking" value={selBookingId} onChange={(e) => setSelBookingId(e.target.value)} required>
-              {billable.map((b) => <option key={b.id} value={b.id}>{b.clientName}{b.occasion ? ` · ${b.occasion}` : ""}{b.city ? ` (${b.city})` : ""}</option>)}
-            </Select>
-            <div className="flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-2"><input type="radio" checked={source === "people"} onChange={() => setSource("people")} className="accent-[#6b0f2b]" />From approved people & services (you + helpers)</label>
-              <label className="flex items-center gap-2"><input type="radio" checked={source === "manual"} onChange={() => setSource("manual")} className="accent-[#6b0f2b]" />Type lines myself</label>
-            </div>
-            {source === "manual" && (
-              <div className="space-y-2">
-                {manualItems.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2">
-                    <input placeholder="Service" value={item.serviceName} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, serviceName: e.target.value } : x)))} className={`${fieldCls} col-span-12 sm:col-span-5`} />
-                    <input placeholder="For whom" value={item.participant} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, participant: e.target.value } : x)))} className={`${fieldCls} col-span-5 sm:col-span-3`} />
-                    <input type="number" min={1} aria-label="Quantity" value={item.quantity} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, quantity: Number(e.target.value) } : x)))} className={`${fieldCls} col-span-2 sm:col-span-1 px-2`} />
-                    <input type="number" min={0} aria-label="Price" value={item.unitPrice} onChange={(e) => setManualItems((p) => p.map((x, i) => (i === idx ? { ...x, unitPrice: Number(e.target.value) } : x)))} className={`${fieldCls} col-span-4 sm:col-span-2 px-2`} />
-                    <button type="button" aria-label="Remove line" disabled={manualItems.length === 1} onClick={() => setManualItems((p) => p.filter((_, i) => i !== idx))} className="col-span-1 text-red-400 disabled:opacity-30">×</button>
-                  </div>
-                ))}
-                <button type="button" onClick={() => setManualItems((p) => [...p, { serviceName: "", artistName: profile.displayName, participant: "", quantity: 1, unitPrice: 0 }])} className="text-xs font-semibold text-[#6b0f2b] hover:underline">+ Add line</button>
-              </div>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Discount (₹)" type="number" min={0} value={String(discount)} onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))} />
-              <Input label="Travel fee (₹)" type="number" min={0} value={String(travelFee)} onChange={(e) => setTravelFee(Math.max(0, Number(e.target.value)))} />
-            </div>
-            <div className="flex gap-2">
-              <Btn type="submit" disabled={saving}>{saving ? "Creating…" : "Create invoice"}</Btn>
-              <Btn variant="ghost" onClick={() => setShowCreate(false)}>Cancel</Btn>
-            </div>
-          </form>
-        </Card>
-      )}
-
-      {invoices.length === 0 ? (
-        <Card className="p-10 text-center">
-          <IndianRupee className="h-10 w-10 text-stone-300 mx-auto mb-3" />
-          <p className="text-stone-500 text-sm">No invoices yet.</p>
-        </Card>
-      ) : (
-        <div className="space-y-3">
-          {invoices.map((inv) => (
-            <Card key={inv.id} className={`overflow-hidden ${inv.status === "CANCELLED" ? "opacity-60" : ""}`}>
-              <button className="w-full text-left p-4 sm:p-5" onClick={() => setExpanded(expanded === inv.id ? null : inv.id)}>
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-bold text-stone-900">{inv.booking.clientName}</p>
-                      <Badge status={inv.status} />
-                      <span className="text-xs text-stone-400">{inv.invoiceNumber}</span>
-                    </div>
-                    <p className="text-xs text-stone-500 mt-1">{[inv.booking.occasion, inv.booking.city].filter(Boolean).join(" · ")}</p>
-                    <div className="mt-2 flex flex-wrap gap-4 text-sm">
-                      <span>Total <strong className="text-stone-900">{fmtMoney(inv.grandTotal)}</strong></span>
-                      <span>Paid <strong className="text-emerald-600">{fmtMoney(inv.amountPaid)}</strong></span>
-                      {inv.balanceDue > 0 && inv.status !== "CANCELLED" && <span>Due <strong className="text-red-500">{fmtMoney(inv.balanceDue)}</strong></span>}
-                    </div>
-                  </div>
-                  {expanded === inv.id ? <ChevronUp className="h-4 w-4 text-stone-400" /> : <ChevronDown className="h-4 w-4 text-stone-400" />}
-                </div>
-              </button>
-              {expanded === inv.id && (
-                <div className="border-t border-stone-100 bg-stone-50/50 p-4 sm:p-5 space-y-5">
-                  <div className="rounded-xl border border-stone-200 overflow-x-auto bg-white">
-                    <table className="w-full text-sm">
-                      <thead className="bg-stone-50"><tr>{["Service", "By", "For", "Qty", "Amount"].map((h) => <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-stone-500">{h}</th>)}</tr></thead>
-                      <tbody className="divide-y divide-stone-100">
-                        {inv.items.map((item, idx) => (
-                          <tr key={idx}><td className="px-3 py-2 text-stone-800">{item.serviceName}</td><td className="px-3 py-2 text-stone-500">{item.artistName}</td><td className="px-3 py-2 text-stone-500">{item.participant || "—"}</td><td className="px-3 py-2 text-stone-500">{item.quantity}</td><td className="px-3 py-2 font-semibold text-stone-900">{fmtMoney(item.totalPrice)}</td></tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 text-sm">
-                    {inv.discount > 0 && <span className="text-red-500">Discount: -{fmtMoney(inv.discount)}</span>}
-                    {inv.travelFee > 0 && <span>Travel: {fmtMoney(inv.travelFee)}</span>}
-                    <span className="font-bold text-stone-900">Grand total: {fmtMoney(inv.grandTotal)}</span>
-                  </div>
-                  {inv.payments.length > 0 && (
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-stone-500 uppercase tracking-wider">Payments received</p>
-                      {inv.payments.map((p) => (
-                        <div key={p.id} className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-100 px-3 py-2 text-sm">
-                          <span className="text-stone-700">{p.method} · {fmtDay(p.paymentDate)}{p.reference ? ` · ${p.reference}` : ""}</span>
-                          <span className="font-bold text-emerald-700">{fmtMoney(p.amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {inv.status !== "CANCELLED" && (
-                    <div className="flex flex-wrap gap-2">
-                      {inv.status === "DRAFT" && <Btn onClick={() => invoiceAction(inv.id, "FINALIZE", "Invoice finalized")}><FileText className="h-3.5 w-3.5" />Finalize</Btn>}
-                      {inv.status !== "PAID" && <Btn variant="ghost" onClick={() => setPayFor(payFor === inv.id ? null : inv.id)}><IndianRupee className="h-3.5 w-3.5" />Record payment</Btn>}
-                      <Btn variant="gold" onClick={() => getWhatsApp(inv.id)}><MessageCircle className="h-3.5 w-3.5" />WhatsApp bill</Btn>
-                      {inv.payments.length === 0 && (
-                        <Btn variant="ghost" className="text-red-500" onClick={() => { if (confirm("Cancel this invoice? It stays in your records as cancelled.")) void invoiceAction(inv.id, "CANCEL", "Invoice cancelled"); }}>Cancel invoice</Btn>
-                      )}
-                    </div>
-                  )}
-                  {payFor === inv.id && (
-                    <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Input label="Amount (₹) *" type="number" min={1} value={payForm.amount} onChange={(e) => setPayForm((p) => ({ ...p, amount: e.target.value }))} placeholder={inv.balanceDue ? String(inv.balanceDue) : ""} />
-                        <Input label="Date" type="date" value={payForm.paymentDate} onChange={(e) => setPayForm((p) => ({ ...p, paymentDate: e.target.value }))} />
-                        <Select label="Method" value={payForm.method} onChange={(e) => setPayForm((p) => ({ ...p, method: e.target.value }))}>
-                          <option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="OTHER">Other</option>
-                        </Select>
-                        <Input label="Reference / UTR" value={payForm.reference} onChange={(e) => setPayForm((p) => ({ ...p, reference: e.target.value }))} placeholder="UPI transaction ID" />
-                        <Textarea label="Notes" className="sm:col-span-2" rows={2} value={payForm.notes} onChange={(e) => setPayForm((p) => ({ ...p, notes: e.target.value }))} />
-                      </div>
-                      <div className="flex gap-2">
-                        <Btn onClick={() => recordPayment(inv.id)}>Save payment</Btn>
-                        <Btn variant="ghost" onClick={() => setPayFor(null)}>Cancel</Btn>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // --- PROFILE TAB --------------------------------------------------------------
-function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToast: (m: string) => void; reload: () => void; }) {
+function ProfileTab({ profile, startOnPayment = false, showToast, reload }: { profile: Profile; startOnPayment?: boolean; showToast: (m: string) => void; reload: () => void; }) {
   const [form, setForm] = useState({ displayName: profile.displayName, bio: profile.bio ?? "", city: profile.city ?? "", state: profile.state ?? "", serviceAreas: profile.serviceAreas ?? "", experienceYears: String(profile.experienceYears), isPublished: profile.isPublished, showPhonePublic: profile.showPhonePublic });
   const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-  const [section, setSection] = useState<"info" | "account">("info");
+  const [section, setSection] = useState<"info" | "payment" | "account">(startOnPayment ? "payment" : "info");
   const [saving, setSaving] = useState<"" | "profile" | "password">("");
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -1368,7 +1159,9 @@ function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToas
         )}
       </div>
 
-      <Segmented value={section} onChange={setSection} options={[{ key: "info", label: "Public profile" }, { key: "account", label: "Login & security" }]} />
+      <Segmented value={section} onChange={setSection} options={[{ key: "info", label: "Public profile" }, { key: "payment", label: "Payments" }, { key: "account", label: "Login & security" }]} />
+
+      {section === "payment" && <PaymentDetailsSection profile={profile} showToast={showToast} reload={reload} />}
 
       {section === "info" && (
         <>
@@ -1433,6 +1226,40 @@ function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToas
         </>
       )}
     </div>
+  );
+}
+
+/** UPI and bank details, printed on bills and added to bill messages so clients know where to pay. */
+function PaymentDetailsSection({ profile, showToast, reload }: { profile: Profile; showToast: (m: string) => void; reload: () => void }) {
+  const [upiId, setUpiId] = useState(profile.upiId ?? "");
+  const [bankDetails, setBankDetails] = useState(profile.bankDetails ?? "");
+  const [busy, setBusy] = useState(false);
+  const dirty = upiId !== (profile.upiId ?? "") || bankDetails !== (profile.bankDetails ?? "");
+  useUnsavedGuard(dirty);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const r = await api("/api/profile", "PATCH", { upiId: upiId.trim() || null, bankDetails: bankDetails.trim() || null });
+    setBusy(false);
+    if (!r.ok) { showToast(errMsg(r, "Could not save")); return; }
+    showToast("Payment details saved");
+    reload();
+  }
+
+  return (
+    <form onSubmit={save}>
+      <ProfileSection title="Payment details" note="Printed on your bills and added to bill messages, so clients know where to pay. Leave blank to leave them out.">
+        <Input label="UPI ID" value={upiId} maxLength={100} onChange={(e) => setUpiId(e.target.value)} placeholder="e.g. yourname@okaxis"
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <Textarea label="Bank details" rows={4} maxLength={500} value={bankDetails} onChange={(e) => setBankDetails(e.target.value)}
+          placeholder={"Account name\nAccount number\nIFSC\nBank and branch"} />
+        <div className="flex justify-end">
+          <Btn type="submit" disabled={busy || !dirty} className="w-full sm:w-auto">{busy ? "Saving…" : "Save payment details"}</Btn>
+        </div>
+      </ProfileSection>
+    </form>
   );
 }
 

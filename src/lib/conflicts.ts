@@ -19,7 +19,8 @@ export interface SameDayItem {
 export async function findSameDayCommitments(
   artistId: string,
   dates: Date[],
-  opts: { excludeBookingId?: string; excludeEventIds?: string[] } = {}
+  /** includeOpen: also list your own bookings not confirmed yet (enquiries in talks). */
+  opts: { excludeBookingId?: string; excludeEventIds?: string[]; includeOpen?: boolean } = {}
 ): Promise<SameDayItem[]> {
   if (dates.length === 0) return [];
   const keys = new Set(dates.map(dateKey));
@@ -37,7 +38,7 @@ export async function findSameDayCommitments(
         mainArtistId: artistId,
         eventDate: range,
         booking: {
-          status: "CONFIRMED",
+          status: opts.includeOpen ? { notIn: ["CANCELLED", "REJECTED"] } : "CONFIRMED",
           ...(opts.excludeBookingId ? { id: { not: opts.excludeBookingId } } : {}),
         },
         ...(excludeEventIds.length ? { id: { notIn: excludeEventIds } } : {}),
@@ -45,7 +46,8 @@ export async function findSameDayCommitments(
       select: {
         eventDate: true,
         title: true,
-        booking: { select: { id: true, clientName: true } },
+        venue: true,
+        booking: { select: { id: true, clientName: true, status: true, city: true } },
       },
     }),
     prisma.helperInvitation.findMany({
@@ -62,6 +64,7 @@ export async function findSameDayCommitments(
           select: {
             eventDate: true,
             title: true,
+            venue: true,
             mainArtist: { select: { displayName: true } },
           },
         },
@@ -77,13 +80,18 @@ export async function findSameDayCommitments(
   for (const e of events) {
     const date = dateKey(e.eventDate);
     if (keys.has(date)) {
-      out.push({ date, kind: "BOOKING", label: `${e.booking.clientName} · ${e.title}`, bookingId: e.booking.id });
+      const place = e.venue || e.booking.city;
+      const unconfirmed = e.booking.status !== "CONFIRMED" && e.booking.status !== "COMPLETED";
+      out.push({
+        date, kind: "BOOKING", bookingId: e.booking.id,
+        label: `Your booking: ${e.booking.clientName} · ${e.title}${place ? ` at ${place}` : ""}${unconfirmed ? " (not confirmed yet)" : ""}`,
+      });
     }
   }
   for (const h of helperJobs) {
     const date = dateKey(h.event.eventDate);
     if (keys.has(date)) {
-      out.push({ date, kind: "HELPER", label: `Helping ${h.event.mainArtist.displayName} · ${h.event.title}` });
+      out.push({ date, kind: "HELPER", label: `Helping ${h.event.mainArtist.displayName} · ${h.event.title}${h.event.venue ? ` at ${h.event.venue}` : ""}` });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
