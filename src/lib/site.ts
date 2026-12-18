@@ -37,6 +37,10 @@ export const SITE = {
   sameAs: (process.env.NEXT_PUBLIC_SOCIAL_LINKS || "").split(",").map((s) => s.trim()).filter((s) => /^https:\/\//.test(s)),
   /** Date the privacy policy and terms were last changed. Update it whenever their text changes. */
   legalUpdated: "18 December 2026",
+  /** The same date for search engines (YYYY-MM-DD). Change both together. */
+  legalUpdatedIso: "2026-12-18",
+  /** Last time the help guides and FAQ answers changed (YYYY-MM-DD). */
+  helpUpdatedIso: "2026-12-18",
 } as const;
 
 /** "Shringar Book (operated by X)" when the operator is set, else just the name. */

@@ -8,6 +8,16 @@
   --gold-accent: #c8963e;
 }
 
+/* Placeholder text readable at WCAG AA (stone-500, 4.8:1 on white). Tailwind's default
+   (text colour at 50%) is about 3.4:1. In the base layer, so a placeholder: class still wins. */
+@layer base {
+  input::placeholder,
+  textarea::placeholder {
+    color: #78716c;
+    opacity: 1;
+  }
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;

@@ -108,7 +108,7 @@ export default function CalendarTab({
         <Card className="p-2 sm:p-4">
           <div className="grid grid-cols-7 mb-1">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-              <div key={d} className="text-center text-xs font-semibold text-stone-400 py-1.5">{d}</div>
+              <div key={d} className="text-center text-xs font-semibold text-stone-500 py-1.5">{d}</div>
             ))}
           </div>
           <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
@@ -127,7 +127,7 @@ export default function CalendarTab({
                   <div className="flex items-center justify-between">
                     <span className={`font-bold ${isToday ? "text-[#6b0f2b]" : "text-stone-700"}`}>{day}</span>
                     {clients > 1 && <span className="rounded-full bg-[#6b0f2b] px-1 sm:px-1.5 text-[9px] sm:text-[10px] font-bold leading-4 text-white">{clients}</span>}
-                    {blocked && <Ban className="h-3 w-3 text-red-500" />}
+                    {blocked && <Ban className="h-3 w-3 text-red-600" />}
                   </div>
                   {/* phones: dots */}
                   <div className="mt-1 flex flex-wrap gap-0.5 sm:hidden">
@@ -187,7 +187,7 @@ export default function CalendarTab({
                   <Btn variant="ghost" className="w-full" disabled={isBusy(`block:${selected}`)} onClick={() => block(selected)}>
                     <Ban className="h-3.5 w-3.5" />{isBusy(`block:${selected}`) ? "Blocking…" : "Mark day unavailable"}
                   </Btn>
-                  <p className="text-[11px] text-stone-400">Clients can&apos;t send enquiries for unavailable days.</p>
+                  <p className="text-[11px] text-stone-500">Clients can&apos;t send enquiries for unavailable days.</p>
                 </div>
               )}
             </div>

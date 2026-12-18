@@ -138,7 +138,7 @@ export default function SubscriptionTab({
               <p className="text-sm text-red-900/85">
                 {sub?.status === "CLOSED"
                   ? sub.closedReason || "Your access was closed by the administrator. Renew your plan below to restore full access."
-                  : "Your 30-day free trial or subscription period has expired. All your bookings, clients, and bills are safely saved — choose a plan below and submit your payment to unlock your CRM."}
+                  : "Your 30-day free trial or subscription period has expired. All your bookings, clients, and bills are safely saved. Choose a plan below and submit your payment to unlock your CRM."}
               </p>
             </div>
           </div>
@@ -184,7 +184,7 @@ export default function SubscriptionTab({
 
           {sub.isExpiringSoon && (
             <div className="flex items-start gap-2.5 bg-amber-50 px-4 py-3 text-xs text-amber-950 border-t border-amber-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <p>
                 <strong>Renewal Reminder:</strong> Your plan is going to end in{" "}
                 <strong>{sub.daysLeft} {sub.daysLeft === 1 ? "day" : "days"}</strong>. Submit your renewal below so your account does not pause.
@@ -244,9 +244,9 @@ export default function SubscriptionTab({
 
         {hasPending ? (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-950">
-            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
             <div>
-              <p className="font-bold">Payment submitted — waiting for admin approval</p>
+              <p className="font-bold">Payment submitted, waiting for admin approval</p>
               <p className="mt-0.5 text-xs text-amber-900/80">Once approved in the Admin Panel, your access days will start counting down automatically.</p>
             </div>
           </div>
@@ -281,7 +281,7 @@ export default function SubscriptionTab({
             />
             <Btn type="submit" disabled={submitting} className="w-full">
               <CreditCard className="h-4 w-4" />
-              {submitting ? "Submitting…" : "I Have Paid — Submit for Approval"}
+              {submitting ? "Submitting…" : "I have paid: submit for approval"}
             </Btn>
             <p className="text-center text-xs text-stone-500">
               No automatic charges. Read the{" "}

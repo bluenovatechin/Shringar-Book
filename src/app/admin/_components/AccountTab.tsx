@@ -115,7 +115,7 @@ export default function AccountTab({ ctx, onLogout }: { ctx: AdminCtx; onLogout:
               {mySessions.list.map((s) => (
                 <li key={s.id} className="flex justify-between gap-3 py-1">
                   <span>{deviceName(s.userAgent)}{s.id === mySessions.current ? " (this tab)" : ""}</span>
-                  <span className="text-stone-400">since {fmt(s.createdAt)}</span>
+                  <span className="text-stone-500">since {fmt(s.createdAt)}</span>
                 </li>
               ))}
             </ul>

@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import AuthShell from "@/app/_components/AuthShell";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { Eye, EyeOff, CheckCircle2, XCircle, Loader2, Check } from "lucide-react";
 import { setTabToken } from "@/lib/session";
 import { fieldCls, labelCls, ReqStar } from "@/app/dashboard/_lib/ui";
 import { useUsernameCheck } from "@/app/dashboard/_lib/useUsernameCheck";
+import Honeypot from "../_components/Honeypot";
+import { HONEYPOT_FIELD, honeypotValue } from "@/lib/honeypot";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -31,9 +33,10 @@ export default function RegisterPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const hp = honeypotValue(e.currentTarget as HTMLFormElement);
     setError("");
     if (uname.check.state === "checking") {
-      setError("Still checking username availability — please wait a second.");
+      setError("Still checking username availability. Please wait a second.");
       return;
     }
     if (uname.check.state !== "ok") {
@@ -45,7 +48,7 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, username: uname.value }),
+        body: JSON.stringify({ ...form, username: uname.value, [HONEYPOT_FIELD]: hp }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
@@ -79,6 +82,7 @@ export default function RegisterPage() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <Honeypot />
           <div>
             <label htmlFor="f-full-name" className={labelCls}>Full Name<ReqStar /></label>
             <input
@@ -94,7 +98,7 @@ export default function RegisterPage() {
           <div>
             <label htmlFor="f-unique-username" className={labelCls}>Unique Username<ReqStar /></label>
             <div className="relative mt-1.5">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">@</span>
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500">@</span>
               <input
                 id="f-unique-username"
                 type="text"
@@ -115,14 +119,14 @@ export default function RegisterPage() {
                 className={`${fieldCls} pl-8 pr-9`}
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-                {uname.check.state === "checking" && <Loader2 className="h-4 w-4 animate-spin text-stone-400" />}
-                {uname.check.state === "ok" && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
-                {uname.check.state === "bad" && <XCircle className="h-4 w-4 text-red-500" />}
+                {uname.check.state === "checking" && <Loader2 className="h-4 w-4 animate-spin text-stone-500" />}
+                {uname.check.state === "ok" && <CheckCircle2 className="h-4 w-4 text-emerald-700" />}
+                {uname.check.state === "bad" && <XCircle className="h-4 w-4 text-red-600" />}
               </span>
             </div>
             <p id="reg-username-status" aria-live="polite" className="mt-1 min-h-4 text-xs">
               {uname.check.state === "checking" && <span className="text-stone-500">Checking availability…</span>}
-              {uname.check.state === "ok" && <span className="font-semibold text-emerald-700">✓ @{uname.value} is available</span>}
+              {uname.check.state === "ok" && <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><Check className="h-3.5 w-3.5" aria-hidden />@{uname.value} is available</span>}
               {uname.check.state === "bad" && <span className="font-medium text-red-600">{uname.check.reason}</span>}
               {uname.check.state === "idle" && (
                 <span className="text-stone-500">
@@ -202,7 +206,7 @@ export default function RegisterPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-700"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

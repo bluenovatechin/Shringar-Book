@@ -57,7 +57,7 @@ function AllClients({ ctx }: { ctx: AdminCtx }) {
     <>
       <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
           <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Name, phone, email, city or artist" aria-label="Search clients" className="pl-9" />
         </div>
         <CsvButton url={`/api/admin/clients?${q ? `q=${encodeURIComponent(q)}&` : ""}format=csv`} ctx={ctx} />
@@ -66,7 +66,7 @@ function AllClients({ ctx }: { ctx: AdminCtx }) {
       {clients === null ? (
         <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-stone-200/70" />)}</div>
       ) : clients.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">{q ? "No clients match this search." : "No clients yet."}</p>
+        <p className="py-8 text-center text-sm text-stone-500">{q ? "No clients match this search." : "No clients yet."}</p>
       ) : (
         <ul className="divide-y divide-stone-100">
           {clients.map((c) => (
@@ -187,7 +187,7 @@ function Duplicates({ ctx }: { ctx: AdminCtx }) {
         <h2 className="text-sm font-bold text-stone-900">Saved twice by the same artist</h2>
         <p className="mt-0.5 text-xs text-stone-500">Same phone number (last 10 digits), same artist. Pick the record to keep, then merge.</p>
         {data.sameArtist.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-400">No duplicates found.</p>
+          <p className="mt-4 text-sm text-stone-500">No duplicates found.</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {data.sameArtist.map((g) => {
@@ -226,7 +226,7 @@ function Duplicates({ ctx }: { ctx: AdminCtx }) {
           Usually normal: a bride may book a makeup artist and a mehndi artist. Each artist keeps their own record, so these are not merged.
         </p>
         {data.acrossArtists.length === 0 ? (
-          <p className="mt-4 text-sm text-stone-400">None found.</p>
+          <p className="mt-4 text-sm text-stone-500">None found.</p>
         ) : (
           <ul className="mt-3 divide-y divide-stone-100">
             {data.acrossArtists.map((g) => (

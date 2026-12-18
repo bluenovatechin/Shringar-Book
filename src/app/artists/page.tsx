@@ -5,8 +5,8 @@ import { SITE, absUrl } from "@/lib/site";
 import { WEBSITE_ID, breadcrumbs, graph } from "@/lib/structuredData";
 import { pageMeta } from "@/lib/seo";
 
-const title = "Find a makeup or mehndi artist";
-const description = "Search makeup and mehndi artists by name or city, see their services and photos, and send your event dates. No account needed.";
+const title = "Find Makeup and Mehndi Artists by City";
+const description = "Find makeup and mehndi artists by name or city. See their services, photos and the areas they cover, then send your event dates. No account or fee needed.";
 export const metadata: Metadata = { title, description, ...pageMeta({ title, description, path: "/artists" }) };
 
 export default function ArtistsPage() {

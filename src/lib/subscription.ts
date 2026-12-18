@@ -26,21 +26,21 @@ export const SUBSCRIPTION_PLANS: Record<
     shortLabel: "1 Month",
     durationDays: 30,
     badge: "30 Days",
-    description: "All features included — 30 days of uninterrupted access.",
+    description: "All features included, for 30 days.",
   },
   QUARTERLY_3M: {
     label: "3 Months Plan",
     shortLabel: "3 Months",
     durationDays: 90,
     badge: "90 Days",
-    description: "All features included — 3 months (90 days) access.",
+    description: "All features included, for 3 months (90 days).",
   },
   YEARLY: {
     label: "Yearly Plan",
     shortLabel: "1 Year",
     durationDays: 365,
     badge: "365 Days",
-    description: "All features included — full year (365 days) access.",
+    description: "All features included, for a full year (365 days).",
   },
 };
 
@@ -184,7 +184,7 @@ async function syncSubscription(artistId: string): Promise<{ summary: Subscripti
         await sendBrevoEmail({
           toEmail: artist.user.email,
           toName: artist.user.fullName,
-          subject: "Your ShringarBook plan has ended — renew to continue",
+          subject: "Your Shringar Book plan has ended. Renew to continue",
           htmlContent: `<p>Hi ${escapeHtml(artist.displayName)},</p><p>Your <strong>${escapeHtml(planLabel)}</strong> on ShringarBook has ended. Your bookings, clients and bills are safe. Log in and open <strong>Subscription</strong> to submit your renewal payment and keep using your CRM.</p>`,
         });
       }

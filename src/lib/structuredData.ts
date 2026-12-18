@@ -33,6 +33,12 @@ export function website(): Json {
     alternateName: ["ShringarBook", "Shringar Book CRM"],
     inLanguage: "en-IN",
     publisher: { "@id": ORG_ID },
+    // The artist search reads ?q= from the address (app/artists/MarketplaceClient.tsx).
+    potentialAction: {
+      "@type": "SearchAction",
+      target: { "@type": "EntryPoint", urlTemplate: `${SITE.url}/artists?q={search_term_string}` },
+      "query-input": "required name=search_term_string",
+    },
   };
 }
 
@@ -56,6 +62,21 @@ export function webApplication(): Json {
       description: "30-day free trial with every feature. After that, a paid plan for 1 month, 3 months or 1 year.",
       url: absUrl("/register"),
     },
+    publisher: { "@id": ORG_ID },
+  };
+}
+
+/** An information page with the date it last changed (shown on the page too). */
+export function webPage({ path, name, description, dateModified }: { path: string; name: string; description: string; dateModified: string }): Json {
+  return {
+    "@type": "WebPage",
+    "@id": absUrl(path),
+    url: absUrl(path),
+    name,
+    description,
+    inLanguage: "en-IN",
+    dateModified,
+    isPartOf: { "@id": WEBSITE_ID },
     publisher: { "@id": ORG_ID },
   };
 }

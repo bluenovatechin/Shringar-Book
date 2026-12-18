@@ -6,8 +6,7 @@ import {
   Sparkles, LogOut, Home, Calendar, Users, Briefcase, ChevronLeft, ChevronRight,
   UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug, Compass, Share2,
-  BarChart3, CreditCard, MessageSquarePlus, AlertTriangle, Download, Settings, KeyRound, Landmark,
-} from "lucide-react";
+  BarChart3, CreditCard, MessageSquarePlus, AlertTriangle, Download, Settings, KeyRound, Landmark, Check } from "lucide-react";
 import { categoryOf, cleanCategory, groupServices, sameCategory } from "@/lib/serviceGroups";
 import { authFetch, clearTabToken, hasTabToken, PLAN_BLOCKED_EVENT, UNAUTHORIZED_EVENT } from "@/lib/session";
 import HomeTab, { helperJobs } from "./_components/HomeTab";
@@ -322,9 +321,9 @@ function ArtistDashboardInner() {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-shringar-pattern px-6">
         <div className="max-w-sm space-y-3 text-center">
-          {online ? <Sparkles className="mx-auto h-10 w-10 text-[#c8963e]" /> : <WifiOff className="mx-auto h-10 w-10 text-stone-400" />}
+          {online ? <Sparkles className="mx-auto h-10 w-10 text-[#c8963e]" /> : <WifiOff className="mx-auto h-10 w-10 text-stone-500" />}
           <p className="font-semibold text-stone-800">{online ? "Couldn't open your dashboard" : "You're offline"}</p>
-          <p className="text-sm text-stone-500">{online ? loadError : "Connect to the internet — it will load by itself once you're back online."}</p>
+          <p className="text-sm text-stone-500">{online ? loadError : "Connect to the internet. It will load by itself once you're back online."}</p>
           <Btn onClick={() => void loadAll()}><RotateCcw className="h-4 w-4" />Try again</Btn>
         </div>
       </div>
@@ -444,11 +443,11 @@ function ArtistDashboardInner() {
                         <button aria-label="Close notifications" onClick={() => setShowNotifs(false)} className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-900"><X className="h-5 w-5" /></button>
                       </div>
                       <div className="max-h-[60dvh] overflow-y-auto divide-y divide-stone-50">
-                        {notifications.length === 0 ? <p className="p-6 text-center text-sm text-stone-400">All caught up!</p> : notifications.map((n) => (
+                        {notifications.length === 0 ? <p className="p-6 text-center text-sm text-stone-500">All caught up!</p> : notifications.map((n) => (
                           <div key={n.id} className={`px-4 py-3 ${!n.isRead ? "bg-amber-50" : ""}`}>
                             <p className="text-sm font-semibold text-stone-800">{n.title}</p>
                             <p className="mt-0.5 text-xs text-stone-500">{n.message}</p>
-                            <p className="mt-0.5 text-[10px] text-stone-400">{fmt(n.createdAt)}</p>
+                            <p className="mt-0.5 text-[10px] text-stone-500">{fmt(n.createdAt)}</p>
                           </div>
                         ))}
                       </div>
@@ -478,7 +477,7 @@ function ArtistDashboardInner() {
           {subscription?.isExpiringSoon && (
             <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
               <div className="flex items-start gap-2.5">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 <p>
                   <strong>Plan ending soon:</strong> Your {subscription.planLabel} ends in{" "}
                   <strong>{subscription.daysLeft} {subscription.daysLeft === 1 ? "day" : "days"}</strong> ({fmt(subscription.endsAt)}).
@@ -741,7 +740,7 @@ function MoreMenu({ profile, pendingInvites, subscription, isOwner, onGo, onTour
         </ul>
       </section>
 
-      <p className="pb-2 text-center text-[11px] text-stone-400">Shringar Book{version ? ` · v${version}` : ""}</p>
+      <p className="pb-2 text-center text-[11px] text-stone-500">Shringar Book{version ? ` · v${version}` : ""}</p>
     </div>
   );
 }
@@ -978,7 +977,7 @@ function ServicesTab({ services, categoryOrder, showToast, reload }: {
                           className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-100 hover:text-[#6b0f2b]">
                           <Pencil className="h-4 w-4" />
                         </button>
-                        <button onClick={() => toggleActive(s.id, s.isActive)} aria-label={s.isActive ? "Hide from public profile" : "Show on public profile"} title={s.isActive ? "Hide from public profile" : "Show on public profile"} className={`flex h-10 w-10 items-center justify-center rounded-full transition ${s.isActive ? "text-stone-400 hover:bg-stone-100 hover:text-stone-600" : "text-stone-300 hover:bg-stone-50"}`}>
+                        <button onClick={() => toggleActive(s.id, s.isActive)} aria-label={s.isActive ? "Hide from public profile" : "Show on public profile"} title={s.isActive ? "Hide from public profile" : "Show on public profile"} className={`flex h-10 w-10 items-center justify-center rounded-full transition ${s.isActive ? "text-stone-500 hover:bg-stone-100 hover:text-stone-600" : "text-stone-300 hover:bg-stone-50"}`}>
                           {s.isActive ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                         </button>
                       </div>
@@ -1116,7 +1115,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-stone-900 md:hidden">Helpers</h2>
-          <p className="text-xs text-stone-400 mt-0.5">Invite another artist to help on some days of a booking, or answer invitations you received.</p>
+          <p className="text-xs text-stone-500 mt-0.5">Invite another artist to help on some days of a booking, or answer invitations you received.</p>
         </div>
         <Btn onClick={() => (showInviteForm ? resetForm() : setShowInviteForm(true))}><Plus className="h-4 w-4" />Invite helper</Btn>
       </div>
@@ -1125,7 +1124,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
         <Card className="p-5">
           <form onSubmit={sendInvite} className="space-y-4">
             <Select label="1. Booking *" placeholder="Choose a booking" value={selBookingId} onChange={(e) => { setSelBookingId(e.target.value); setSelEventIds([]); }} required>
-              {eligible.map((b) => <option key={b.id} value={b.id}>{b.clientName}{b.occasion ? ` — ${b.occasion}` : ""}{b.city ? ` · ${b.city}` : ""}</option>)}
+              {eligible.map((b) => <option key={b.id} value={b.id}>{b.clientName}{b.occasion ? ` · ${b.occasion}` : ""}{b.city ? ` · ${b.city}` : ""}</option>)}
             </Select>
             {selBookingId && (
               <div className="space-y-2">
@@ -1191,7 +1190,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                             {isPending ? (
                               <input type="checkbox" checked={sel.includes(inv.id)} className="h-4 w-4 accent-[#6b0f2b]"
                                 onChange={() => setSelected((p) => ({ ...p, [g.key]: sel.includes(inv.id) ? sel.filter((x) => x !== inv.id) : [...sel, inv.id] }))} />
-                            ) : inv.status === "ACCEPTED" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <XCircle className="h-4 w-4 text-stone-400" />}
+                            ) : inv.status === "ACCEPTED" ? <CheckCircle2 className="h-4 w-4 text-emerald-700" /> : <XCircle className="h-4 w-4 text-stone-500" />}
                             <span className="flex-1 text-sm"><strong>{inv.event.title}</strong> · {fmtDay(inv.event.eventDate)}{inv.event.venue ? ` · ${inv.event.venue}` : ""}</span>
                             {inv.status === "CANCELLED" ? (
                               <span className="text-right text-[11px] leading-tight text-stone-500">
@@ -1199,10 +1198,10 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                               </span>
                             ) : <Badge status={inv.status} />}
                             {inv.status === "ACCEPTED" && (
-                              <button className="text-xs text-red-500 hover:underline" onClick={async () => { if (confirm("Withdraw from this day? The main artist will be told.")) { if (await act({ action: "WITHDRAW", invitationId: inv.id }, "Withdrawn")) reload(); } }}>Withdraw</button>
+                              <button className="text-xs text-red-600 hover:underline" onClick={async () => { if (confirm("Withdraw from this day? The main artist will be told.")) { if (await act({ action: "WITHDRAW", invitationId: inv.id }, "Withdrawn")) reload(); } }}>Withdraw</button>
                             )}
                           </div>
-                          {others.length > 0 && <div className="mt-2"><p className="mb-1 text-[11px] font-semibold text-amber-800">Same day — you already have:</p><SameDayList items={others} /></div>}
+                          {others.length > 0 && <div className="mt-2"><p className="mb-1 text-[11px] font-semibold text-amber-800">Same day. You already have:</p><SameDayList items={others} /></div>}
                         </div>
                       );
                     })}
@@ -1251,7 +1250,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
                     const live = inv.status === "PENDING" || inv.status === "ACCEPTED";
                     return (
                       <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                        <span className={`min-w-0 flex-1 text-sm ${live ? "text-stone-800" : "text-stone-400"}`}>
+                        <span className={`min-w-0 flex-1 text-sm ${live ? "text-stone-800" : "text-stone-500"}`}>
                           <strong>{inv.event.title}</strong> · {fmtDay(inv.event.eventDate)}
                         </span>
                         {inv.status === "CANCELLED" ? (
@@ -1283,7 +1282,7 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
         <Card className="p-10 text-center">
           <Users className="h-10 w-10 text-stone-300 mx-auto mb-3" />
           <p className="text-stone-500 text-sm font-medium">No helpers yet.</p>
-          <p className="text-xs text-stone-400 mt-1">Invite another registered artist to help on your bookings.</p>
+          <p className="text-xs text-stone-500 mt-1">Invite another registered artist to help on your bookings.</p>
         </Card>
       )}
     </div>
@@ -1533,7 +1532,7 @@ function UsernameRow({ username, showToast, reload }: { username: string; showTo
           <label className="block space-y-1">
             <span className={labelCls}>New username <span aria-hidden="true" className="text-red-600">*</span></span>
             <span className="relative block">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">@</span>
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500">@</span>
               <input autoFocus value={value} onChange={(e) => { setValue(e.target.value); setError(""); }} placeholder={username}
                 autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" maxLength={24}
                 aria-invalid={check.state === "bad"} aria-describedby="username-status" className={`${fieldCls} pl-8`} />
@@ -1541,7 +1540,7 @@ function UsernameRow({ username, showToast, reload }: { username: string; showTo
           </label>
           <p id="username-status" aria-live="polite" className="min-h-5 text-xs">
             {check.state === "checking" && <span className="text-stone-500">Checking…</span>}
-            {check.state === "ok" && <span className="font-semibold text-emerald-700">✓ @{value} is available</span>}
+            {check.state === "ok" && <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><Check className="h-3.5 w-3.5" aria-hidden />@{value} is available</span>}
             {check.state === "bad" && <span className="text-red-600">{check.reason}</span>}
             {check.state === "idle" && <span className="text-stone-500">Lowercase letters, numbers, - and _ only.</span>}
           </p>
@@ -1567,7 +1566,7 @@ function UsernameRow({ username, showToast, reload }: { username: string; showTo
             <Btn type="submit" disabled={busy || check.state !== "ok"}>{busy ? "Saving…" : "Save username"}</Btn>
             <Btn type="button" variant="ghost" onClick={close}>Cancel</Btn>
           </div>
-          <p className="text-[11px] text-stone-400">You can change it twice in 14 days.</p>
+          <p className="text-[11px] text-stone-500">You can change it twice in 14 days.</p>
         </form>
       )}
     </div>

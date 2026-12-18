@@ -170,7 +170,7 @@ export default function ArtistsTab({
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="grid gap-3 sm:grid-cols-[1fr_11rem_auto]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
           <Input
             value={query}
             onChange={(e) => { setQuery(e.target.value); setPage(1); }}
@@ -188,7 +188,7 @@ export default function ArtistsTab({
       {artists === null ? (
         <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-stone-200/70" />)}</div>
       ) : artists.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">{query || statusFilter ? "No artists match this search." : "No artists have signed up yet."}</p>
+        <p className="py-8 text-center text-sm text-stone-500">{query || statusFilter ? "No artists match this search." : "No artists have signed up yet."}</p>
       ) : (
         <ul className="divide-y divide-stone-100">
           {artists.map((a) => (
@@ -221,9 +221,9 @@ export default function ArtistsTab({
                   )}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600">
-                  <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3 text-stone-400" />{a.email}</span>
-                  <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3 text-stone-400" />{a.phone}</span>
-                  <span className="inline-flex items-center gap-1"><KeyRound className="h-3 w-3 text-stone-400" />Password hidden (reset to change)</span>
+                  <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3 text-stone-500" />{a.email}</span>
+                  <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3 text-stone-500" />{a.phone}</span>
+                  <span className="inline-flex items-center gap-1"><KeyRound className="h-3 w-3 text-stone-500" />Password hidden (reset to change)</span>
                 </div>
                 <p className="mt-0.5 text-xs text-stone-500">
                   Joined {fmt(a.createdAt)} · last login {ago(a.lastLoginAt)} ·{" "}
@@ -386,12 +386,12 @@ function DevicesModal({ artist, ctx, onClose, onChanged }: { artist: AdminArtist
       {sessions === null ? (
         <div className="mt-4 h-24 animate-pulse rounded-xl bg-stone-200/70" />
       ) : sessions.length === 0 ? (
-        <p className="mt-6 text-center text-sm text-stone-400">They have never logged in.</p>
+        <p className="mt-6 text-center text-sm text-stone-500">They have never logged in.</p>
       ) : (
         <ul className="mt-3 divide-y divide-stone-100">
           {sessions.map((s) => (
             <li key={s.id} className="flex items-start gap-3 py-2.5 text-sm">
-              <MonitorSmartphone className={`mt-0.5 h-4 w-4 shrink-0 ${s.active ? "text-emerald-600" : "text-stone-300"}`} />
+              <MonitorSmartphone className={`mt-0.5 h-4 w-4 shrink-0 ${s.active ? "text-emerald-700" : "text-stone-300"}`} />
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-stone-800">{s.supportView ? "Admin support view" : deviceName(s.userAgent)}</p>
                 <p className="text-xs text-stone-500">

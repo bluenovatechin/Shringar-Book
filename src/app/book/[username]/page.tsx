@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Sparkles, CheckCircle2 } from "lucide-react";
 import BookingEnquiryForm, { type EnquiryData } from "../../_components/BookingEnquiryForm";
+import { HONEYPOT_FIELD } from "@/lib/honeypot";
 
 function BookingFormContent() {
   const params = useParams<{ username: string }>();
@@ -47,6 +48,7 @@ function BookingFormContent() {
           days: primaryDates.length,
           events: d.events.length > 0 ? d.events : undefined,
           requirements: d.requirements,
+          [HONEYPOT_FIELD]: d.hp ?? "",
         }),
       });
       const data = await res.json();
@@ -60,9 +62,9 @@ function BookingFormContent() {
 
   if (submittedId) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[#1c0c12] px-4 py-8">
+      <main id="content" className="flex min-h-[100dvh] items-center justify-center bg-[#1c0c12] px-4 py-8">
         <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white p-7 sm:p-9 text-center shadow-2xl">
-          <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-600" />
+          <CheckCircle2 className="mx-auto h-11 w-11 text-emerald-700" />
           <h1 className="mt-3 font-serif text-2xl font-semibold text-stone-900">Enquiry Received</h1>
           <p className="mt-2 text-sm text-stone-600">
             Sent to <span className="font-semibold text-[#6b0f2b]">@{username}</span> · Ref{" "}
@@ -78,14 +80,14 @@ function BookingFormContent() {
             See other artists
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] bg-shringar-pattern px-3 py-4 sm:px-6 sm:py-10 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+    <main id="content" className="min-h-[100dvh] bg-shringar-pattern px-3 py-4 sm:px-6 sm:py-10 pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <div className="mx-auto max-w-lg overflow-hidden rounded-2xl border border-[#c8963e]/30 bg-white shadow-2xl">
-        {/* Luxury Editorial Header */}
+        {/* Header */}
         <div
           style={{ backgroundColor: "#4a081c", color: "#ffffff", borderBottom: "2px solid #c8963e" }}
           className="px-5 py-5 sm:px-7 sm:py-6"
@@ -98,7 +100,7 @@ function BookingFormContent() {
             Enquiry for @{username}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-stone-200/80">
-            Share your event dates &amp; requirements — takes under a minute.
+            Share your event dates and what you need. It takes under a minute.
           </p>
         </div>
 
@@ -118,7 +120,7 @@ function BookingFormContent() {
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }
 

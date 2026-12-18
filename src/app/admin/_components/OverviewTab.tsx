@@ -119,7 +119,7 @@ export default function OverviewTab({ ctx, onOpenArtist, onShowPending }: { ctx:
         <Card className="p-4 sm:p-5">
           <h2 className="text-sm font-bold text-stone-900">Bookings by stage</h2>
           {statusRows.length === 0 ? (
-            <p className="mt-6 text-center text-sm text-stone-400">No bookings yet.</p>
+            <p className="mt-6 text-center text-sm text-stone-500">No bookings yet.</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {statusRows.map((r) => (
@@ -142,7 +142,7 @@ export default function OverviewTab({ ctx, onOpenArtist, onShowPending }: { ctx:
         <Card className="p-4 sm:p-5">
           <h2 className="text-sm font-bold text-stone-900">Newest artists</h2>
           {data.recentSignups.length === 0 ? (
-            <p className="mt-4 text-sm text-stone-400">No artists yet.</p>
+            <p className="mt-4 text-sm text-stone-500">No artists yet.</p>
           ) : (
             <ul className="mt-2 divide-y divide-stone-50">
               {data.recentSignups.map((u) => (
@@ -181,12 +181,12 @@ function TopList({ title, rows, format, onOpen }: { title: string; rows: TopArti
     <Card className="p-4 sm:p-5">
       <h2 className="text-sm font-bold text-stone-900">{title}</h2>
       {rows.length === 0 ? (
-        <p className="mt-4 text-sm text-stone-400">Nothing in the last 30 days.</p>
+        <p className="mt-4 text-sm text-stone-500">Nothing in the last 30 days.</p>
       ) : (
         <ol className="mt-2 divide-y divide-stone-50">
           {rows.map((r, i) => (
             <li key={r.artistId} className="flex items-baseline gap-2 py-2 text-sm">
-              <span className="w-4 shrink-0 text-xs tabular-nums text-stone-400">{i + 1}</span>
+              <span className="w-4 shrink-0 text-xs tabular-nums text-stone-500">{i + 1}</span>
               <button className="min-w-0 flex-1 truncate text-left font-medium text-stone-800 hover:text-[#6b0f2b] hover:underline" onClick={() => onOpen(r.username)}>
                 {r.displayName}
               </button>

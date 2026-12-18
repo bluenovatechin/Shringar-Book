@@ -75,15 +75,15 @@ export default function InstallApp({ variant = "row" }: { variant?: "row" | "sid
           <div onClick={(e) => e.stopPropagation()} className="w-full rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:max-w-sm sm:rounded-2xl">
             <div className="flex items-center justify-between">
               <p className="text-base font-bold text-stone-900">Install on iPhone / iPad</p>
-              <button aria-label="Close" onClick={() => setShowIosHelp(false)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-stone-100"><X className="h-5 w-5 text-stone-400" /></button>
+              <button aria-label="Close" onClick={() => setShowIosHelp(false)} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-stone-100"><X className="h-5 w-5 text-stone-500" /></button>
             </div>
             <ol className="mt-3 space-y-3 text-sm text-stone-700">
               <li className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6b0f2b] text-xs font-bold text-white">1</span>
-                <span>In Safari, tap <Share className="inline h-4 w-4 align-text-bottom text-sky-600" /> <strong>Share</strong> at the bottom.</span></li>
+                <span>In Safari, tap <Share className="inline h-4 w-4 align-text-bottom text-sky-700" /> <strong>Share</strong> at the bottom.</span></li>
               <li className="flex items-center gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6b0f2b] text-xs font-bold text-white">2</span>
                 <span>Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</span></li>
             </ol>
-            <p className="mt-3 text-xs text-stone-500">Use Safari for this — other iPhone browsers may not show the option.</p>
+            <p className="mt-3 text-xs text-stone-500">Use Safari for this. Other iPhone browsers may not show the option.</p>
           </div>
         </div>
       )}

@@ -111,10 +111,10 @@ export default function ExpenseForm({
           ) : (
             <div className="space-y-1.5">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden />
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search your clients and helper jobs"
                   placeholder={options === null ? "Loading clients…" : "Search client name or occasion"}
-                  className="w-full rounded-md border border-stone-300 bg-white py-2.5 pl-9 pr-3 text-base text-stone-900 placeholder:text-stone-400 outline-none focus:border-b-[#6b0f2b] sm:text-sm" />
+                  className="w-full rounded-md border border-stone-300 bg-white py-2.5 pl-9 pr-3 text-base text-stone-900 placeholder:text-stone-500 outline-none focus:border-b-[#6b0f2b] sm:text-sm" />
               </div>
               {options !== null && (
                 options.length === 0 ? (
@@ -129,7 +129,7 @@ export default function ExpenseForm({
                       <li key={o.bookingId}>
                         <button type="button" onClick={() => { setForm((p) => ({ ...p, bookingId: o.bookingId })); setQuery(""); }}
                           className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-stone-50">
-                          {o.helpingFor ? <HandHelping className="h-4 w-4 shrink-0 text-violet-700" aria-hidden /> : <UserRound className="h-4 w-4 shrink-0 text-stone-400" aria-hidden />}
+                          {o.helpingFor ? <HandHelping className="h-4 w-4 shrink-0 text-violet-700" aria-hidden /> : <UserRound className="h-4 w-4 shrink-0 text-stone-500" aria-hidden />}
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-semibold text-stone-800">{o.clientName}</span>
                             <span className="block truncate text-xs text-stone-500">

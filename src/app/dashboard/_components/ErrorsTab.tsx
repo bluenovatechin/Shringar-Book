@@ -67,7 +67,7 @@ export default function ErrorsTab({ showToast, endpoint = "/api/errors" }: { sho
         <Card className="p-6 text-center text-sm text-red-600">{failed}</Card>
       ) : items.length === 0 ? (
         <Card className="p-10 text-center">
-          <Check className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
+          <Check className="mx-auto mb-2 h-8 w-8 text-emerald-700" />
           <p className="font-semibold text-stone-800">No errors</p>
           <p className="text-sm text-stone-500">Everything is running smoothly.</p>
         </Card>
@@ -79,7 +79,7 @@ export default function ErrorsTab({ showToast, endpoint = "/api/errors" }: { sho
             return (
               <li key={e.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
                 <button onClick={() => setOpen(isOpen ? null : e.id)} aria-expanded={isOpen} className="flex w-full items-start gap-3 p-3 text-left hover:bg-stone-50">
-                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${e.source === "server" ? "text-red-600" : "text-amber-600"}`} />
+                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${e.source === "server" ? "text-red-600" : "text-amber-700"}`} />
                   <span className="min-w-0 flex-1">
                     <span className={`block break-words text-sm font-semibold text-stone-900 ${isOpen ? "" : "line-clamp-2"}`}>{e.message}</span>
                     <span className="mt-0.5 block text-xs text-stone-500">
@@ -87,12 +87,12 @@ export default function ErrorsTab({ showToast, endpoint = "/api/errors" }: { sho
                     </span>
                   </span>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${e.count > 10 ? "bg-red-50 text-red-700" : "bg-stone-100 text-stone-600"}`}>×{e.count}</span>
-                  <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-stone-400 transition ${isOpen ? "rotate-180" : ""}`} />
+                  <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-stone-500 transition ${isOpen ? "rotate-180" : ""}`} />
                 </button>
                 {isOpen && (
                   <div className="space-y-2 border-t border-stone-100 bg-stone-50 p-3 text-xs text-stone-600">
                     <p>First seen {fmt(e.createdAt)} · {e.userName ?? (e.userId ? `user ${e.userId}` : "no login")}</p>
-                    {e.userAgent && <p className="break-words text-stone-400">{e.userAgent}</p>}
+                    {e.userAgent && <p className="break-words text-stone-500">{e.userAgent}</p>}
                     {e.stack && <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-2 font-mono text-[11px] text-stone-700">{e.stack}</pre>}
                     <Btn size="sm" onClick={() => resolve(e.id)}><Check className="h-3.5 w-3.5" />Mark as fixed</Btn>
                   </div>

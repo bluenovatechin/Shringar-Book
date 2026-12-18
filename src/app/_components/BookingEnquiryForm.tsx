@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
 import { fieldCls, labelCls, ReqStar, Select } from "../dashboard/_lib/ui";
+import Honeypot from "./Honeypot";
+import { honeypotValue } from "@/lib/honeypot";
 
 /**
  * The booking enquiry form: contact & place, occasion, events (name +
@@ -28,6 +30,8 @@ export interface EnquiryData {
   /** Readable summary of dates, events, people and services. */
   requirements: string;
   notes: string;
+  /** Hidden anti-bot field (lib/honeypot.ts); empty for people. */
+  hp?: string;
 }
 
 function Counter({ label, value, onChange, max }: { label: string; value: number; onChange: (v: number) => void; max: number }) {
@@ -89,7 +93,7 @@ export default function BookingEnquiryForm({
   function summary(): string {
     const lines: string[] = [];
     lines.push(`Events (${events.length}):`);
-    events.forEach((ev, i) => lines.push(`  ${i + 1}. ${ev.name.trim() || `Event ${i + 1}`} — ${ev.date}`));
+    events.forEach((ev, i) => lines.push(`  ${i + 1}. ${ev.name.trim() || `Event ${i + 1}`}: ${ev.date}`));
     const people: string[] = [];
     if (brideCount > 0) people.push(`Bride: ${brideCount}`);
     if (siderCount > 0) people.push(`Sider: ${siderCount}`);
@@ -101,6 +105,7 @@ export default function BookingEnquiryForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submittingRef.current || loading) return;
+    const hp = honeypotValue(e.currentTarget as HTMLFormElement);
     if (events.some((ev) => !ev.date)) { setError("Please pick a date for each event."); return; }
     if (brideCount === 0 && siderCount === 0) { setError("Please select at least 1 Bride or Sider."); return; }
     submittingRef.current = true;
@@ -118,6 +123,7 @@ export default function BookingEnquiryForm({
         events: events.filter((ev) => ev.date).map((ev) => ({ name: ev.name.trim() || occasion, date: ev.date })),
         requirements: summary(),
         notes: form.notes.trim(),
+        hp,
       });
       if (err) setError(err);
     } finally {
@@ -130,6 +136,7 @@ export default function BookingEnquiryForm({
 
   return (
     <form onSubmit={handleSubmit} className={className}>
+      <Honeypot />
       {error && <div role="alert" className="rounded-lg bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-700">{error}</div>}
 
       {/* Contact & Location */}
@@ -186,7 +193,7 @@ export default function BookingEnquiryForm({
 
         <div className="space-y-2.5">
           <p className={labelCls}>
-            Events for this Occasion <span className="font-normal normal-case text-stone-400">(name &amp; date)</span><ReqStar />
+            Events for this Occasion <span className="font-normal normal-case text-stone-500">(name &amp; date)</span><ReqStar />
           </p>
           {events.map((ev, idx) => (
             <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-center">
@@ -196,7 +203,7 @@ export default function BookingEnquiryForm({
                 onChange={(e) => updateEvent(idx, "date", e.target.value)} className={`${inputClass} sm:w-auto`} />
               {events.length > 1 && (
                 <button type="button" aria-label={`Remove event ${idx + 1}`} onClick={() => setEvents((prev) => prev.filter((_, i) => i !== idx))}
-                  className="flex h-9 w-full items-center justify-center rounded-lg text-stone-400 hover:bg-red-50 hover:text-red-600 sm:w-9">
+                  className="flex h-9 w-full items-center justify-center rounded-lg text-stone-500 hover:bg-red-50 hover:text-red-600 sm:w-9">
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}

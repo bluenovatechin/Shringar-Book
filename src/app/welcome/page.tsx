@@ -172,7 +172,7 @@ export default function WelcomePage() {
               <li key={s.key}>
                 <button onClick={() => goTo(i)} aria-current={i === step ? "step" : undefined}
                   className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${i === step ? "bg-[#6b0f2b]/10 font-semibold text-[#6b0f2b]" : "text-stone-600 hover:bg-stone-100"}`}>
-                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${filled[s.key] ? "bg-[#6b0f2b] text-white" : i === step ? "border-2 border-[#6b0f2b] text-[#6b0f2b]" : "border border-stone-300 text-stone-400"}`}>
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${filled[s.key] ? "bg-[#6b0f2b] text-white" : i === step ? "border-2 border-[#6b0f2b] text-[#6b0f2b]" : "border border-stone-300 text-stone-500"}`}>
                     {filled[s.key] ? <Check className="h-3.5 w-3.5" /> : i + 1}
                   </span>
                   {s.label}
@@ -247,7 +247,7 @@ function YouStep({ profile, registerSave, onSaved }: StepProps & { profile: Prof
   useStepSave(registerSave, async () => {
     const trimmed = name.trim();
     if (trimmed.length < 2) return "Enter your name (at least 2 letters).";
-    if (changing && check.state !== "ok") return check.state === "checking" ? "Still checking that username — try again in a moment." : "Pick an available username, or clear the field to keep yours.";
+    if (changing && check.state !== "ok") return check.state === "checking" ? "Still checking that username. Try again in a moment." : "Pick an available username, or clear the field to keep yours.";
     if (trimmed !== profile.displayName) {
       const problem = await patchProfile({ displayName: trimmed });
       if (problem) return problem;
@@ -268,7 +268,7 @@ function YouStep({ profile, registerSave, onSaved }: StepProps & { profile: Prof
       <div className="space-y-1">
         <label htmlFor="welcome-username" className={labelCls}>Username</label>
         <span className="relative block">
-          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">@</span>
+          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500">@</span>
           <input id="welcome-username" value={value} onChange={(e) => setValue(e.target.value)} placeholder="your-name"
             autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" maxLength={24}
             aria-invalid={check.state === "bad"} aria-describedby="welcome-username-status" className={`${fieldCls} pl-8`} />
@@ -276,7 +276,7 @@ function YouStep({ profile, registerSave, onSaved }: StepProps & { profile: Prof
         <p id="welcome-username-status" aria-live="polite" className="min-h-5 text-xs">
           {check.state === "idle" && <span className="text-stone-500">{value === profile.username ? "This is your current username. Type a new one to change it." : `Leave it empty to keep @${profile.username}.`} Letters, numbers, - and _.</span>}
           {check.state === "checking" && <span className="text-stone-500">Checking…</span>}
-          {check.state === "ok" && <span className="font-semibold text-emerald-700">✓ @{value} is available</span>}
+          {check.state === "ok" && <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><Check className="h-3.5 w-3.5" aria-hidden />@{value} is available</span>}
           {check.state === "bad" && <span className="text-red-600">{check.reason}</span>}
         </p>
         {suggestions.length > 0 && (
@@ -401,7 +401,7 @@ function ServicesStep({ services, registerSave, reload, showToast }: StepProps &
                   <p className="truncate text-sm font-semibold text-stone-900">{s.name}</p>
                   <p className="text-xs text-stone-500">{fmtMoney(s.price)} {s.pricingUnit}{s.category ? ` · ${s.category}` : ""}</p>
                 </div>
-                <button onClick={() => void remove(s)} aria-label={`Remove ${s.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500">
+                <button onClick={() => void remove(s)} aria-label={`Remove ${s.name}`} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-red-50 hover:text-red-500">
                   <Trash2 className="h-4 w-4" />
                 </button>
               </li>

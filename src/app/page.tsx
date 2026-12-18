@@ -8,9 +8,8 @@ import { SITE } from "@/lib/site";
 import { faqPage, graph, organization, webApplication, website } from "@/lib/structuredData";
 import { pageMeta } from "@/lib/seo";
 
-const title = `${SITE.name}: bookings, helpers and bills for makeup and mehndi artists`;
-const description =
-  "For makeup and mehndi artists in India: a booking form link for clients, every event date in one calendar, helpers for big functions, and bills on WhatsApp with your UPI details. 30 days free.";
+const title = "Shringar Book: Booking App for Makeup & Mehndi Artists";
+const description = "Booking app for makeup and mehndi artists in India: a booking form link for clients, one calendar for every event, helpers, and bills on WhatsApp. 30 days free.";
 export const metadata: Metadata = { title: { absolute: title }, description, ...pageMeta({ title, description, path: "/" }) };
 
 const host = (() => { try { return new URL(SITE.url).host; } catch { return "shringarbook.com"; } })();
@@ -117,7 +116,7 @@ export default function HomePage() {
           <ol className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((s, i) => (
               <li key={s.title} className="border-t-2 border-[#6b0f2b] pt-4">
-                <span className="text-sm font-bold text-[#c8963e]">Step {i + 1}</span>
+                <span className="text-sm font-bold text-[#8a5f1c]">Step {i + 1}</span>
                 <h3 className="mt-1 text-lg font-semibold text-stone-900">{s.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-stone-600">{s.text}</p>
               </li>

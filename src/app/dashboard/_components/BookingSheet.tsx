@@ -260,11 +260,11 @@ export default function BookingSheet({
                   </div>
                 ) : (
                   <dl className="space-y-2.5 text-sm">
-                    <div className="flex gap-2"><Phone className="h-4 w-4 mt-0.5 text-stone-400 shrink-0" /><a href={`tel:${b.clientPhone}`} className="text-stone-800">{b.clientPhone}</a></div>
-                    {(b.eventAddress || b.city) && <div className="flex gap-2"><MapPin className="h-4 w-4 mt-0.5 text-stone-400 shrink-0" /><span className="text-stone-800">{[b.eventAddress, b.city].filter(Boolean).join(", ")}</span></div>}
-                    {b.requirements && <div><dt className="text-xs text-stone-400">Requirements</dt><dd className="whitespace-pre-line text-stone-700">{b.requirements}</dd></div>}
-                    {b.notes && <div><dt className="text-xs text-stone-400">Private notes</dt><dd className="whitespace-pre-line text-stone-700">{b.notes}</dd></div>}
-                    <p className="text-xs text-stone-400">Enquiry received {fmt(b.createdAt)}</p>
+                    <div className="flex gap-2"><Phone className="h-4 w-4 mt-0.5 text-stone-500 shrink-0" /><a href={`tel:${b.clientPhone}`} className="text-stone-800">{b.clientPhone}</a></div>
+                    {(b.eventAddress || b.city) && <div className="flex gap-2"><MapPin className="h-4 w-4 mt-0.5 text-stone-500 shrink-0" /><span className="text-stone-800">{[b.eventAddress, b.city].filter(Boolean).join(", ")}</span></div>}
+                    {b.requirements && <div><dt className="text-xs text-stone-500">Requirements</dt><dd className="whitespace-pre-line text-stone-700">{b.requirements}</dd></div>}
+                    {b.notes && <div><dt className="text-xs text-stone-500">Private notes</dt><dd className="whitespace-pre-line text-stone-700">{b.notes}</dd></div>}
+                    <p className="text-xs text-stone-500">Enquiry received {fmt(b.createdAt)}</p>
                   </dl>
                 )}
               </div>
@@ -287,7 +287,7 @@ export default function BookingSheet({
                   </div>
                 )}
                 {b.events.length === 0 ? (
-                  <p className="text-sm text-stone-400">No dates yet.</p>
+                  <p className="text-sm text-stone-500">No dates yet.</p>
                 ) : (
                   <ul className="divide-y divide-stone-100">
                     {b.events.map((e) =>
@@ -313,7 +313,7 @@ export default function BookingSheet({
                             <p className="truncate text-sm font-semibold text-stone-900">{e.title}</p>
                             <p className="truncate text-xs text-stone-500">{fmtDay(e.eventDate)}{e.venue ? ` · ${e.venue}` : ""}</p>
                           </div>
-                          <button aria-label="Edit event" onClick={() => setEditingEvent({ id: e.id, title: e.title, date: e.eventDate.slice(0, 10), venue: e.venue ?? "" })} className="flex h-10 w-10 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100"><Edit3 className="h-4 w-4" /></button>
+                          <button aria-label="Edit event" onClick={() => setEditingEvent({ id: e.id, title: e.title, date: e.eventDate.slice(0, 10), venue: e.venue ?? "" })} className="flex h-10 w-10 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100"><Edit3 className="h-4 w-4" /></button>
                           <button aria-label="Remove event" onClick={() => deleteEvent(e.id, e.title)} className="flex h-10 w-10 items-center justify-center rounded-full text-red-400 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                         </li>
                       )
@@ -323,7 +323,7 @@ export default function BookingSheet({
               </div>
 
               {b.invoices.length === 0 && !["CONFIRMED", "COMPLETED"].includes(b.status) && (
-                <button onClick={deleteBooking} className="w-full py-3 text-sm font-semibold text-red-500">Delete booking</button>
+                <button onClick={deleteBooking} className="w-full py-3 text-sm font-semibold text-red-600">Delete booking</button>
               )}
             </>
           )}
@@ -331,7 +331,7 @@ export default function BookingSheet({
           {/* ── PEOPLE ── */}
           {section === "people" && (
             <div className="space-y-3">
-              <p className="text-sm text-stone-600">Everyone made ready for this client — by you and your helpers, under the same event names.</p>
+              <p className="text-sm text-stone-600">Everyone made ready for this client by you and your helpers, under the same event names.</p>
               <PeopleServices bookingId={b.id} services={services} myArtistId={myArtistId} showToast={showToast} onEventsChanged={reload} />
             </div>
           )}
@@ -358,7 +358,7 @@ export default function BookingSheet({
                   <Input label="Agreed pay ₹ (optional)" type="number" inputMode="numeric" min={0} value={helperForm.pay} onChange={(e) => setHelperForm((p) => ({ ...p, pay: e.target.value }))} />
                   {b.events.length > 1 && (
                     <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-stone-600">Days <span className="font-normal text-stone-400">(none selected = all days)</span></p>
+                      <p className="text-xs font-semibold text-stone-600">Days <span className="font-normal text-stone-500">(none selected = all days)</span></p>
                       {b.events.map((e) => {
                         const on = helperForm.eventIds.includes(e.id);
                         return (
@@ -381,7 +381,7 @@ export default function BookingSheet({
               )}
               {b.events.length === 0 && <p className="text-center text-sm text-stone-500">Add an event date first.</p>}
               {myInvites.length === 0 ? (
-                <p className="text-center text-sm text-stone-400">No helpers on this booking.</p>
+                <p className="text-center text-sm text-stone-500">No helpers on this booking.</p>
               ) : (
                 <div className="space-y-3">
                   {helperGroups.map((g) => (
@@ -389,7 +389,7 @@ export default function BookingSheet({
                       <div className="flex items-center gap-3 border-b border-stone-100 bg-stone-50/70 px-3 py-2.5">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#6b0f2b]/10 text-sm font-bold text-[#6b0f2b]">{g.name[0]?.toUpperCase()}</span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-stone-900">{g.name} <span className="font-normal text-stone-400">@{g.username}</span></p>
+                          <p className="truncate text-sm font-semibold text-stone-900">{g.name} <span className="font-normal text-stone-500">@{g.username}</span></p>
                           <p className="truncate text-xs text-stone-500">
                             {g.work}{g.pay ? ` · ${fmtMoney(g.pay)}` : ""} · {g.invites.length} {g.invites.length === 1 ? "day" : "days"}
                           </p>
@@ -427,7 +427,7 @@ export default function BookingSheet({
       {sameDay && (
         <Modal onClose={() => setSameDay(null)}>
           <p className="pr-12 text-base font-bold text-stone-900">{sameDay.info ? "Other work on these days" : "You already have work on this day"}</p>
-          <p className="mt-1 mb-3 text-sm text-stone-500">{sameDay.info ? "Saved — just so you know." : "You can take more than one client on a day. It's your choice."}</p>
+          <p className="mt-1 mb-3 text-sm text-stone-500">{sameDay.info ? "Saved. Just so you know:" : "You can take more than one client on a day. It's your choice."}</p>
           <SameDayList items={sameDay.items} />
           <div className="mt-4 grid grid-cols-2 gap-2">
             {sameDay.info ? (

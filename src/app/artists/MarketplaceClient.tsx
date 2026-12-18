@@ -41,12 +41,22 @@ export default function MarketplaceClient() {
     }
   }
 
-  // First load: fetch inside the effect, and ignore the answer if the page is gone.
+  // First load: start from ?q= and ?city= in the address (links from search engines and the
+  // 404 page), fetch inside the effect, and ignore the answer if the page is gone.
   useEffect(() => {
     let cancelled = false;
+    const url = new URLSearchParams(window.location.search);
+    const q0 = (url.get("q") ?? "").slice(0, 100);
+    const c0 = (url.get("city") ?? "").slice(0, 100);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only readable on the client
+    if (q0) setQuery(q0);
+    if (c0) setCity(c0);
     (async () => {
       try {
-        const res = await fetch("/api/marketplace");
+        const params = new URLSearchParams();
+        if (q0) params.set("q", q0);
+        if (c0) params.set("city", c0);
+        const res = await fetch(`/api/marketplace${params.size ? `?${params}` : ""}`);
         if (res.ok && !cancelled) setArtists((await res.json()).artists || []);
       } catch {
         // ignore if DB not yet connected
@@ -67,20 +77,26 @@ export default function MarketplaceClient() {
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-base text-stone-600">
             Search by name or city, look at their services and photos, then send your event dates.
-            No account needed, and sending an enquiry is free.
+            No account needed, and sending an enquiry costs nothing.
           </p>
 
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              fetchArtists(query, city);
+              // Keep the search in the address so it can be shared or bookmarked.
+              const params = new URLSearchParams();
+              if (query.trim()) params.set("q", query.trim());
+              if (city.trim()) params.set("city", city.trim());
+              window.history.replaceState(null, "", `/artists${params.size ? `?${params}` : ""}`);
+              fetchArtists(query.trim(), city.trim());
             }}
             className="mx-auto mt-8 flex max-w-2xl flex-col gap-3 rounded-xl border border-stone-200 bg-white/80 backdrop-blur-md border-[#c8963e]/25 p-3 shadow-md sm:flex-row"
           >
-            <div className="flex flex-1 items-center gap-2 rounded-xl bg-stone-50 px-3 py-2">
-              <Search className="h-4 w-4 text-stone-400" />
+            <div className="flex flex-1 items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 focus-within:ring-2 focus-within:ring-[#6b0f2b]/50">
+              <Search className="h-4 w-4 text-stone-500" aria-hidden />
               <input
-                type="text"
+                type="search"
+                name="q"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Artist name or service"
@@ -88,10 +104,12 @@ export default function MarketplaceClient() {
                 className="w-full bg-transparent text-base outline-none sm:text-sm"
               />
             </div>
-            <div className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 sm:w-44">
-              <MapPin className="h-4 w-4 text-stone-400" />
+            <div className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 focus-within:ring-2 focus-within:ring-[#6b0f2b]/50 sm:w-44">
+              <MapPin className="h-4 w-4 text-stone-500" aria-hidden />
               <input
                 type="text"
+                name="city"
+                autoComplete="address-level2"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="City (e.g. Mumbai)"
@@ -101,7 +119,7 @@ export default function MarketplaceClient() {
             </div>
             <button
               type="submit"
-              className="rounded-xl bg-[#6b0f2b] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c]"
+              className="min-h-11 rounded-xl bg-[#6b0f2b] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c] active:bg-[#3a0616]"
             >
               Search
             </button>

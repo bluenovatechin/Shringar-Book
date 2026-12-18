@@ -280,7 +280,7 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
             <p className="text-base font-bold text-emerald-800">{fmtMoney(invoice.amountPaid)}</p>
           </div>
           <div className="rounded-xl bg-stone-50 px-3 py-2">
-            <p className="text-[11px] text-stone-500">Remaining <span className="text-stone-400">(only you see this)</span></p>
+            <p className="text-[11px] text-stone-500">Remaining <span className="text-stone-500">(only you see this)</span></p>
             <p className="text-base font-bold text-stone-900">{settled ? "Settled" : fmtMoney(remaining)}</p>
           </div>
         </div>
@@ -358,7 +358,7 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
             <button onClick={onPaymentReminder} className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-emerald-700"><Bell className="h-3.5 w-3.5" />Payment reminder</button>
           )}
         </div>
-        {invoice.payments.length === 0 && !pay && <p className="text-sm text-stone-400">No payments recorded yet.</p>}
+        {invoice.payments.length === 0 && !pay && <p className="text-sm text-stone-500">No payments recorded yet.</p>}
         {invoice.payments.length > 0 && (
           <ul className="space-y-1.5">
             {invoice.payments.map((p) => (
@@ -379,7 +379,7 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
                       className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 hover:bg-white hover:text-[#6b0f2b]"><Edit3 className="h-4 w-4" /></button>
                     <button aria-label="Remove payment" disabled={busy}
                       onClick={() => { if (confirm(`Remove the payment of ${fmtMoney(p.amount)}?`)) void act({ action: "DELETE_PAYMENT", invoiceId: invoice.id, paymentId: p.id }, "Payment removed"); }}
-                      className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
                   </div>
                 )}
               </li>

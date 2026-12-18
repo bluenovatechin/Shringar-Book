@@ -79,7 +79,7 @@ export default function FeedbackAdminTab({ ctx }: { ctx: AdminCtx }) {
       {loading && reports.length === 0 ? (
         <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-xl bg-stone-200/70" />)}</div>
       ) : reports.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">No feedback reports match this filter.</p>
+        <p className="py-8 text-center text-sm text-stone-500">No feedback reports match this filter.</p>
       ) : (
         <div className="space-y-3">
           {reports.map((rep) => (

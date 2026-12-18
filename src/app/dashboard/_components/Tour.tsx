@@ -120,7 +120,7 @@ export default function Tour({ onDone }: { onDone: () => void }) {
       <div ref={cardRef} role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text"
         className="fixed rounded-2xl bg-white p-4 shadow-2xl motion-safe:transition-[top,left] motion-safe:duration-300"
         style={pos?.card ?? { left: 12, right: 12, bottom: 96 }}>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#c8963e]">{i + 1} of {stops.length}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8a5f1c]">{i + 1} of {stops.length}</p>
         <p id="tour-title" className="mt-1 text-base font-bold text-stone-900">{stop.title}</p>
         <p id="tour-text" className="mt-1 text-sm text-stone-600">{stop.text}</p>
         <div className="mt-4 flex items-center gap-2">

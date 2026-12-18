@@ -4,11 +4,11 @@ import { PublicPage } from "../_components/PublicChrome";
 import FaqList from "../_components/FaqList";
 import { ARTIST_FAQ, CLIENT_FAQ } from "../_components/faq";
 import { SITE } from "@/lib/site";
-import { breadcrumbs, faqPage, graph } from "@/lib/structuredData";
+import { breadcrumbs, faqPage, graph, webPage } from "@/lib/structuredData";
 import { pageMeta } from "@/lib/seo";
 
-const title = "Help and guides";
-const description = `Step-by-step guides for ${SITE.name}: setting up, sharing your booking form, handling enquiries, helpers, bills and payments, and answers for clients.`;
+const title = "Help & Guides for Artists and Their Clients";
+const description = "Step-by-step guides for Shringar Book: setting up, sharing your booking form, handling enquiries, helpers, bills and payments, plus answers for clients.";
 export const metadata: Metadata = { title, description, ...pageMeta({ title, description, path: "/help" }) };
 
 /** One guide: a title, a short purpose line, and numbered steps using the app's own words. */
@@ -126,6 +126,7 @@ export default function HelpPage() {
     <PublicPage>
       {/* Every question on this page, for search engines and AI answer engines. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: graph(
+        webPage({ path: "/help", name: title, description, dateModified: SITE.helpUpdatedIso }),
         breadcrumbs([{ name: SITE.name, path: "/" }, { name: "Help and guides", path: "/help" }]),
         faqPage([...ARTIST_FAQ, ...CLIENT_FAQ], "/help"),
       ) }} />
@@ -133,6 +134,9 @@ export default function HelpPage() {
         <h1 className="font-serif text-4xl font-semibold tracking-tight text-stone-900">Help and guides</h1>
         <p className="mt-3 text-base leading-relaxed text-stone-700">
           Short guides for artists, helpers and clients. The button names here are the ones you see in the app.
+        </p>
+        <p className="mt-2 text-sm text-stone-500">
+          Last updated <time dateTime={SITE.helpUpdatedIso}>{new Date(SITE.helpUpdatedIso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</time>
         </p>
 
         <section aria-labelledby="h-artists" className="mt-12">

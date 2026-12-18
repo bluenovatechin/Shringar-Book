@@ -12,6 +12,7 @@ import { accountPhoneSchema } from "@/lib/phone";
 import { usernameAvailability, usernameSchema } from "@/lib/username";
 import { getSiteSettings } from "@/lib/siteSettings";
 import { addDays, TRIAL_DAYS } from "@/lib/subscription";
+import { isBotSubmission } from "@/lib/honeypot";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -31,6 +32,11 @@ export async function POST(req: Request) {
 
     const settings = await getSiteSettings();
     if (!settings.signupsOpen) return jsonError("New sign-ups are closed right now. Please try again later.", 403);
+
+    // A bot filled the hidden field: no account is made.
+    if (isBotSubmission(await req.clone().json().catch(() => null))) {
+      return NextResponse.json({ ok: true }, { status: 200 });
+    }
 
     const body = await parseBody(req, registerSchema);
     if (!body.ok) return body.res;

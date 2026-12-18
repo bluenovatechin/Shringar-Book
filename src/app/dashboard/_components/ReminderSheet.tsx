@@ -53,7 +53,7 @@ export default function ReminderSheet({ booking, artistName, payTo, initialKind,
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      showToast("Copied — paste it in WhatsApp");
+      showToast("Copied. Paste it in WhatsApp");
     } catch {
       showToast("Could not copy. Press and hold the text to copy it.");
     }

@@ -22,13 +22,13 @@ function stepIndex(status: string): number {
 }
 
 const HINT: Record<string, string> = {
-  NEW_ENQUIRY: "New enquiry — check the dates, then confirm when the client agrees.",
+  NEW_ENQUIRY: "New enquiry. Check the dates, then confirm when the client agrees.",
   UNDER_REVIEW: "You're reviewing this enquiry.",
-  AVAILABILITY_APPROVED: "You're available — confirm when the client agrees.",
-  QUOTATION_DRAFT: "Prices shared — confirm when the client agrees.",
+  AVAILABILITY_APPROVED: "You're available. Confirm when the client agrees.",
+  QUOTATION_DRAFT: "Prices shared. Confirm when the client agrees.",
   QUOTATION_SENT: "Waiting for the client's reply.",
-  NEGOTIATION: "Client wants changes — talk it through, then confirm.",
-  AWAITING_CONFIRMATION: "Client agreed — confirm the booking.",
+  NEGOTIATION: "Client wants changes. Talk it through, then confirm.",
+  AWAITING_CONFIRMATION: "Client agreed. Confirm the booking.",
 };
 
 export default function StatusPanel({
@@ -43,7 +43,7 @@ export default function StatusPanel({
   if (closed) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4">
-        <XCircle className="h-6 w-6 shrink-0 text-stone-400" />
+        <XCircle className="h-6 w-6 shrink-0 text-stone-500" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-stone-800">{status === "CANCELLED" ? "Booking cancelled" : "Enquiry rejected"}</p>
           <p className="text-xs text-stone-500">Kept for your records.</p>
@@ -64,10 +64,10 @@ export default function StatusPanel({
           return (
             <li key={s.key} className="flex flex-1 items-center last:flex-none">
               <div className="flex flex-col items-center gap-1">
-                <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${done ? "border-emerald-600 bg-emerald-600 text-white" : active ? "border-[#6b0f2b] bg-[#6b0f2b] text-white shadow-md shadow-[#6b0f2b]/20" : "border-stone-200 bg-white text-stone-400"}`}>
+                <span className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${done ? "border-emerald-600 bg-emerald-600 text-white" : active ? "border-[#6b0f2b] bg-[#6b0f2b] text-white shadow-md shadow-[#6b0f2b]/20" : "border-stone-200 bg-white text-stone-500"}`}>
                   {done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                 </span>
-                <span className={`text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : done ? "text-emerald-700" : "text-stone-400"}`}>{s.label}</span>
+                <span className={`text-[11px] font-semibold ${active ? "text-[#6b0f2b]" : done ? "text-emerald-700" : "text-stone-500"}`}>{s.label}</span>
               </div>
               {i < STEPS.length - 1 && <span className={`mx-1 mb-5 h-0.5 flex-1 rounded ${i < current || status === "COMPLETED" ? "bg-emerald-500" : "bg-stone-200"}`} />}
             </li>
@@ -79,7 +79,7 @@ export default function StatusPanel({
       {status === "CONFIRMED" ? (
         <div className="space-y-3">
           <div className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 p-3">
-            <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-700" />
             <div className="min-w-0 flex-1">
               <p className="font-bold text-emerald-900">Booking confirmed</p>
               <p className="text-xs text-emerald-800/80">{eventsCount} event day{eventsCount === 1 ? "" : "s"} locked in your calendar</p>
@@ -94,7 +94,7 @@ export default function StatusPanel({
         </div>
       ) : status === "COMPLETED" ? (
         <div className="flex items-center gap-3 rounded-xl bg-teal-50 p-3">
-          <Sparkles className="h-7 w-7 shrink-0 text-teal-600" />
+          <Sparkles className="h-7 w-7 shrink-0 text-teal-700" />
           <div className="min-w-0 flex-1">
             <p className="font-bold text-teal-900">All done</p>
             <p className="text-xs text-teal-800/80">Record payments and print the final bill in Bill.</p>

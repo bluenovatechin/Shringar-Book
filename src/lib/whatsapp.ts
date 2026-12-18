@@ -29,7 +29,7 @@ export function eventReminderMessage(input: {
   const lines = [`Hello ${input.clientName},`, ``, `This is a friendly reminder about your upcoming booking with ${input.artistName}:`, ``];
   for (const e of events) {
     const place = e.venue || input.city;
-    lines.push(`• ${reminderDay(e.eventDate)} — ${e.title}${place ? ` (${place})` : ""}`);
+    lines.push(`• ${reminderDay(e.eventDate)}: ${e.title}${place ? ` (${place})` : ""}`);
   }
   if (events.length === 0) lines.push(`• Date to be confirmed`);
   lines.push(``, `Please let us know if anything has changed.`, `Thank you!`, input.artistName);

@@ -63,7 +63,7 @@ export default function HelperJobSheet({
                   <p className="truncate text-xs text-stone-500">{inv.assignedWork}{inv.agreedPay ? ` · ${fmtMoney(inv.agreedPay)}` : ""}{inv.event.venue ? ` · ${inv.event.venue}` : ""}</p>
                 </div>
                 <Badge status={inv.status} />
-                {inv.status === "ACCEPTED" && <button onClick={() => withdraw(inv.id)} className="min-h-10 px-2 text-xs font-semibold text-red-500">Withdraw</button>}
+                {inv.status === "ACCEPTED" && <button onClick={() => withdraw(inv.id)} className="min-h-10 px-2 text-xs font-semibold text-red-600">Withdraw</button>}
               </div>
             ))}
           </div>
@@ -73,7 +73,7 @@ export default function HelperJobSheet({
             {accepted.length ? (
               <PeopleServices bookingId={job.key} services={services} myArtistId={myArtistId} showToast={showToast} />
             ) : (
-              <p className="text-sm text-stone-400">Accept a day first to add people.</p>
+              <p className="text-sm text-stone-500">Accept a day first to add people.</p>
             )}
           </div>
         </div>

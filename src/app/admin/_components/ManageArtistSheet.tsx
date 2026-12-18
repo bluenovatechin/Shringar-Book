@@ -247,7 +247,7 @@ export default function ManageArtistSheet({
                       }}>Reopen Access</Btn>
                     ) : (
                       <Btn size="sm" variant="danger" disabled={busy === "sub"} onClick={async () => {
-                        const reason = window.prompt("Optional reason shown to artist:", "Subscription due — please renew");
+                        const reason = window.prompt("Optional reason shown to artist:", "Subscription due. Please renew");
                         if (reason === null) return;
                         setBusy("sub");
                         const r = await api("/api/admin/subscriptions", "POST", { action: "CLOSE_ACCESS", artistId: p.id, reason: reason.trim() || null });
@@ -323,19 +323,19 @@ export default function ManageArtistSheet({
           )}
 
           {section === "services" && (
-            p.services.length === 0 ? <p className="py-6 text-center text-sm text-stone-400">This artist hasn&apos;t added any services yet.</p> : (
+            p.services.length === 0 ? <p className="py-6 text-center text-sm text-stone-500">This artist hasn&apos;t added any services yet.</p> : (
               <ul className="divide-y divide-stone-100">
                 {p.services.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <p className={`text-sm font-semibold ${s.isActive ? "text-stone-900" : "text-stone-400 line-through"}`}>{s.name}</p>
+                      <p className={`text-sm font-semibold ${s.isActive ? "text-stone-900" : "text-stone-500 line-through"}`}>{s.name}</p>
                       <p className="text-xs text-stone-500">{s.category ? `${s.category} · ` : ""}{fmtMoney(s.price)} {s.pricingUnit.toLowerCase().replace(/_/g, " ")}{s.isActive ? "" : " · hidden from clients"}</p>
                     </div>
                     <Btn size="sm" variant="ghost" onClick={() => setPriceEdit({ id: s.id, name: s.name, price: String(s.price) })}>Price</Btn>
                     <Btn size="sm" variant="ghost" disabled={busy === `svc:${s.id}`} onClick={() => void service(s.id, { isActive: !s.isActive }, s.isActive ? "Service turned off" : "Service turned on")}>
                       {s.isActive ? "Turn off" : "Turn on"}
                     </Btn>
-                    <button type="button" aria-label={`Delete ${s.name}`} onClick={() => void deleteService(s.id, s.name)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-500 hover:bg-red-50">
+                    <button type="button" aria-label={`Delete ${s.name}`} onClick={() => void deleteService(s.id, s.name)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-600 hover:bg-red-50">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </li>
@@ -345,7 +345,7 @@ export default function ManageArtistSheet({
           )}
 
           {section === "photos" && (
-            p.photos.length === 0 ? <p className="py-6 text-center text-sm text-stone-400">No photos uploaded.</p> : (
+            p.photos.length === 0 ? <p className="py-6 text-center text-sm text-stone-500">No photos uploaded.</p> : (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {p.photos.map((ph) => (
                   <li key={ph.id} className="overflow-hidden rounded-xl border border-stone-200">
@@ -362,7 +362,7 @@ export default function ManageArtistSheet({
           )}
 
           {section === "bookings" && (
-            p.bookings.length === 0 ? <p className="py-6 text-center text-sm text-stone-400">No bookings yet.</p> : (
+            p.bookings.length === 0 ? <p className="py-6 text-center text-sm text-stone-500">No bookings yet.</p> : (
               <div className="space-y-2">
                 <p className="text-xs text-stone-500">Latest 30. Changing a status here works like the artist doing it: confirming makes the bill, cancelling releases helpers.</p>
                 <ul className="divide-y divide-stone-100">
@@ -381,7 +381,7 @@ export default function ManageArtistSheet({
                           <option value="CANCELLED">Cancelled</option>
                         </Select>
                         {canDelete && (
-                          <button type="button" aria-label={`Delete enquiry from ${b.clientName}`} onClick={() => void deleteBooking(b.id, b.clientName)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-500 hover:bg-red-50">
+                          <button type="button" aria-label={`Delete enquiry from ${b.clientName}`} onClick={() => void deleteBooking(b.id, b.clientName)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-600 hover:bg-red-50">
                             <Trash2 className="h-4 w-4" />
                           </button>
                         )}

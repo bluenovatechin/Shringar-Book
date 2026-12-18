@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { MapPin, Sparkles, Calendar, Clock, Star } from "lucide-react";
+import { MapPin, Sparkles, Calendar, Clock, Phone, Star } from "lucide-react";
+import { SiteFooter } from "../../_components/PublicChrome";
 import { prisma } from "@/lib/prisma";
 import { groupServices } from "@/lib/serviceGroups";
 import { currentUsername } from "@/lib/username";
@@ -12,18 +13,51 @@ import { OG_ALT, OG_SIZE } from "@/lib/ogImage";
 
 export const instant = false;
 
+/**
+ * 140–160 characters when possible: the artist's own words first, topped up with what the
+ * page offers when the bio is short, and cut at a word when it is long.
+ */
+function profileDescription(name: string, place: string, bio: string | null, role: string, services: string[]): string {
+  let text = (bio ?? "").replace(/\s+/g, " ").trim();
+  const tail = text
+    ? `See ${name}'s services and photos${place ? ` in ${place}` : ""}, and send your event dates. No account needed.`
+    : "See photos and send your event dates here. No account needed.";
+  if (!text) {
+    // No bio: say what they offer, from their own service list, so the snippet still answers "who is this?".
+    const listed = services.slice(0, 3).join(", ");
+    const r = role.toLowerCase();
+    text = `${name} is ${/^[aeiou]/.test(r) ? "an" : "a"} ${r}${place ? ` in ${place}` : ""}${listed ? `, offering ${listed}` : ""}.`;
+  }
+  if (text.length < 120) text = `${text.replace(/[.!]?$/, ".")} ${tail}`;
+  if (text.length <= 160) return text;
+  const cut = text.slice(0, 157);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 120 ? cut.lastIndexOf(" ") : 157).replace(/[,.;:]$/, "")}…`;
+}
+
+/** What the artist does, from the services they list, so the title never claims more. */
+function artistRole(services: string[]): string {
+  const all = services.join(" ").toLowerCase();
+  const mehndi = /mehndi|mehendi|henna/.test(all);
+  const makeup = /make ?-?up|bridal|hair|drap|saree|sider/.test(all);
+  if (mehndi && makeup) return "Makeup & Mehndi Artist";
+  if (mehndi) return "Mehndi Artist";
+  if (makeup) return "Makeup Artist";
+  return "Artist";
+}
+
 /** Tab title and link preview: the artist's name, city and a line from their bio. */
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;
   const a = await prisma.artistProfile.findFirst({
     where: { username: username.toLowerCase(), ...publicArtistWhere },
-    select: { displayName: true, username: true, city: true, state: true, bio: true, profileImage: true },
+    select: { displayName: true, username: true, city: true, state: true, bio: true, profileImage: true, services: { where: { isActive: true }, select: { name: true } } },
   });
   // Same rule as the page: hidden artists never appear in search results.
   if (!a) return { title: "Artist", robots: { index: false, follow: true } };
   const place = [a.city, a.state].filter(Boolean).join(", ");
-  const title = place ? `${a.displayName}, artist in ${place}` : a.displayName;
-  const description = (a.bio?.trim() || `See ${a.displayName}'s services and photos${place ? ` in ${place}` : ""}, and send your event dates. No account needed.`).replace(/\s+/g, " ").slice(0, 160);
+  const role = artistRole(a.services.map((sv) => sv.name));
+  const title = a.city ? `${a.displayName}, ${role} in ${a.city}` : `${a.displayName}, ${role}`;
+  const description = profileDescription(a.displayName, place, a.bio, role, a.services.map((sv) => sv.name));
   const url = `/artist/${a.username}`;
   return {
     title,
@@ -99,7 +133,7 @@ export default async function PublicArtistProfilePage({
   };
 
   return (
-    <div className="min-h-screen bg-shringar-pattern text-[#2a181d]">
+    <div className="flex min-h-screen flex-col bg-shringar-pattern text-[#2a181d]">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: graph(
         artistData,
         breadcrumbs([{ name: SITE.name, path: "/" }, { name: "Find an artist", path: "/artists" }, { name: artist.displayName, path: `/artist/${artist.username}` }]),
@@ -120,7 +154,17 @@ export default async function PublicArtistProfilePage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-10 space-y-10">
+      <nav aria-label="Breadcrumb" className="mx-auto w-full max-w-5xl px-4 pt-5 text-sm text-stone-600">
+        <ol className="flex flex-wrap items-center gap-1.5">
+          <li><Link href="/" className="hover:text-[#6b0f2b] hover:underline">{SITE.name}</Link></li>
+          <li aria-hidden className="text-stone-500">›</li>
+          <li><Link href="/artists" className="hover:text-[#6b0f2b] hover:underline">Find an artist</Link></li>
+          <li aria-hidden className="text-stone-500">›</li>
+          <li aria-current="page" className="font-medium text-stone-900">{artist.displayName}</li>
+        </ol>
+      </nav>
+
+      <main id="content" className="mx-auto w-full max-w-5xl flex-1 px-4 pb-10 pt-6 space-y-10">
         {/* ── Artist card ─────────────────────────────────────────── */}
         <div className="rounded-2xl border border-[#c8963e]/25 bg-white/80 backdrop-blur-md p-6 shadow-sm sm:p-8">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
@@ -131,7 +175,10 @@ export default async function PublicArtistProfilePage({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={artist.profileImage}
-                    alt={artist.displayName}
+                    alt={`${artist.displayName} logo`}
+                    width={80}
+                    height={80}
+                    decoding="async"
                     className="h-full w-full rounded-2xl object-cover"
                   />
                 ) : (
@@ -144,7 +191,7 @@ export default async function PublicArtistProfilePage({
                 <h1 className="text-2xl font-extrabold text-stone-900 sm:text-3xl">
                   {artist.displayName}
                 </h1>
-                <p className="text-sm text-stone-400 mt-0.5">@{artist.username}</p>
+                <p className="text-sm text-stone-500 mt-0.5">@{artist.username}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-stone-600">
                   {artist.city && (
                     <span className="inline-flex items-center gap-1">
@@ -160,7 +207,7 @@ export default async function PublicArtistProfilePage({
                     </span>
                   )}
                   {artist.serviceAreas && (
-                    <span className="text-xs text-stone-400">
+                    <span className="text-xs text-stone-500">
                       Serves: {artist.serviceAreas}
                     </span>
                   )}
@@ -183,8 +230,8 @@ export default async function PublicArtistProfilePage({
           )}
 
           {artist.showPhonePublic && artist.user.phone && (
-            <p className="mt-3 text-sm text-stone-500">
-              📞{" "}
+            <p className="mt-3 flex items-center gap-1.5 text-sm text-stone-500">
+              <Phone className="h-3.5 w-3.5 text-[#6b0f2b]" aria-hidden />
               <a
                 href={`tel:${artist.user.phone}`}
                 className="font-medium text-[#6b0f2b] hover:underline"
@@ -203,7 +250,8 @@ export default async function PublicArtistProfilePage({
                 <div key={img.id}
                   className={`overflow-hidden rounded-2xl border border-[#c8963e]/20 bg-stone-100 shadow-sm ${artist.portfolioImages.length === 1 ? "aspect-[4/3] sm:aspect-[16/9]" : "aspect-[3/4] sm:aspect-square"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img.imageUrl} alt={img.caption ?? `${artist.displayName} — work ${i + 1}`} loading={i === 0 ? "eager" : "lazy"}
+                  <img src={img.imageUrl} alt={img.caption ?? `Work by ${artist.displayName}, photo ${i + 1}`} loading={i === 0 ? "eager" : "lazy"}
+                    width={1200} height={1200} decoding="async" {...(i === 0 ? { fetchPriority: "high" as const } : {})}
                     className="h-full w-full object-cover" />
                 </div>
               ))}
@@ -215,7 +263,7 @@ export default async function PublicArtistProfilePage({
         <section>
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xl font-bold text-[#2a181d]">Services Offered</h2>
-            <span className="text-xs text-stone-400">
+            <span className="text-xs text-stone-500">
               Send a{" "}
               <Link
                 href={`/book/${artist.username}`}
@@ -265,7 +313,7 @@ export default async function PublicArtistProfilePage({
                             <p className="text-sm font-semibold text-stone-800 leading-snug">
                               {service.name}
                             </p>
-                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-400">
+                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500">
                               <Clock className="h-3 w-3" />
                               {service.durationMinutes} mins
                               <span className="text-stone-300">·</span>
@@ -291,7 +339,7 @@ export default async function PublicArtistProfilePage({
             Ready to book {artist.displayName}?
           </p>
           <p className="mt-1 text-sm text-stone-500">
-            Fill in a quick enquiry form — no account needed.
+            Fill in a short enquiry form. No account needed.
           </p>
           <Link
             href={`/book/${artist.username}`}
@@ -302,6 +350,7 @@ export default async function PublicArtistProfilePage({
           </Link>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

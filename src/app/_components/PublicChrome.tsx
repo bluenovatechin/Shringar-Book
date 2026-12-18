@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Menu, Sparkles, X } from "lucide-react";
 import { SITE } from "@/lib/site";
+import { CookieSettingsLink } from "./ConsentManager";
 
 const NAV = [
   { href: "/artists", label: "Find an artist" },
@@ -81,7 +82,7 @@ export function SiteFooter() {
         </div>
         {groups.map((g) => (
           <div key={g.title}>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-500">{g.title}</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-400">{g.title}</h2>
             <ul className="mt-3 space-y-1">
               {g.links.map((l) => (
                 <li key={l.label}>
@@ -92,9 +93,10 @@ export function SiteFooter() {
           </div>
         ))}
       </div>
-      <p className="border-t border-white/5 px-4 py-4 text-center text-xs text-stone-500">
-        © {SITE.legalName || SITE.name}. All rights reserved.
-      </p>
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-white/5 px-4 py-4 text-center text-xs text-stone-400">
+        <p>© {SITE.legalName || SITE.name}. All rights reserved.</p>
+        <CookieSettingsLink className="inline-flex min-h-9 items-center underline underline-offset-2 hover:text-amber-100" />
+      </div>
     </footer>
   );
 }

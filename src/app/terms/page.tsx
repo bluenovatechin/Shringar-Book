@@ -4,13 +4,15 @@ import LegalPage, { ContactLine } from "../_components/LegalPage";
 import { operatorLine, SITE } from "@/lib/site";
 import { pageMeta } from "@/lib/seo";
 
-const title = "Terms of use";
-const description = `The rules for using ${SITE.name} for artists, helpers and clients, including the 30-day free trial, subscription plans and refunds.`;
+const title = "Terms of Use, Subscription and Refunds";
+const description = "The rules for using Shringar Book as an artist, helper or client, including the 30-day free trial, subscription plans, payments by UPI and refunds.";
 export const metadata: Metadata = { title, description, ...pageMeta({ title, description, path: "/terms" }) };
 
 export default function TermsPage() {
   return (
     <LegalPage
+      path="/terms"
+      description={description}
       title="Terms of use"
       intro={`These terms apply when you use ${operatorLine}. By creating an account or sending an enquiry you agree to them. Please also read our privacy policy.`}
     >

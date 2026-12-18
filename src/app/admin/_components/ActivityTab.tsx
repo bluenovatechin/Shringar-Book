@@ -66,7 +66,7 @@ export default function ActivityTab({ ctx, target, onClearTarget }: { ctx: Admin
   return (
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
         <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Search by name, email or admin" aria-label="Search activity" className="pl-9" />
       </div>
       {target && (
@@ -81,7 +81,7 @@ export default function ActivityTab({ ctx, target, onClearTarget }: { ctx: Admin
       {entries === null ? (
         <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-stone-200/70" />)}</div>
       ) : entries.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">{q || target ? "Nothing matches." : "No admin changes recorded yet."}</p>
+        <p className="py-8 text-center text-sm text-stone-500">{q || target ? "Nothing matches." : "No admin changes recorded yet."}</p>
       ) : (
         <ul className="divide-y divide-stone-100">
           {entries.map((e) => {
@@ -102,7 +102,7 @@ export default function ActivityTab({ ctx, target, onClearTarget }: { ctx: Admin
                       {e.adminEmail} · {ago(e.createdAt)}
                     </span>
                   </span>
-                  {hasDetails && <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-stone-400 transition ${isOpen ? "rotate-180" : ""}`} />}
+                  {hasDetails && <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-stone-500 transition ${isOpen ? "rotate-180" : ""}`} />}
                 </button>
                 {isOpen && e.details && (
                   <dl className="ml-0 mt-2 space-y-1 rounded-xl bg-stone-50 p-3 text-xs sm:ml-31">

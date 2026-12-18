@@ -106,7 +106,7 @@ export default function HelperPicker({ label = "Helper artist", onChange, requir
             <p className="truncate text-xs text-stone-500">{subline(picked)}{picked.city ? ` · ${picked.city}` : ""}</p>
           </div>
           <button type="button" onClick={clear} aria-label={`Choose someone other than ${picked.displayName}`}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-white hover:text-stone-700">
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-white hover:text-stone-700">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -119,7 +119,7 @@ export default function HelperPicker({ label = "Helper artist", onChange, requir
     <div ref={boxRef} className="relative space-y-1">
       <label htmlFor={`${id}-input`} className={labelCls}>{label}{required ? " *" : ""}</label>
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" aria-hidden />
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" aria-hidden />
         <input ref={inputRef} id={`${id}-input`} value={query} onChange={(e) => type(e.target.value)} onKeyDown={onKeyDown}
           onFocus={() => { if (query.trim().length >= 2) setOpen(true); }}
           placeholder="Name, studio name or @username" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
@@ -148,7 +148,7 @@ export default function HelperPicker({ label = "Helper artist", onChange, requir
                 <p className="truncate text-sm font-semibold text-stone-900">{a.displayName}</p>
                 <p className="truncate text-xs text-stone-500">{subline(a)}</p>
               </div>
-              {a.city && <span className="hidden shrink-0 items-center gap-1 text-xs text-stone-400 min-[380px]:flex"><MapPin className="h-3 w-3" />{a.city}</span>}
+              {a.city && <span className="hidden shrink-0 items-center gap-1 text-xs text-stone-500 min-[380px]:flex"><MapPin className="h-3 w-3" />{a.city}</span>}
             </div>
           ))}
         </div>

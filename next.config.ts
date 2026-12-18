@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
+/** Google Analytics 4 is allowed only when it is set up (and it still waits for consent). */
+const ga = (process.env.NEXT_PUBLIC_GA_ID || "").trim() !== "";
+const gaScript = ga ? " https://www.googletagmanager.com" : "";
+const gaConnect = ga ? " https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com" : "";
+const gaImg = ga ? " https://*.google-analytics.com https://*.googletagmanager.com" : "";
 
 /**
  * Content-Security-Policy: the browser only runs scripts, loads images and sends
@@ -11,11 +16,11 @@ const isDev = process.env.NODE_ENV === "development";
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${gaScript}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
+  `img-src 'self' blob: data:${gaImg}`,
   "font-src 'self'",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+  `connect-src 'self'${isDev ? " ws: wss:" : ""}${gaConnect}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",

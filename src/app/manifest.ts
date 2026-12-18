@@ -7,7 +7,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/dashboard",
-    name: "Shringar Book — Artist CRM",
+    name: "Shringar Book: Artist Bookings",
     short_name: "Shringar",
     description: "Bookings, clients, helpers and payments for makeup & mehndi artists.",
     start_url: "/dashboard",

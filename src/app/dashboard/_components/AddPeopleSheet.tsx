@@ -114,7 +114,7 @@ export default function AddPeopleSheet({
       });
       const r = await api("/api/service-records", "POST", { eventId: target, rows });
       if (!r.ok) { showToast(errMsg(r, "Could not save")); return; }
-      showToast(`${named.length} ${named.length === 1 ? "person" : "people"} saved${isMain ? "" : " — the main artist will approve"}`);
+      showToast(`${named.length} ${named.length === 1 ? "person" : "people"} saved${isMain ? "" : ". The main artist will approve"}`);
       setSaved(true);
       onSaved();
       onClose();
@@ -167,7 +167,7 @@ export default function AddPeopleSheet({
           {/* Paste many names */}
           {pasteOpen && (
             <section className="rounded-2xl border border-stone-200 bg-white p-3 space-y-2">
-              <p className="text-sm font-semibold text-stone-800">Paste names — one per line</p>
+              <p className="text-sm font-semibold text-stone-800">Paste names, one per line</p>
               <textarea autoFocus rows={5} value={pasteText} onChange={(e) => setPasteText(e.target.value)} placeholder={"Bride\nRiya (sister)\nMother\nAunty Meena"} className={`${fieldCls} resize-y`} />
               <div className="grid grid-cols-2 gap-2">
                 <Btn onClick={addFromPaste}>Add these people</Btn>
@@ -187,15 +187,15 @@ export default function AddPeopleSheet({
                   <p className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-700">{p.name.trim() || "New person"}</p>
                   {priced && personTotal > 0 && <span className="text-xs font-semibold text-stone-500">{fmtMoney(personTotal)}</span>}
                   {people.length > 1 && (
-                    <button aria-label={`Remove person ${idx + 1}`} onClick={() => setPeople((ps) => ps.filter((x) => x.key !== p.key))} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                    <button aria-label={`Remove person ${idx + 1}`} onClick={() => setPeople((ps) => ps.filter((x) => x.key !== p.key))} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
                   )}
                 </div>
                 <div className="space-y-3 p-3">
                   <div className="relative">
-                    <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                    <UserRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
                     <input ref={idx === people.length - 1 ? lastNameRef : undefined} value={p.name} aria-label={`Name of person ${idx + 1}`}
                       onChange={(e) => update(p.key, (x) => ({ ...x, name: e.target.value }))}
-                      placeholder="Name — Bride, Riya (sister), Mother…" className={`${fieldCls} pl-9`} />
+                      placeholder="Name: Bride, Riya (sister), Mother…" className={`${fieldCls} pl-9`} />
                   </div>
 
                   {/* Services: one dropdown — pick to add, picked ones are listed below */}
@@ -238,12 +238,12 @@ export default function AddPeopleSheet({
                             <button aria-label="More" onClick={() => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, qty: v.qty + 1 } : v)) }))} className="flex h-9 w-9 items-center justify-center text-stone-500"><Plus className="h-4 w-4" /></button>
                           </div>
                           {priced && <label className="flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 transition focus-within:border-b-[#6b0f2b] focus-within:shadow-[inset_0_-1px_0_#6b0f2b]">
-                            <span className="text-sm text-stone-400">₹</span>
+                            <span className="text-sm text-stone-500">₹</span>
                             <input type="number" inputMode="numeric" min={0} value={s.rate || ""} placeholder="0" aria-label={`Rate for ${s.name}`}
                               onChange={(e) => update(p.key, (x) => ({ ...x, services: x.services.map((v) => (v.name === s.name ? { ...v, rate: Number(e.target.value) } : v)) }))}
                               className="h-9 w-20 bg-transparent text-base outline-none! focus:outline-none! focus-visible:outline-none! sm:text-sm" />
                           </label>}
-                          <button aria-label={`Remove ${s.name}`} onClick={() => toggleService(p.key, s.name)} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><X className="h-4 w-4" /></button>
+                          <button aria-label={`Remove ${s.name}`} onClick={() => toggleService(p.key, s.name)} className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 hover:bg-red-50 hover:text-red-500"><X className="h-4 w-4" /></button>
                         </li>
                       ))}
                     </ul>

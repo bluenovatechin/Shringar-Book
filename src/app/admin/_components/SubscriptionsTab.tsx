@@ -214,7 +214,7 @@ export default function SubscriptionsTab({ ctx }: { ctx: AdminCtx }) {
                   {PLAN_LABELS[p.plan] ?? p.plan} · <strong>{fmtMoney(p.amount)}</strong> · {p.method}
                   {p.reference ? ` · Ref: ${p.reference}` : ""}
                 </p>
-                <p className="mt-0.5 text-[11px] text-stone-400">
+                <p className="mt-0.5 text-[11px] text-stone-500">
                   Submitted {fmt(p.createdAt)} · {p.artist.user.phone}{p.notes ? ` · "${p.notes}"` : ""}
                 </p>
               </div>
@@ -346,8 +346,8 @@ export default function SubscriptionsTab({ ctx }: { ctx: AdminCtx }) {
         <Modal onClose={() => setCloseFor(null)} label="Close artist access">
           <form onSubmit={submitClose} className="space-y-4">
             <p className="pr-12 text-base font-bold text-red-700">Close access for {closeFor.displayName}?</p>
-            <p className="text-xs text-stone-600">They will still be able to log in, see the renewal/payment screen, and submit payment — but their CRM features will be locked until reopened or paid.</p>
-            <Input label="Message shown to artist (optional)" placeholder="e.g. Monthly subscription due — please pay and submit UTR" value={closeReason} onChange={(e) => setCloseReason(e.target.value)} />
+            <p className="text-xs text-stone-600">They will still be able to log in, see the renewal/payment screen, and submit payment, but their CRM features will be locked until reopened or paid.</p>
+            <Input label="Message shown to artist (optional)" placeholder="e.g. Monthly subscription due. Please pay and submit UTR" value={closeReason} onChange={(e) => setCloseReason(e.target.value)} />
             <div className="grid grid-cols-2 gap-2">
               <Btn type="submit" variant="danger" disabled={busy === "close"}>{busy === "close" ? "Closing…" : "Close Access"}</Btn>
               <Btn type="button" variant="ghost" onClick={() => setCloseFor(null)}>Cancel</Btn>

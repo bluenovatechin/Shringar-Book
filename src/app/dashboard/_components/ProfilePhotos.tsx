@@ -147,7 +147,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={logoPhoto.url} alt="Your logo" className="h-full w-full object-cover" />
           ) : (
-            <ImagePlus className="h-5 w-5 text-stone-400" />
+            <ImagePlus className="h-5 w-5 text-stone-500" />
           )}
           <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100">
             <Camera className="h-4 w-4 text-white" />
@@ -225,7 +225,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
               />
             </div>
             <div className="mt-4 flex items-center gap-2">
-              <ZoomIn className="h-4 w-4 text-stone-400" />
+              <ZoomIn className="h-4 w-4 text-stone-500" />
               <input
                 type="range"
                 min={1}
@@ -258,7 +258,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
         <p className="text-sm font-bold text-stone-900">Profile photos</p>
         <span className="text-xs text-stone-500">{workPhotos.length} of {workMax}</span>
       </div>
-      <p className="mb-4 text-xs text-stone-500">Show your best work — new clients see these 3 photos on your public profile.</p>
+      <p className="mb-4 text-xs text-stone-500">Show your best work. New clients see these 3 photos on your public profile.</p>
 
       <input ref={fileRef} type="file" accept="image/*" className="hidden" aria-label="Choose a photo"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
@@ -289,7 +289,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
             </>
           )}
       </div>
-      <p className="mt-3 text-[11px] text-stone-400">JPG, PNG or WebP. Large phone photos are made smaller automatically (max 3 MB).</p>
+      <p className="mt-3 text-[11px] text-stone-500">JPG, PNG or WebP. Large phone photos are made smaller automatically (max 3 MB).</p>
     </Card>
   );
 }

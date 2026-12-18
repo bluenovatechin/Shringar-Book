@@ -107,7 +107,7 @@ export default function HomeTab({
     }
     setResponding(null);
     if (failed) showToast(failed);
-    else showToast(status === "ACCEPTED" ? `Accepted — now in your list under Helping` : "Declined");
+    else showToast(status === "ACCEPTED" ? `Accepted. It's now in your list under Helping` : "Declined");
     reload();
   }
 
@@ -130,7 +130,7 @@ export default function HomeTab({
       <div className="flex items-center gap-2">
         <Bell className="h-4 w-4 text-emerald-700" />
         <p className="text-sm font-bold text-stone-900">Reminders to send</p>
-        <span className="ml-auto text-xs text-stone-400">{reminders.length}</span>
+        <span className="ml-auto text-xs text-stone-500">{reminders.length}</span>
       </div>
       <ul className="mt-3 divide-y divide-stone-100">
         {reminders.slice(0, 5).map(({ b, kind, note }) => (
@@ -146,7 +146,7 @@ export default function HomeTab({
           </li>
         ))}
       </ul>
-      {reminders.length > 5 && <p className="pt-1 text-xs text-stone-400">+{reminders.length - 5} more — open a booking to remind</p>}
+      {reminders.length > 5 && <p className="pt-1 text-xs text-stone-500">+{reminders.length - 5} more. Open a booking to remind</p>}
     </div>
   );
 

@@ -107,7 +107,7 @@ function ClientBookingCard({
               {bill ? `Total ${fmtMoney(bill.grandTotal)} · paid so far ${fmtMoney(paid)}` : "Made from the people above when you confirm"}
             </span>
           </span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" />
+          <ChevronRight className="h-4 w-4 shrink-0 text-stone-500" />
         </button>
         <div className="grid grid-cols-2 border-t border-stone-100">
           {[
@@ -127,7 +127,7 @@ function ClientBookingCard({
 function DetailRow({ icon: Icon, label, wide, children }: { icon: typeof Phone; label: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className={`flex min-w-0 items-start gap-2 ${wide ? "sm:col-span-2" : ""}`} title={label}>
-      <dt className="shrink-0 pt-0.5"><Icon className="h-4 w-4 text-stone-400" aria-hidden /><span className="sr-only">{label}</span></dt>
+      <dt className="shrink-0 pt-0.5"><Icon className="h-4 w-4 text-stone-500" aria-hidden /><span className="sr-only">{label}</span></dt>
       <dd className="min-w-0 flex-1">{children}</dd>
     </div>
   );
@@ -265,7 +265,7 @@ function ClientDetail({
         </div>
         <div className="mt-4 grid grid-cols-4 gap-2">
           <a href={`tel:${client.phone}`} className="flex flex-col items-center gap-1 rounded-xl bg-stone-50 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"><Phone className="h-4 w-4 text-[#6b0f2b]" />Call</a>
-          <a href={buildWhatsAppShareUrl(client.phone, `Hello ${client.name},`)} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1 rounded-xl bg-stone-50 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"><MessageCircle className="h-4 w-4 text-emerald-600" />WhatsApp</a>
+          <a href={buildWhatsAppShareUrl(client.phone, `Hello ${client.name},`)} target="_blank" rel="noopener noreferrer" className="flex flex-col items-center gap-1 rounded-xl bg-stone-50 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"><MessageCircle className="h-4 w-4 text-emerald-700" />WhatsApp</a>
           <button onClick={() => setEditing(true)} className="flex flex-col items-center gap-1 rounded-xl bg-stone-50 py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"><Edit3 className="h-4 w-4 text-stone-600" />Edit</button>
           <button onClick={remove} className="flex flex-col items-center gap-1 rounded-xl bg-stone-50 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" />Delete</button>
         </div>
@@ -607,7 +607,7 @@ export default function ClientsTab({
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-stone-900 truncate">{c.name}</p>
                           <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5"><Phone className="h-3 w-3" />{c.phone}</p>
-                          {c.city && <p className="text-xs text-stone-400 flex items-center gap-1 mt-0.5"><MapPin className="h-3 w-3" />{c.city}</p>}
+                          {c.city && <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5"><MapPin className="h-3 w-3" />{c.city}</p>}
                         </div>
                       </div>
                       {next && <p className="mt-3 pt-2.5 border-t border-stone-100 text-xs font-medium text-emerald-700">Date: {fmtDay(next)}</p>}

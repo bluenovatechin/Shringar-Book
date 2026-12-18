@@ -244,7 +244,7 @@ export default function ReportsTab({
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="block text-sm font-bold text-[#6b0f2b]">{fmtMoney(inv.pendingAmount)}</span>
-                      <span className="block text-[11px] text-stone-400">pending</span>
+                      <span className="block text-[11px] text-stone-500">pending</span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-stone-300" aria-hidden />
                   </button>
@@ -394,7 +394,7 @@ export default function ReportsTab({
                       <p className="font-semibold text-stone-900">Week of {fmtDay(w.weekStart)}</p>
                       <p className="text-xs text-stone-500">{w.count} payment{w.count === 1 ? "" : "s"}</p>
                     </div>
-                    <p className={`font-bold ${w.income > 0 ? "text-emerald-700" : "text-stone-400"}`}>{fmtMoney(w.income)}</p>
+                    <p className={`font-bold ${w.income > 0 ? "text-emerald-700" : "text-stone-500"}`}>{fmtMoney(w.income)}</p>
                   </div>
                 ))
               )}
@@ -473,7 +473,7 @@ export default function ReportsTab({
           <Card className="divide-y divide-stone-100 overflow-hidden">
             <div className="flex items-center justify-between bg-stone-50/70 px-4 py-2.5">
               <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">Bookings &amp; Payment Breakdown</span>
-              <span className="text-xs text-stone-400">Latest {bookingsSummary.recent.length}</span>
+              <span className="text-xs text-stone-500">Latest {bookingsSummary.recent.length}</span>
             </div>
             {bookingsSummary.recent.length === 0 ? (
               <p className="p-8 text-center text-sm text-stone-500">No bookings yet.</p>
@@ -531,7 +531,7 @@ export default function ReportsTab({
           {paymentView === "pending" ? (
             <Card className="divide-y divide-stone-100 overflow-hidden">
               {payments.pendingInvoices.length === 0 ? (
-                <div className="p-8 text-center text-sm text-stone-500">All bills are settled — no pending payments!</div>
+                <div className="p-8 text-center text-sm text-stone-500">All bills are settled. No pending payments.</div>
               ) : (
                 payments.pendingInvoices.map((inv) => (
                   <button key={inv.invoiceId} onClick={() => openBooking(inv.bookingId, "bill")} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-stone-50">
@@ -549,7 +549,7 @@ export default function ReportsTab({
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-bold text-[#6b0f2b]">{fmtMoney(inv.pendingAmount)}</p>
-                      <p className="text-[11px] text-stone-400">pending</p>
+                      <p className="text-[11px] text-stone-500">pending</p>
                     </div>
                   </button>
                 ))
@@ -568,7 +568,7 @@ export default function ReportsTab({
                         {fmt(p.paymentDate)} · {KINDS[p.kind] ?? p.kind} · {METHODS[p.method] ?? p.method}
                         {p.receivedBy ? ` · by ${p.receivedBy}` : ""}
                       </p>
-                      {p.reference && <p className="truncate text-[11px] text-stone-400">Ref: {p.reference}</p>}
+                      {p.reference && <p className="truncate text-[11px] text-stone-500">Ref: {p.reference}</p>}
                     </div>
                     <p className="shrink-0 text-sm font-bold text-emerald-700">+{fmtMoney(p.amount)}</p>
                   </button>

@@ -32,7 +32,7 @@ export default function SetupChecklist({ profile, services, onGo }: { profile: P
           <h2 id="setup-title" className="text-sm font-bold text-stone-900">Finish your profile</h2>
           <p className="mt-0.5 text-xs text-stone-500">{doneCount} of {items.length} done. A complete profile gets more enquiries.</p>
         </div>
-        <button onClick={hide} aria-label="Hide this checklist" className="-mr-2 -mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100">
+        <button onClick={hide} aria-label="Hide this checklist" className="-mr-2 -mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -43,8 +43,8 @@ export default function SetupChecklist({ profile, services, onGo }: { profile: P
         {items.map((it) => (
           <li key={it.label}>
             {it.done ? (
-              <span className="flex min-h-10 items-center gap-2.5 px-1 text-sm text-stone-400 line-through">
-                <Check className="h-4 w-4 shrink-0 text-emerald-600" />{it.label}
+              <span className="flex min-h-10 items-center gap-2.5 px-1 text-sm text-stone-500 line-through">
+                <Check className="h-4 w-4 shrink-0 text-emerald-700" />{it.label}
               </span>
             ) : (
               <button onClick={() => onGo(it.go)} className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-1 text-left text-sm font-semibold text-stone-800 hover:bg-stone-50">

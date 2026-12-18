@@ -357,7 +357,13 @@ Server component with `export const instant = false`. Fetches artist + services 
 No `#` in app addresses: `/dashboard/calendar`, `/dashboard/clients`, `/dashboard/helpers`, `/admin/artists`, `/admin/settings` … One optional catch-all route per app (`dashboard/[[...section]]`, `admin/[[...tab]]`) renders `DashboardApp.tsx` / `AdminApp.tsx`; screens change with `history.pushState`, no reload. Mapping in `lib/appPaths.ts`. Old `#section` links are rewritten to the path. The only `#` left is the support-view key (`/admin/support#token=…`), on purpose: a hash never reaches servers or logs.
 
 ### Security headers
-`next.config.ts`: Content-Security-Policy (only this site's scripts, images, connections; no framing), HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP; `poweredByHeader: false`. Scripts allow `'unsafe-inline'` because pages are prerendered (nonces would make every page dynamic).
+`next.config.ts`: Content-Security-Policy (only this site's scripts, images, connections; no framing), HSTS, nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy, COOP; `poweredByHeader: false`. Scripts allow `'unsafe-inline'` because pages are prerendered (nonces would make every page dynamic). Google Analytics domains are added only when `NEXT_PUBLIC_GA_ID` is set.
+
+### Cookie consent and analytics
+The site sets no cookies of its own (login uses local storage). With `NEXT_PUBLIC_GA_ID` set, `_components/ConsentManager.tsx` shows a banner with equal **Reject** and **Accept** buttons; the choice is kept for a year in local storage (`lib/consent.ts`). GA loads only after Accept, never on private pages, with ads storage denied and IP anonymised. "Cookie settings" in the footer reopens the banner; rejecting later clears the `_ga` cookies. The privacy page's `#cookies` section changes with the setting.
+
+### Spam protection
+Rate limits on login, register, password reset, username check and enquiries (10 an hour per IP). The booking form and sign-up also carry a hidden honeypot field (`lib/honeypot.ts`, `_components/Honeypot.tsx`): if a bot fills it, the API answers as if it worked and saves nothing.
 
 ### Booking Form (`/book/[username]`)
 Client component wrapped in `<Suspense>`. The form itself is `src/app/_components/BookingEnquiryForm.tsx`: client name/phone/email, city, venue, occasion, occasion dates, events (name + date), bride/sider counts, services needed, notes. The public page submits it to `POST /api/enquiries` (no auth). The dashboard's **New booking** / **New occasion** (`_components/NewBookingForm.tsx`) uses the same form: it saves the booking with `POST /api/bookings`, then each event with `POST /api/events`. Change the form in one place and both follow.
@@ -392,7 +398,7 @@ BREVO_SENDER_NAME=     # Shringar Book
 OWNER_EMAILS=          # Comma-separated owner admin emails
 ```
 
-Optional: `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_SOCIAL_LINKS` (comma-separated https links), `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_BING_SITE_VERIFICATION`, `DATABASE_URL_UNPOOLED`. See `.env.example`.
+Optional: `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_SOCIAL_LINKS` (comma-separated https links), `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_BING_SITE_VERIFICATION`, `NEXT_PUBLIC_GA_ID` (GA4, loads only after cookie consent), `DATABASE_URL_UNPOOLED`. See `.env.example`.
 
 ---
 

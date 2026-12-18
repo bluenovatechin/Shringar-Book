@@ -140,7 +140,7 @@ export default function ExpensesTab({
                 <div key={c.key} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-stone-700">{c.label}</span>
-                    <span className="text-stone-600">{fmtMoney(c.total)} <span className="text-stone-400">({pct}%)</span></span>
+                    <span className="text-stone-600">{fmtMoney(c.total)} <span className="text-stone-500">({pct}%)</span></span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-stone-100">
                     <div className="h-full rounded-full bg-[#6b0f2b]" style={{ width: `${pct}%` }} />
@@ -203,7 +203,7 @@ export default function ExpensesTab({
                 )}
               </div>
               <p className="shrink-0 text-sm font-bold text-stone-900">{fmtMoney(item.amount)}</p>
-              <button aria-label="Edit expense" onClick={() => openEdit(item)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-[#6b0f2b]">
+              <button aria-label="Edit expense" onClick={() => openEdit(item)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-[#6b0f2b]">
                 <Edit3 className="h-4 w-4" />
               </button>
               <button aria-label="Delete expense" onClick={() => void removeExpense(item)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-red-400 hover:bg-red-50 hover:text-red-600">

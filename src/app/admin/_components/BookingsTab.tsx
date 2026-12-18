@@ -71,7 +71,7 @@ export default function BookingsTab({ ctx }: { ctx: AdminCtx }) {
     <Card className="space-y-4 p-4 sm:p-5">
       <div className="grid gap-3 sm:grid-cols-[1fr_13rem]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
           <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Client, phone, occasion or artist" aria-label="Search bookings" className="pl-9" />
         </div>
         <Select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
@@ -86,7 +86,7 @@ export default function BookingsTab({ ctx }: { ctx: AdminCtx }) {
       {rows === null ? (
         <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-stone-200/70" />)}</div>
       ) : rows.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">{query || status ? "No bookings match this search." : "No bookings yet."}</p>
+        <p className="py-8 text-center text-sm text-stone-500">{query || status ? "No bookings match this search." : "No bookings yet."}</p>
       ) : (
         <ul className="divide-y divide-stone-100">
           {rows.map((b) => {
@@ -107,7 +107,7 @@ export default function BookingsTab({ ctx }: { ctx: AdminCtx }) {
                   <option value="CANCELLED">Cancelled</option>
                 </Select>
                 {canDelete && (
-                  <button type="button" aria-label={`Delete enquiry from ${b.clientName}`} onClick={() => void remove(b)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-500 hover:bg-red-50">
+                  <button type="button" aria-label={`Delete enquiry from ${b.clientName}`} onClick={() => void remove(b)} className="flex h-9 w-9 items-center justify-center rounded-full text-red-600 hover:bg-red-50">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 )}

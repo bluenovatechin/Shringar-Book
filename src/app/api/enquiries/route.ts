@@ -9,6 +9,7 @@ import { addDaysUTC, dateKey, dateOnlySchema, parseDateOnly } from "@/lib/dates"
 import { logServerError } from "@/lib/errorLog";
 import { bookingClosedReason } from "@/lib/artistAccess";
 import { getSiteSettings } from "@/lib/siteSettings";
+import { isBotSubmission } from "@/lib/honeypot";
 
 const enquirySchema = z.object({
   username: z.string().trim().min(1).max(40),
@@ -30,6 +31,11 @@ export async function POST(req: Request) {
   try {
     if (!(await rateLimit(`enquiry:ip:${clientIp(req)}`, 10, 60 * 60))) {
       return jsonError("Too many enquiries from this network. Please try again later.", 429);
+    }
+
+    // A bot filled the hidden field: answer like a success, save nothing.
+    if (isBotSubmission(await req.clone().json().catch(() => null))) {
+      return NextResponse.json({ bookingId: "received", status: "NEW_ENQUIRY" }, { status: 201 });
     }
 
     const body = await parseBody(req, enquirySchema);

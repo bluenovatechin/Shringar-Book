@@ -313,7 +313,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                           </span>
                           {/* Name, price and status wrap inside this block; the buttons stay on the right. */}
                           <p className="min-w-0 flex-1 leading-snug">
-                          <span className="font-medium text-stone-800">{rec.serviceName || <span className="text-stone-400">no service noted</span>}</span>
+                          <span className="font-medium text-stone-800">{rec.serviceName || <span className="text-stone-500">no service noted</span>}</span>
                           {isMain && !rec.amountHidden && rec.actualAmount > 0 && (
                             <span className="whitespace-nowrap text-stone-500">
                               {" "}{rec.quantity > 1 ? `${rec.quantity} × ` : ""}{fmtMoney(rec.actualAmount)}
@@ -335,7 +335,7 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
                             {canChange(rec) && (
                               <>
                                 <button aria-label="Edit" onClick={() => { setEditing(rec); setEditForm({ participant: rec.participant ?? "", serviceName: rec.serviceName, quantity: rec.quantity, actualAmount: rec.actualAmount }); }}
-                                  className="flex h-9 w-8 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 sm:w-9"><Edit3 className="h-3.5 w-3.5" /></button>
+                                  className="flex h-9 w-8 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 sm:w-9"><Edit3 className="h-3.5 w-3.5" /></button>
                                 <button disabled={isBusy(`remove:${rec.id}`)} aria-label="Remove" onClick={() => void remove(rec)} className="flex h-9 w-8 items-center justify-center rounded-full text-red-400 hover:bg-red-50 disabled:opacity-50 sm:w-9"><Trash2 className="h-3.5 w-3.5" /></button>
                               </>
                             )}

@@ -134,7 +134,7 @@ export default function FeedbackTab({ showToast }: { showToast: (m: string) => v
           Your Submitted Reports ({reports.length})
         </div>
         {loading && reports.length === 0 ? (
-          <div className="p-6 text-center text-sm text-stone-400">Loading…</div>
+          <div className="p-6 text-center text-sm text-stone-500">Loading…</div>
         ) : reports.length === 0 ? (
           <p className="p-6 text-center text-sm text-stone-500">You haven&apos;t sent any feedback yet.</p>
         ) : (
