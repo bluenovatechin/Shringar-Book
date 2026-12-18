@@ -48,9 +48,15 @@ export function billGrandTotal(subtotal: number, discount = 0, travelFee = 0, ad
   return subtotal - discount + travelFee + adjustment;
 }
 
-/** Invoice status from money and the "final bill" lock. */
-export function invoiceStatus(grandTotal: number, paid: number, finalized: boolean) {
-  if (paid > 0) return paid >= grandTotal ? "PAID" : "PARTIALLY_PAID";
+/** Invoice status from money, optional due date, and the "final bill" lock. */
+export function invoiceStatus(grandTotal: number, paid: number, finalized: boolean, dueDate?: Date | string | null, now = new Date()) {
+  if (grandTotal > 0 && paid >= grandTotal) return "PAID";
+  if (dueDate) {
+    const due = typeof dueDate === "string" ? new Date(dueDate) : dueDate;
+    const todayUTC = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    if (due.getTime() < todayUTC && paid < grandTotal) return "OVERDUE";
+  }
+  if (paid > 0) return "PARTIALLY_PAID";
   return finalized ? "FINALIZED" : "DRAFT";
 }
 

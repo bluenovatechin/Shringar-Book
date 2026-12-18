@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
 
 /** Calendar month: blocked days + events (own and helper jobs). All dates in UTC days. */
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
 
@@ -59,7 +59,7 @@ const blockSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, blockSchema);
@@ -79,7 +79,7 @@ export async function POST(req: Request) {
 const deleteSchema = z.object({ blockId: z.string().min(1) });
 
 export async function DELETE(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, deleteSchema);

@@ -80,12 +80,17 @@ export default function StatusPanel({
         <div className="space-y-3">
           <div className="flex items-center gap-3 rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 p-3">
             <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-600" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="font-bold text-emerald-900">Booking confirmed</p>
               <p className="text-xs text-emerald-800/80">{eventsCount} event day{eventsCount === 1 ? "" : "s"} locked in your calendar</p>
             </div>
           </div>
-          <p className="text-xs text-stone-500">The bill is made automatically from the people you add. See the Bill tab.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-stone-500">The bill is made automatically from the people you add.</p>
+            <Btn size="sm" variant="ghost" disabled={busy} onClick={() => onChange("COMPLETED")}>
+              <Sparkles className="h-3.5 w-3.5" />Mark as completed
+            </Btn>
+          </div>
         </div>
       ) : status === "COMPLETED" ? (
         <div className="flex items-center gap-3 rounded-xl bg-teal-50 p-3">

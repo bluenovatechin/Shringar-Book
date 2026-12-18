@@ -3,17 +3,21 @@ import { useEffect, useState, useCallback, useRef, useSyncExternalStore, Suspens
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Sparkles, LogOut, Home, Calendar, Users, Briefcase, Menu, ChevronLeft, ChevronRight,
+  Sparkles, LogOut, Home, Calendar, Users, Briefcase, ChevronLeft, ChevronRight,
   UserCog, Bell, Plus, Eye, EyeOff, ExternalLink, X, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, UserPlus, HandHelping, Pencil, Trash2, WifiOff, RotateCcw, Bug, Compass, Share2,
+  BarChart3, CreditCard, MessageSquarePlus, AlertTriangle, Download, Settings, KeyRound, Landmark,
 } from "lucide-react";
 import { categoryOf, cleanCategory, groupServices, sameCategory } from "@/lib/serviceGroups";
-import { authFetch, clearTabToken, hasTabToken, UNAUTHORIZED_EVENT } from "@/lib/session";
+import { authFetch, clearTabToken, hasTabToken, PLAN_BLOCKED_EVENT, UNAUTHORIZED_EVENT } from "@/lib/session";
 import HomeTab, { helperJobs } from "./_components/HomeTab";
 import BookingSheet, { type Section as BookingSection } from "./_components/BookingSheet";
 import HelperJobSheet from "./_components/HelperJobSheet";
 import ClientsTab from "./_components/ClientsTab";
 import CalendarTab from "./_components/CalendarTab";
+import ReportsTab from "./_components/ReportsTab";
+import SubscriptionTab from "./_components/SubscriptionTab";
+import FeedbackTab from "./_components/FeedbackTab";
 import InstallApp from "./_components/InstallApp";
 import ProfilePhotos from "./_components/ProfilePhotos";
 import ErrorsTab from "./_components/ErrorsTab";
@@ -25,11 +29,12 @@ import { WELCOME_LATER_KEY } from "./_lib/onboarding";
 import { onSectionChange, pushSection, useBackToClose } from "@/lib/backStack";
 import { dashboardPath, dashboardSectionFromUrl } from "@/lib/appPaths";
 import {
-  api, bookingFormLink, errMsg, fmt, fmtDay, fmtMoney, shareBookingForm, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, Segmented, Select, Switch, Textarea, useUnsavedGuard,
+  api, bookingFormLink, errMsg, fmt, fmtDay, fmtMoney, shareBookingForm, Badge, Btn, Card, fieldCls, Input, labelCls, Modal, SameDayList, PRICING_UNITS, Select, Switch, Textarea, useUnsavedGuard,
   type AvailBlock, type BookingItem, type CalEvent, type ClientItem, type CollabData, type CollabItem,
-  type NavSection, type Notification, type Profile, type ServiceItem,
+  type NavSection, type Notification, type Profile, type ServiceItem, type SubscriptionInfo,
 } from "./_lib/ui";
 import { useUsernameCheck } from "./_lib/useUsernameCheck";
+import { publicOrigin } from "@/lib/site";
 
 /** Safely parse JSON — returns null on empty body or parse error */
 async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T | null> {
@@ -49,22 +54,28 @@ const BOTTOM_NAV: [NavSection, string, typeof Home][] = [
   ["home", "Home", Home],
   ["calendar", "Calendar", Calendar],
   ["clients", "Clients", Users],
-  ["more", "More", Menu],
+  ["reports", "Reports", BarChart3],
+  ["more", "Settings", Settings],
 ];
-const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "profile", "errors"];
+/** Screens opened from Settings: on phones they show "‹ Settings" to go back. */
+const MORE_SECTIONS: NavSection[] = ["more", "services", "collaborations", "subscription", "feedback", "profile", "security", "payments", "errors"];
+/** Settings pages that have no entry of their own in the laptop sidebar. */
+const SETTINGS_PAGES: NavSection[] = ["more", "subscription", "feedback", "profile", "security", "payments", "errors"];
 // Tablets & laptops: every section visible in the sidebar.
 const SIDE_NAV: [NavSection, string, typeof Home][] = [
   ["home", "Home", Home],
   ["calendar", "Calendar", Calendar],
   ["clients", "Clients", Users],
+  ["reports", "Reports", BarChart3],
   ["collaborations", "Helpers", HandHelping],
   ["services", "Services", Briefcase],
-  ["profile", "Profile", UserCog],
+  ["more", "Settings", Settings],
 ];
 const SECTION_TITLES: Record<NavSection, string> = {
-  home: "Home", calendar: "Calendar", clients: "Clients", more: "More",
-  services: "Services & prices", collaborations: "Helpers", profile: "Profile & settings",
-  errors: "App errors",
+  home: "Home", calendar: "Calendar", clients: "Clients", reports: "Reports & Profit/Loss",
+  expenses: "Reports & Profit/Loss", subscription: "Subscription", feedback: "Feedback & bug report",
+  more: "Settings", services: "Services & prices", collaborations: "Helpers", profile: "Edit profile",
+  security: "Login & security", payments: "Payment details on bills", errors: "App errors",
 };
 
 function ArtistDashboardInner() {
@@ -80,6 +91,9 @@ function ArtistDashboardInner() {
   const [calBlocks, setCalBlocks] = useState<AvailBlock[]>([]);
   const [calEvents, setCalEvents] = useState<CalEvent[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
+  const [expiryPopupDismissed, setExpiryPopupDismissed] = useState(false);
+  const [expenseTotals, setExpenseTotals] = useState<{ monthly: number; allTime: number }>({ monthly: 0, allTime: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [isOwner, setIsOwner] = useState(false);
@@ -95,7 +109,7 @@ function ArtistDashboardInner() {
   const loadingRef = useRef(false);
   const [tourOpen, setTourOpen] = useState(false);
   /** Set by a Home quick action so the next section opens ready to use. */
-  const [intent, setIntent] = useState<"block" | "payment-details" | null>(null);
+  const [intent, setIntent] = useState<"block" | null>(null);
   const firstRunChecked = useRef(false);
 
   const showToast = useCallback((msg: string) => {
@@ -111,13 +125,14 @@ function ArtistDashboardInner() {
     if (!silent) setLoading(true);
     try {
       // All requests start together: waiting for /me first added a full round trip to every load.
-      const mePromise = api<{ profile: Profile; isOwner?: boolean; supportView?: boolean; site?: { announcement: string; enquiriesPaused: boolean } }>("/api/auth/me");
+      const mePromise = api<{ profile: Profile; subscription?: SubscriptionInfo | null; isOwner?: boolean; supportView?: boolean; site?: { announcement: string; enquiriesPaused: boolean } }>("/api/auth/me");
       const listsPromise = Promise.all([
         api<{ bookings: BookingItem[] }>("/api/bookings"),
         api<{ clients: ClientItem[] }>("/api/clients"),
         api<{ services: ServiceItem[] }>("/api/services"),
         api<CollabData>("/api/collaborations"),
         api<{ notifications: Notification[] }>("/api/notifications"),
+        api<{ summary?: { thisMonthTotal: number; allTimeTotal: number } }>("/api/expenses"),
       ]);
       const me = await mePromise;
       if (!me.ok || !me.data?.profile) {
@@ -131,13 +146,15 @@ function ArtistDashboardInner() {
       setIsOwner(!!me.data.isOwner);
       setSupportView(!!me.data.supportView);
       if (me.data.site) setSite(me.data.site);
+      if (me.data.subscription !== undefined) setSubscription(me.data.subscription);
       setProfile(me.data.profile);
-      const [b, c, s, col, n] = await listsPromise;
+      const [b, c, s, col, n, exp] = await listsPromise;
       if (b.ok) setBookings(b.data?.bookings ?? []);
       if (c.ok) setClients(c.data?.clients ?? []);
       if (s.ok) setServices(s.data?.services ?? []);
       if (col.ok && col.data) setCollabs({ receivedInvites: col.data.receivedInvites ?? [], sentInvites: col.data.sentInvites ?? [], sameDay: col.data.sameDay ?? [] });
       if (n.ok) setNotifications(n.data?.notifications ?? []);
+      if (exp.ok && exp.data?.summary) setExpenseTotals({ monthly: exp.data.summary.thisMonthTotal, allTime: exp.data.summary.allTimeTotal });
     } finally {
       loadingRef.current = false;
       setLoading(false);
@@ -171,6 +188,22 @@ function ArtistDashboardInner() {
     window.addEventListener(UNAUTHORIZED_EVENT, goToLogin);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, goToLogin);
   }, [goToLogin]);
+
+  // The plan ended (or admin closed it) while the app was open → re-read the plan,
+  // which switches to the renewal page. Only /api/auth/me is fetched (it is never
+  // answered 402), and several blocked calls at once share one check.
+  useEffect(() => {
+    let checking = false;
+    const onBlocked = async () => {
+      if (checking) return;
+      checking = true;
+      const r = await api<{ subscription?: SubscriptionInfo | null }>("/api/auth/me");
+      if (r.ok && r.data?.subscription) setSubscription(r.data.subscription);
+      checking = false;
+    };
+    window.addEventListener(PLAN_BLOCKED_EVENT, onBlocked);
+    return () => window.removeEventListener(PLAN_BLOCKED_EVENT, onBlocked);
+  }, []);
 
   useEffect(() => {
     if (nav !== "calendar") return;
@@ -268,7 +301,7 @@ function ArtistDashboardInner() {
     }
   }
 
-  function go(section: NavSection, withIntent: "block" | "payment-details" | null = null) {
+  function go(section: NavSection, withIntent: "block" | null = null) {
     setIntent(withIntent);
     setShowNotifs(false);
     window.scrollTo({ top: 0 });
@@ -282,7 +315,7 @@ function ArtistDashboardInner() {
   /** From a bill: open Profile at the payment details. */
   function editPaymentDetails() {
     setSheet(null);
-    setTimeout(() => go("profile", "payment-details"), 0);
+    setTimeout(() => go("payments"), 0);
   }
 
   if (!profile && loadError && !loading) {
@@ -299,13 +332,38 @@ function ArtistDashboardInner() {
   }
   if (loading || !profile) return <DashboardSkeleton />;
 
+  // When trial/subscription has expired or been closed by admin, show the renewal portal instead of broken CRM pages.
+  if (subscription?.isBlocked && !supportView) {
+    return (
+      <div className="min-h-[100dvh] bg-shringar-pattern text-[#2a181d]">
+        {toast && (
+          <div role="status" className="fixed bottom-6 left-1/2 z-[80] max-w-[90vw] -translate-x-1/2 rounded-2xl bg-stone-900 px-5 py-3 text-center text-sm font-semibold text-white shadow-xl">
+            {toast}
+          </div>
+        )}
+        <header className="bg-[#6b0f2b] px-4 py-3 text-white shadow-sm">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-bold text-amber-100">
+              <Sparkles className="h-5 w-5 text-[#c8963e]" />
+              <span>Shringar Book</span>
+            </div>
+            <span className="text-xs text-amber-100/80">@{profile.username}</span>
+          </div>
+        </header>
+        <main className="px-4 py-6">
+          <SubscriptionTab showToast={showToast} onUpdated={() => void loadAll(true)} blockedMode onLogout={logout} />
+        </main>
+      </div>
+    );
+  }
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const bookingUrl = bookingFormLink(profile.username);
   const sheetBooking = sheet ? bookings.find((b) => b.id === sheet.bookingId) : undefined;
   const jobs = helperJobs(collabs);
   const sheetJob = helperSheet ? jobs.find((j) => j.key === helperSheet) : undefined;
   const pendingInvites = collabs.receivedInvites.filter((i) => i.status === "PENDING").length;
-  const activeBottom = MORE_SECTIONS.includes(nav) ? "more" : nav;
+  const activeBottom = MORE_SECTIONS.includes(nav) ? "more" : nav === "expenses" ? "reports" : nav;
 
   return (
     <div className="min-h-[100dvh] bg-shringar-pattern text-[#2a181d]">
@@ -322,8 +380,8 @@ function ArtistDashboardInner() {
           <span className="hidden text-lg font-bold text-amber-100 lg:inline">Shringar Book</span>
         </button>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main">
-          {[...SIDE_NAV, ...(isOwner ? [["errors", "App errors", Bug] as [NavSection, string, typeof Home]] : [])].map(([k, label, Icon]) => {
-            const active = nav === k || (k === "home" && nav === "more");
+          {SIDE_NAV.map(([k, label, Icon]) => {
+            const active = nav === k || (k === "more" && SETTINGS_PAGES.includes(nav)) || (k === "reports" && nav === "expenses");
             const badge = k === "collaborations" ? pendingInvites : 0;
             return (
               <button key={k} data-tour={`nav-${k}`} onClick={() => go(k)} title={label} aria-current={active ? "page" : undefined}
@@ -383,7 +441,7 @@ function ArtistDashboardInner() {
                     <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-96 z-50 rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl">
                       <div className="flex items-center justify-between border-b border-stone-100 px-4 py-3">
                         <span className="text-sm font-bold">Notifications</span>
-                        <button aria-label="Close" onClick={() => setShowNotifs(false)} className="flex h-9 w-9 items-center justify-center"><X className="h-4 w-4 text-stone-400" /></button>
+                        <button aria-label="Close notifications" onClick={() => setShowNotifs(false)} className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-900"><X className="h-5 w-5" /></button>
                       </div>
                       <div className="max-h-[60dvh] overflow-y-auto divide-y divide-stone-50">
                         {notifications.length === 0 ? <p className="p-6 text-center text-sm text-stone-400">All caught up!</p> : notifications.map((n) => (
@@ -417,29 +475,52 @@ function ArtistDashboardInner() {
             </div>
           )}
           <AccountNotices profile={profile} site={site} />
+          {subscription?.isExpiringSoon && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <p>
+                  <strong>Plan ending soon:</strong> Your {subscription.planLabel} ends in{" "}
+                  <strong>{subscription.daysLeft} {subscription.daysLeft === 1 ? "day" : "days"}</strong> ({fmt(subscription.endsAt)}).
+                </p>
+              </div>
+              <Btn size="sm" onClick={() => go("subscription")}>Renew now</Btn>
+            </div>
+          )}
           {nav === "home" && !supportView && <SetupChecklist profile={profile} services={services} onGo={go} />}
           {nav === "home" && (
-            <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl} showToast={showToast} reload={reloadEverything}
-              openBooking={openBooking} openHelperJob={setHelperSheet} onQuickAction={quickAction} />
+            <HomeTab profile={profile} bookings={bookings} collabs={collabs} bookingUrl={bookingUrl}
+              monthlyExpenses={expenseTotals.monthly} totalExpenses={expenseTotals.allTime}
+              showToast={showToast} reload={reloadEverything}
+              openBooking={openBooking} openHelperJob={setHelperSheet} onQuickAction={quickAction} onGo={go} />
           )}
           {nav === "calendar" && <CalendarTab startOnToday={intent === "block"} calMonth={calMonth} setCalMonth={setCalMonth} calBlocks={calBlocks} calEvents={calEvents} showToast={showToast} reload={() => loadCalendar(calMonth)} openBooking={openBooking} />}
-          {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
+          {nav === "clients" && <ClientsTab clients={clients} receivedInvites={collabs.receivedInvites} services={services} myArtistId={profile.id} artist={{ displayName: profile.displayName, username: profile.username }} showToast={showToast} reload={reloadEverything} openBooking={openBooking} />}
+          {/* Expenses live inside Reports; /dashboard/expenses opens that tab. */}
+          {(nav === "reports" || nav === "expenses") && (
+            <ReportsTab key={nav} showToast={showToast} openBooking={openBooking} myArtistId={profile.id} initialSection={nav === "expenses" ? "expenses" : "pnl"} />
+          )}
+          {nav === "subscription" && <SubscriptionTab showToast={showToast} onUpdated={() => void loadAll(true)} />}
+          {nav === "feedback" && <FeedbackTab showToast={showToast} />}
           {nav === "more" && (
-            <MoreMenu profile={profile} pendingInvites={pendingInvites} isOwner={isOwner} onGo={go} onTour={supportView ? undefined : startTour} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} showToast={showToast} />
+            <MoreMenu profile={profile} pendingInvites={pendingInvites} subscription={subscription} isOwner={isOwner} onGo={go} onTour={supportView ? undefined : startTour} onAddAccount={() => window.open("/login", "_blank", "noopener")} onLogout={logout} showToast={showToast} />
           )}
           {nav !== "more" && MORE_SECTIONS.includes(nav) && (
-            <button onClick={() => go("more")} className="-mt-1 flex min-h-9 items-center gap-1 text-sm font-semibold text-[#6b0f2b] md:hidden"><ChevronLeft className="h-4 w-4" />More</button>
+            // Phones always; laptops only for pages without their own sidebar entry.
+            <button onClick={() => go("more")} className={`-mt-1 flex min-h-9 items-center gap-1 rounded-lg text-sm font-semibold text-[#6b0f2b] ${SETTINGS_PAGES.includes(nav) ? "" : "md:hidden"}`}><ChevronLeft className="h-4 w-4" />Settings</button>
           )}
           {nav === "services" && <ServicesTab services={services} categoryOrder={profile.serviceCategoryOrder ?? []} showToast={showToast} reload={() => loadAll(true)} />}
           {nav === "collaborations" && <CollabTab collabs={collabs} bookings={bookings} showToast={showToast} reload={() => loadAll(true)} goToHelperJobs={() => go("home")} />}
-          {nav === "profile" && <ProfileTab profile={profile} startOnPayment={intent === "payment-details"} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "profile" && <ProfileTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "security" && <SecurityTab profile={profile} showToast={showToast} reload={() => loadAll(true)} />}
+          {nav === "payments" && <div className="max-w-2xl"><PaymentDetailsSection profile={profile} showToast={showToast} reload={() => loadAll(true)} /></div>}
           {nav === "errors" && isOwner && <ErrorsTab showToast={showToast} />}
         </main>
       </div>
 
       {/* Bottom navigation (phones) */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden pb-[env(safe-area-inset-bottom)]" aria-label="Main">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {BOTTOM_NAV.map(([k, label, Icon]) => {
             const active = activeBottom === k;
             const badge = k === "more" && pendingInvites > 0 ? pendingInvites : 0;
@@ -465,25 +546,74 @@ function ArtistDashboardInner() {
       {sheetJob && (
         <HelperJobSheet key={sheetJob.key} job={sheetJob} services={services} myArtistId={profile.id} showToast={showToast} reload={reloadEverything} onClose={closeHelperSheet} />
       )}
+      {subscription?.isExpiringSoon && !expiryPopupDismissed && !supportView && nav !== "subscription" && (
+        <Modal onClose={() => setExpiryPopupDismissed(true)} label="Subscription ending soon">
+          <div className="space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="pr-12 text-base font-bold text-stone-900">Your plan is going to end in {subscription.daysLeft} {subscription.daysLeft === 1 ? "day" : "days"}</p>
+                <p className="mt-1 text-sm text-stone-600">
+                  Your <strong>{subscription.planLabel}</strong> expires on <strong>{fmt(subscription.endsAt)}</strong>. Renew now so your CRM, bookings, and reports stay active without interruption.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Btn onClick={() => { setExpiryPopupDismissed(true); go("subscription"); }}>Renew plan</Btn>
+              <Btn variant="ghost" onClick={() => setExpiryPopupDismissed(true)}>Remind later</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
       {tourOpen && <Tour onDone={endTour} />}
     </div>
   );
 }
 
 // --- MORE MENU ----------------------------------------------------------------
-function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount, onLogout, showToast }: {
-  profile: Profile; pendingInvites: number; isOwner: boolean; onGo: (s: NavSection) => void; onTour?: () => void;
+function MoreMenu({ profile, pendingInvites, subscription, isOwner, onGo, onTour, onAddAccount, onLogout, showToast }: {
+  profile: Profile; pendingInvites: number; subscription: SubscriptionInfo | null; isOwner: boolean; onGo: (s: NavSection) => void; onTour?: () => void;
   onAddAccount: () => void; onLogout: () => void; showToast: (m: string) => void;
 }) {
-  type Item = { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number };
+  type Item = { key: NavSection; label: string; hint: string; icon: typeof Home; badge?: number; tag?: string };
   const business: Item[] = [
-    { key: "services", label: "My services & prices", hint: "What you offer and your rates", icon: Briefcase },
+    { key: "services", label: "Services & prices", hint: "What you offer and your rates", icon: Briefcase },
     { key: "collaborations", label: "Helpers", hint: "Invitations you sent and received", icon: Users, badge: pendingInvites },
+    { key: "payments", label: "Payment details on bills", hint: "UPI ID and bank details clients pay to", icon: Landmark },
   ];
   const account: Item[] = [
-    { key: "profile", label: "Profile & password", hint: "Photos, public profile, username, security", icon: UserCog },
+    { key: "profile", label: "Edit profile", hint: "Photos, name, bio, city and who can see you", icon: UserCog },
+    { key: "security", label: "Login & security", hint: "Email, username, mobile number and password", icon: KeyRound },
+    {
+      key: "subscription",
+      label: "Subscription",
+      hint: subscription ? `${subscription.planLabel} · ${subscription.daysLeft} ${subscription.daysLeft === 1 ? "day" : "days"} left` : "Free trial and plans",
+      icon: CreditCard,
+      tag: subscription?.isExpiringSoon ? `${subscription.daysLeft}d left` : undefined,
+    },
+  ];
+  const help: Item[] = [
+    { key: "feedback", label: "Feedback & bug report", hint: "Tell us what's broken or what you need", icon: MessageSquarePlus },
     ...(isOwner ? [{ key: "errors" as NavSection, label: "App errors", hint: "Problems artists ran into (owner only)", icon: Bug }] : []),
   ];
+  const [downloading, setDownloading] = useState(false);
+  async function downloadBackup() {
+    if (downloading) return;
+    setDownloading(true);
+    const res = await authFetch("/api/backup");
+    setDownloading(false);
+    if (!res.ok) { showToast("Could not download your data"); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `shringarbook-${profile.username}-backup.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Your data was downloaded");
+  }
   const bookingUrl = bookingFormLink(profile.username);
   const shareLink = () => shareBookingForm(profile.displayName, bookingUrl, showToast);
 
@@ -496,6 +626,7 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount
           <span className="block truncate text-xs text-stone-500">{it.hint}</span>
         </span>
         {!!it.badge && <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">{it.badge}</span>}
+        {it.tag && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">{it.tag}</span>}
         <ChevronRight className="h-5 w-5 text-stone-300" />
       </button>
     </li>
@@ -548,9 +679,25 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount
       </section>
 
       <section>
-        {groupTitle("Account & app")}
+        {groupTitle("Account")}
         <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
           {account.map(row)}
+          <li>
+            <button onClick={() => void downloadBackup()} disabled={downloading} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50 disabled:opacity-60">
+              <Download className="h-5 w-5 shrink-0 text-[#6b0f2b]" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-stone-900">{downloading ? "Preparing your data…" : "Download my data"}</span>
+                <span className="block truncate text-xs text-stone-500">A copy of your clients, bookings, bills, payments and expenses</span>
+              </span>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <section>
+        {groupTitle("Help")}
+        <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
+          {help.map(row)}
           {onTour && (
             <li>
               <button onClick={onTour} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
@@ -562,7 +709,21 @@ function MoreMenu({ profile, pendingInvites, isOwner, onGo, onTour, onAddAccount
               </button>
             </li>
           )}
+          <li>
+            <Link href="/help" target="_blank" className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
+              <ExternalLink className="h-5 w-5 shrink-0 text-[#6b0f2b]" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-stone-900">Help & guides</span>
+                <span className="block text-xs text-stone-500">How to use each part of the app</span>
+              </span>
+            </Link>
+          </li>
           <li className="empty:hidden"><InstallApp /></li>
+        </ul>
+      </section>
+
+      <section>
+        <ul className="divide-y divide-stone-100 overflow-hidden rounded-2xl border border-stone-200 bg-white">
           <li>
             <button onClick={onAddAccount} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-stone-50">
               <UserPlus className="h-5 w-5 shrink-0 text-stone-500" />
@@ -835,7 +996,7 @@ function ServicesTab({ services, categoryOrder, showToast, reload }: {
 
       {editing && (
         <Modal onClose={() => setEditing(null)} label={`Edit ${editing.name}`}>
-          <p className="text-lg font-bold text-stone-900">Edit service</p>
+          <p className="pr-12 text-lg font-bold text-stone-900">Edit service</p>
           <p className="mb-4 text-xs text-stone-500">Open bills use the new price for helpers&apos; entries approved from now on. Final bills stay as they were.</p>
           <div className="space-y-3">
             <Input label="Service name" value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} />
@@ -859,7 +1020,7 @@ function ServicesTab({ services, categoryOrder, showToast, reload }: {
 
       {renaming && (
         <Modal onClose={() => setRenaming(null)} label={`Rename ${renaming.from}`}>
-          <p className="text-lg font-bold text-stone-900">Rename group</p>
+          <p className="pr-12 text-lg font-bold text-stone-900">Rename group</p>
           <p className="mb-4 text-xs text-stone-500">All services in &ldquo;{renaming.from}&rdquo; move to the new name. Use the name of another group to join them together.</p>
           <form onSubmit={saveRename} className="space-y-4">
             <Input label="Group name" autoFocus maxLength={60} required value={renaming.to} onChange={(e) => setRenaming((r) => (r ? { ...r, to: e.target.value } : r))} />
@@ -1130,31 +1291,19 @@ function CollabTab({ collabs, bookings, showToast, reload, goToHelperJobs }: {
 }
 
 // --- PROFILE TAB --------------------------------------------------------------
-function ProfileTab({ profile, startOnPayment = false, showToast, reload }: { profile: Profile; startOnPayment?: boolean; showToast: (m: string) => void; reload: () => void; }) {
+/** Settings → Edit profile: photos, name, bio, area and who can see the profile. */
+function ProfileTab({ profile, showToast, reload }: { profile: Profile; showToast: (m: string) => void; reload: () => void; }) {
   const [form, setForm] = useState({ displayName: profile.displayName, bio: profile.bio ?? "", city: profile.city ?? "", state: profile.state ?? "", serviceAreas: profile.serviceAreas ?? "", experienceYears: String(profile.experienceYears), isPublished: profile.isPublished, showPhonePublic: profile.showPhonePublic });
-  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-  const [section, setSection] = useState<"info" | "payment" | "account">(startOnPayment ? "payment" : "info");
-  const [saving, setSaving] = useState<"" | "profile" | "password">("");
+  const [saving, setSaving] = useState(false);
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((p) => ({ ...p, [k]: v }));
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
     if (saving) return;
-    setSaving("profile");
+    setSaving(true);
     const res = await authFetch("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, experienceYears: Number(form.experienceYears) }) });
-    setSaving("");
+    setSaving(false);
     if (res.ok) { showToast("Profile saved!"); reload(); } else { const d = await safeJson<{ error?: string }>(res); showToast(d?.error ?? "Could not save"); }
-  }
-
-  async function changePassword(e: React.FormEvent) {
-    e.preventDefault();
-    if (saving) return;
-    if (pwdForm.newPassword !== pwdForm.confirmPassword) { showToast("Passwords don't match"); return; }
-    setSaving("password");
-    const res = await authFetch("/api/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pwdForm) });
-    setSaving("");
-    const d = await safeJson(res);
-    if (res.ok) { showToast("Password changed!"); setPwdForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); } else { showToast(String(d?.error ?? "Failed")); }
   }
 
   return (
@@ -1176,12 +1325,6 @@ function ProfileTab({ profile, startOnPayment = false, showToast, reload }: { pr
         )}
       </div>
 
-      <Segmented value={section} onChange={setSection} options={[{ key: "info", label: "Public profile" }, { key: "payment", label: "Payments" }, { key: "account", label: "Login & security" }]} />
-
-      {section === "payment" && <PaymentDetailsSection profile={profile} showToast={showToast} reload={reload} />}
-
-      {section === "info" && (
-        <>
           <ProfilePhotos showToast={showToast} onChanged={reload} />
 
           <form onSubmit={saveProfile} className="space-y-4">
@@ -1213,14 +1356,31 @@ function ProfileTab({ profile, startOnPayment = false, showToast, reload }: { pr
             </ProfileSection>
 
             <div className="flex justify-end">
-              <Btn type="submit" disabled={saving === "profile"} className="w-full sm:w-auto">{saving === "profile" ? "Saving…" : "Save changes"}</Btn>
+              <Btn type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? "Saving…" : "Save changes"}</Btn>
             </div>
           </form>
-        </>
-      )}
+    </div>
+  );
+}
 
-      {section === "account" && (
-        <>
+/** Settings → Login & security: email, username, mobile, password and reset link. */
+function SecurityTab({ profile, showToast, reload }: { profile: Profile; showToast: (m: string) => void; reload: () => void; }) {
+  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [saving, setSaving] = useState(false);
+
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (saving) return;
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) { showToast("Passwords don't match"); return; }
+    setSaving(true);
+    const res = await authFetch("/api/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pwdForm) });
+    setSaving(false);
+    const d = await safeJson(res);
+    if (res.ok) { showToast("Password changed!"); setPwdForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); } else { showToast(String(d?.error ?? "Failed")); }
+  }
+
+  return (
+    <div className="max-w-2xl space-y-4">
           <ProfileSection title="Login details" note="You can log in with your email or phone number.">
             <dl className="divide-y divide-stone-100 text-sm">
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 pb-3">
@@ -1237,11 +1397,12 @@ function ProfileTab({ profile, startOnPayment = false, showToast, reload }: { pr
               <Input label="Current password" type="password" autoComplete="current-password" value={pwdForm.currentPassword} onChange={(e) => setPwdForm((p) => ({ ...p, currentPassword: e.target.value }))} required />
               <Input label="New password" type="password" autoComplete="new-password" value={pwdForm.newPassword} onChange={(e) => setPwdForm((p) => ({ ...p, newPassword: e.target.value }))} required />
               <Input label="Confirm new password" type="password" autoComplete="new-password" value={pwdForm.confirmPassword} onChange={(e) => setPwdForm((p) => ({ ...p, confirmPassword: e.target.value }))} required />
-              <Btn type="submit" disabled={saving === "password"}>{saving === "password" ? "Changing…" : "Change password"}</Btn>
+              <Btn type="submit" disabled={saving}>{saving ? "Changing…" : "Change password"}</Btn>
             </form>
           </ProfileSection>
-        </>
-      )}
+
+          <ForgotPasswordProfileSection defaultEmail={profile.user.email} showToast={showToast} />
+
     </div>
   );
 }
@@ -1280,6 +1441,45 @@ function PaymentDetailsSection({ profile, showToast, reload }: { profile: Profil
   );
 }
 
+/** Forgot password / username recovery directly inside Profile -> Login & security. */
+function ForgotPasswordProfileSection({ defaultEmail, showToast }: { defaultEmail: string; showToast: (m: string) => void }) {
+  const [identifier, setIdentifier] = useState(defaultEmail);
+  const [busy, setBusy] = useState(false);
+  const [sentMsg, setSentMsg] = useState("");
+
+  async function sendReset(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !identifier.trim()) return;
+    setBusy(true);
+    setSentMsg("");
+    const r = await api<{ message?: string }>("/api/auth/forgot-password", "POST", { identifier: identifier.trim() });
+    setBusy(false);
+    if (!r.ok) { showToast(errMsg(r, "Could not send reset link")); return; }
+    const msg = r.data?.message || "Reset link & username reminder sent to the registered email.";
+    setSentMsg(msg);
+    showToast("Reset link sent to registered email");
+  }
+
+  return (
+    <ProfileSection title="Forgot password or username?" note="Enter an email ID, mobile number, or @username to send a password reset link and username reminder to that account's registered email.">
+      <form onSubmit={sendReset} className="max-w-sm space-y-3">
+        <Input
+          label="Email, mobile number, or username"
+          required
+          autoCapitalize="none"
+          placeholder="you@example.com, 9876543210, or @username"
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+        />
+        {sentMsg && <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800">{sentMsg}</p>}
+        <Btn type="submit" variant="ghost" disabled={busy || !identifier.trim()}>
+          {busy ? "Sending…" : "Send password reset link"}
+        </Btn>
+      </form>
+    </ProfileSection>
+  );
+}
+
 /** One titled block of the profile page. */
 function ProfileSection({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
@@ -1294,7 +1494,7 @@ function ProfileSection({ title, note, children }: { title: string; note?: strin
 /** Change the username. Old links keep working: they redirect to the new name. */
 function UsernameRow({ username, showToast, reload }: { username: string; showToast: (m: string) => void; reload: () => void }) {
   const [editing, setEditing] = useState(false);
-  const { value, setValue, check, reset } = useUsernameCheck(username);
+  const { value, setValue, check, suggestions, reset } = useUsernameCheck(username);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useUnsavedGuard(editing && value !== "");
@@ -1318,7 +1518,7 @@ function UsernameRow({ username, showToast, reload }: { username: string; showTo
     reload();
   }
 
-  const origin = typeof window !== "undefined" ? window.location.host : "";
+  const origin = publicOrigin().replace(/^https?:\/\//, "");
   return (
     <div className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -1331,7 +1531,7 @@ function UsernameRow({ username, showToast, reload }: { username: string; showTo
       {editing && (
         <form onSubmit={save} className="mt-3 max-w-sm space-y-3 rounded-xl bg-stone-50 p-3 sm:p-4">
           <label className="block space-y-1">
-            <span className={labelCls}>New username</span>
+            <span className={labelCls}>New username <span aria-hidden="true" className="text-red-600">*</span></span>
             <span className="relative block">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">@</span>
               <input autoFocus value={value} onChange={(e) => { setValue(e.target.value); setError(""); }} placeholder={username}
@@ -1345,6 +1545,17 @@ function UsernameRow({ username, showToast, reload }: { username: string; showTo
             {check.state === "bad" && <span className="text-red-600">{check.reason}</span>}
             {check.state === "idle" && <span className="text-stone-500">Lowercase letters, numbers, - and _ only.</span>}
           </p>
+          {suggestions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-stone-500">Try available:</span>
+              {suggestions.map((s) => (
+                <button key={s} type="button" onClick={() => setValue(s)}
+                  className="rounded-full border border-[#c8963e]/40 bg-white px-2.5 py-1 text-xs font-semibold text-[#6b0f2b] hover:border-[#6b0f2b] hover:bg-[#6b0f2b]/5">
+                  @{s}
+                </button>
+              ))}
+            </div>
+          )}
           {check.state === "ok" && (
             <p className="text-xs text-stone-600">
               Your booking link becomes <span className="break-all font-semibold text-stone-800">{origin}/book/{value}</span>.

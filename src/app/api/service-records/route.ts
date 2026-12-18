@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { ensureBillQuietly } from "@/lib/invoices";
 import { notifyArtist } from "@/lib/notify";
 
@@ -79,7 +79,7 @@ async function mainPriceFor(mainArtistId: string, serviceName: string) {
 }
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const { searchParams } = new URL(req.url);
@@ -158,7 +158,7 @@ const createSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId, username } = auth.session;
   const body = await parseBody(req, createSchema);
@@ -224,7 +224,7 @@ const patchSchema = z.union([
 ]);
 
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId, username } = auth.session;
   const body = await parseBody(req, patchSchema);
@@ -297,7 +297,7 @@ export async function PATCH(req: Request) {
 const deleteSchema = z.object({ recordId: z.string().min(1) });
 
 export async function DELETE(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, deleteSchema);

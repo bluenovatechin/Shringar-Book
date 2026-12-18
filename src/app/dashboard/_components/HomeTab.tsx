@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Bell, CalendarX, CheckCircle2, ChevronRight, Copy, MessageCircle, Plus, ReceiptIndianRupee, Share2, UsersRound, XCircle } from "lucide-react";
+import { Bell, CalendarX, ChevronRight, Copy, MessageCircle, Plus, ReceiptIndianRupee, Share2, UsersRound, XCircle, CheckCircle2 } from "lucide-react";
 import NewBookingForm from "./NewBookingForm";
 import ReminderSheet, { bookingBalance } from "./ReminderSheet";
 import { pickCurrentBill } from "@/lib/bill";
 import type { HelperJob } from "./HelperJobSheet";
 import {
   api, bookingShareText, copyBookingLink, errMsg, fmtDay, fmtMoney, shareBookingForm, todayKey, Badge, Btn, Modal, SearchInput, Segmented,
-  type BookingItem, type CollabData, type Profile, type SameDayItem,
+  type BookingItem, type CollabData, type NavSection, type Profile, type SameDayItem,
 } from "../_lib/ui";
 
 type Filter = "upcoming" | "enquiries" | "helping" | "done" | "all";
@@ -49,13 +49,15 @@ function DateBlock({ date, tone }: { date?: string; tone: "green" | "amber" | "v
 }
 
 export default function HomeTab({
-  profile, bookings, collabs, bookingUrl, showToast, reload, openBooking, openHelperJob, onQuickAction,
+  profile, bookings, collabs, bookingUrl, monthlyExpenses = 0, totalExpenses = 0, showToast, reload, openBooking, openHelperJob, onQuickAction, onGo,
 }: {
   profile: Profile; bookings: BookingItem[]; collabs: CollabData; bookingUrl: string;
+  monthlyExpenses?: number; totalExpenses?: number;
   showToast: (m: string) => void; reload: () => void;
   openBooking: (id: string) => void; openHelperJob: (key: string) => void;
   /** Quick actions that open another section ready to use. */
   onQuickAction: (action: "block" | "services") => void;
+  onGo?: (s: NavSection) => void;
 }) {
   const today = todayKey();
   const [filter, setFilter] = useState<Filter>("upcoming");
@@ -72,8 +74,20 @@ export default function HomeTab({
 
   const upcoming = bookings.filter((b) => b.status === "CONFIRMED" && (nextDate(b) || b.events.length === 0)).sort((a, z) => (nextDate(a) ?? "9").localeCompare(nextDate(z) ?? "9"));
   const enquiries = bookings.filter((b) => OPEN.includes(b.status));
+  const confirmedCount = bookings.filter((b) => b.status === "CONFIRMED" || b.status === "COMPLETED").length;
   const done = bookings.filter((b) => ["COMPLETED", "CANCELLED", "REJECTED"].includes(b.status) || (b.status === "CONFIRMED" && b.events.length > 0 && !nextDate(b)));
-  const due = bookings.reduce((s, b) => { const bill = pickCurrentBill(b.invoices); return s + (bill ? Math.max(0, bill.grandTotal - bill.amountPaid) : 0); }, 0);
+
+  let totalRevenue = 0;
+  let receivedAmount = 0;
+  let due = 0;
+  for (const b of bookings) {
+    const bill = pickCurrentBill(b.invoices);
+    if (!bill) continue;
+    totalRevenue += bill.grandTotal;
+    receivedAmount += bill.amountPaid;
+    due += Math.max(0, bill.grandTotal - bill.amountPaid);
+  }
+  const netProfit = receivedAmount - totalExpenses;
 
   const lists: Record<Filter, BookingItem[]> = { upcoming, enquiries, helping: [], done, all: bookings };
   const q = search.trim().toLowerCase();
@@ -159,19 +173,41 @@ export default function HomeTab({
   );
 
   const stats = (
-    <div className="grid grid-cols-3 gap-2">
-      <button onClick={() => setFilter("enquiries")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-sky-300 active:scale-[0.98]">
-        <p className="text-[11px] text-stone-500">Enquiries</p>
-        <p className="text-xl font-bold text-sky-700">{enquiries.length}</p>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <button onClick={() => setFilter("all")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-stone-300 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Total Bookings</p>
+        <p className="text-lg font-bold text-stone-900">{bookings.length}</p>
       </button>
       <button onClick={() => setFilter("upcoming")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-emerald-300 active:scale-[0.98]">
         <p className="text-[11px] text-stone-500">Upcoming</p>
-        <p className="text-xl font-bold text-emerald-700">{upcoming.length + acceptedJobs.length}</p>
+        <p className="text-lg font-bold text-emerald-700">{upcoming.length + acceptedJobs.length}</p>
       </button>
-      <div className="rounded-2xl bg-white border border-stone-200 p-3">
-        <p className="text-[11px] text-stone-500">To collect</p>
-        <p className="truncate text-xl font-bold text-[#6b0f2b]">{fmtMoney(due)}</p>
-      </div>
+      <button onClick={() => setFilter("upcoming")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-emerald-300 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Confirmed</p>
+        <p className="text-lg font-bold text-emerald-800">{confirmedCount}</p>
+      </button>
+      <button onClick={() => onGo?.("reports")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-[#c8963e]/60 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Total Revenue</p>
+        <p className="truncate text-lg font-bold text-stone-900">{fmtMoney(totalRevenue)}</p>
+      </button>
+      <button onClick={() => onGo?.("reports")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-emerald-300 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Received</p>
+        <p className="truncate text-lg font-bold text-emerald-700">{fmtMoney(receivedAmount)}</p>
+      </button>
+      <button onClick={() => onGo?.("reports")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-[#6b0f2b]/40 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Pending</p>
+        <p className="truncate text-lg font-bold text-[#6b0f2b]">{fmtMoney(due)}</p>
+      </button>
+      <button onClick={() => onGo?.("expenses")} className="rounded-2xl bg-white border border-stone-200 p-3 text-left transition hover:border-rose-300 active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Month Expenses</p>
+        <p className="truncate text-lg font-bold text-rose-700">{fmtMoney(monthlyExpenses)}</p>
+      </button>
+      <button onClick={() => onGo?.("reports")} className="rounded-2xl bg-white border border-[#c8963e]/40 p-3 text-left transition hover:border-[#6b0f2b] active:scale-[0.98]">
+        <p className="text-[11px] text-stone-500">Net Profit</p>
+        <p className={`truncate text-lg font-bold ${netProfit >= 0 ? "text-emerald-700" : "text-red-600"}`}>
+          {netProfit < 0 ? `−${fmtMoney(-netProfit)}` : fmtMoney(netProfit)}
+        </p>
+      </button>
     </div>
   );
 
@@ -259,6 +295,8 @@ export default function HomeTab({
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         {filter !== "helping" || q ? shownBookings.map((b) => {
           const people = b.events.reduce((s, e) => s + (e._count?.serviceRecords ?? 0), 0);
+          const bill = pickCurrentBill(b.invoices);
+          const billPending = bill ? Math.max(0, bill.grandTotal - bill.amountPaid) : 0;
           const date = nextDate(b) ?? lastDate(b);
           const tone = b.status === "CONFIRMED" ? "green" : OPEN.includes(b.status) ? "amber" : "stone";
           return (
@@ -268,9 +306,15 @@ export default function HomeTab({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold text-stone-900">{b.clientName}</p>
                   <p className="truncate text-xs text-stone-500">{[b.occasion, b.city].filter(Boolean).join(" · ") || b.clientPhone}</p>
-                  <div className="mt-1 flex items-center gap-2">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <Badge status={b.status} />
                     {people > 0 && <span className="flex items-center gap-1 text-[11px] text-stone-500"><UsersRound className="h-3 w-3" />{people}</span>}
+                    {bill && (
+                      <span className="text-[11px] font-medium text-stone-600">
+                        Paid {fmtMoney(bill.amountPaid)}
+                        {billPending > 0 ? <span className="text-[#6b0f2b]"> · Due {fmtMoney(billPending)}</span> : bill.grandTotal > 0 ? <span className="text-emerald-700"> · Settled</span> : null}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <ChevronRight className="h-5 w-5 shrink-0 text-stone-300" />

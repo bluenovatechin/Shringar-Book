@@ -1,10 +1,9 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Link from "next/link";
+import AuthShell from "@/app/_components/AuthShell";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Sparkles } from "lucide-react";
-import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
+import { fieldCls, labelCls, ReqStar } from "@/app/dashboard/_lib/ui";
 
 function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -46,13 +45,9 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
-        <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
-          <Sparkles className="h-5 w-5 text-[#c8963e]" />
-          <span>Shringar Book</span>
-        </Link>
-        <h1 className="mt-6 text-center text-2xl font-bold text-stone-900">Set New Password</h1>
+    <AuthShell variant="recover">
+      <div className="w-full rounded-2xl border border-[#c8963e]/30 bg-white p-5 shadow-md sm:p-8">
+        <h1 className="text-center text-2xl font-bold text-stone-900">Set New Password</h1>
 
         {error && <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</div>}
         {message && (
@@ -61,7 +56,7 @@ function ResetPasswordForm() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="f-new-password" className={labelCls}>New Password</label>
+            <label htmlFor="f-new-password" className={labelCls}>New Password<ReqStar /></label>
             <input
               id="f-new-password"
               type="password"
@@ -73,7 +68,7 @@ function ResetPasswordForm() {
             />
           </div>
           <div>
-            <label htmlFor="f-confirm-new-password" className={labelCls}>Confirm New Password</label>
+            <label htmlFor="f-confirm-new-password" className={labelCls}>Confirm New Password<ReqStar /></label>
             <input
               id="f-confirm-new-password"
               type="password"
@@ -93,7 +88,7 @@ function ResetPasswordForm() {
           </button>
         </form>
       </div>
-    </div>
+    </AuthShell>
   );
 }
 

@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bell, FileText, IndianRupee, Lock, MessageCircle, Printer, RotateCcw, Trash2, Unlock, Users } from "lucide-react";
+import { Bell, Edit3, FileText, IndianRupee, Lock, MessageCircle, Printer, RotateCcw, Trash2, Unlock, Users } from "lucide-react";
 import { billDay, billGrandTotal, groupBillLines, lineLabel, paymentDetailLines, pickCurrentBill, type BillLine } from "@/lib/bill";
 import {
-  api, errMsg, fmtDay, fmtMoney, todayKey, Btn, Input, Segmented, Select, Textarea,
-  type InvoiceRecord, type RecordItem,
+  api, errMsg, fmtDay, fmtMoney, todayKey, Badge, Btn, Input, Segmented, Select, Textarea,
+  type InvoicePayment, type InvoiceRecord, type RecordItem,
 } from "../_lib/ui";
 
 /**
@@ -47,7 +47,8 @@ interface Props {
   onEditPaymentDetails?: () => void;
 }
 
-const METHODS: Record<string, string> = { UPI: "UPI", CASH: "Cash", BANK_TRANSFER: "Bank", OTHER: "Other" };
+const METHODS: Record<string, string> = { UPI: "UPI", CASH: "Cash", BANK_TRANSFER: "Bank Transfer", OTHER: "Other" };
+const KINDS: Record<string, string> = { ADVANCE: "Advance", PARTIAL: "Partial", FULL: "Full" };
 
 /** Approved, priced rows in the order the bill uses: the same rule as the API. */
 function billableFrom(records: RecordItem[]): BillLine[] {
@@ -80,8 +81,8 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
-  const [charges, setCharges] = useState<{ travel: string; discount: string; adjDir: "less" | "more"; adj: string; adjNote: string; notes: string } | null>(null);
-  const [pay, setPay] = useState<{ amount: string; method: string; date: string; receivedBy: string; reference: string } | null>(null);
+  const [charges, setCharges] = useState<{ travel: string; discount: string; adjDir: "less" | "more"; adj: string; adjNote: string; notes: string; dueDate: string } | null>(null);
+  const [pay, setPay] = useState<{ id?: string; amount: string; kind: "ADVANCE" | "PARTIAL" | "FULL"; method: string; date: string; receivedBy: string; reference: string; notes: string } | null>(null);
   /** When set: the time Print was pressed (the bill date for an open bill). */
   const [printing, setPrinting] = useState<number | null>(null);
 
@@ -158,7 +159,8 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
     if (await act({
       action: "UPDATE", invoiceId: invoice.id,
       travelFee: n(charges.travel), discount: n(charges.discount),
-      adjustment: adj, adjustmentNote: adj ? charges.adjNote.trim() || null : null, notes: charges.notes.trim() || null,
+      adjustment: adj, adjustmentNote: adj ? charges.adjNote.trim() || null : null,
+      notes: charges.notes.trim() || null, dueDate: charges.dueDate || null,
     }, "Bill updated")) setCharges(null);
   }
 
@@ -166,10 +168,32 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
     if (!invoice || !pay) return;
     const amount = Math.round(Number(pay.amount));
     if (!amount || amount <= 0) { showToast("Enter the amount received"); return; }
-    if (await act({
-      action: "RECORD_PAYMENT", invoiceId: invoice.id,
-      payment: { amount, method: pay.method, paymentDate: pay.date, receivedBy: pay.receivedBy || null, reference: pay.reference.trim() || null },
-    }, `${fmtMoney(amount)} received`)) setPay(null);
+    const payload = {
+      amount,
+      kind: pay.kind,
+      method: pay.method,
+      paymentDate: pay.date,
+      receivedBy: pay.receivedBy || null,
+      reference: pay.reference.trim() || null,
+      notes: pay.notes.trim() || null,
+    };
+    const ok = pay.id
+      ? await act({ action: "EDIT_PAYMENT", invoiceId: invoice.id, paymentId: pay.id, payment: payload }, "Payment updated")
+      : await act({ action: "RECORD_PAYMENT", invoiceId: invoice.id, payment: payload }, `${fmtMoney(amount)} received`);
+    if (ok) setPay(null);
+  }
+
+  function startEditPayment(p: InvoicePayment) {
+    setPay({
+      id: p.id,
+      amount: String(p.amount),
+      kind: (p.kind as "ADVANCE" | "PARTIAL" | "FULL") ?? "PARTIAL",
+      method: p.method,
+      date: p.paymentDate.slice(0, 10),
+      receivedBy: p.receivedBy ?? artist.displayName,
+      reference: p.reference ?? "",
+      notes: p.notes ?? "",
+    });
   }
 
   async function sendWhatsApp() {
@@ -240,12 +264,15 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
       <section className="rounded-2xl border border-stone-200 bg-white p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs text-stone-500">Bill {invoice.invoiceNumber}</p>
+            <p className="text-xs text-stone-500">Bill {invoice.invoiceNumber}{invoice.dueDate ? ` · Due ${fmtDay(invoice.dueDate)}` : ""}</p>
             <p className="text-2xl font-bold text-stone-900">{fmtMoney(invoice.grandTotal)}</p>
           </div>
-          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${final ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
-            {final ? <><Lock className="h-3 w-3" />Final</> : "Open"}
-          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <Badge status={invoice.status} />
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${final ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+              {final ? <><Lock className="h-3 w-3" />Final</> : "Open"}
+            </span>
+          </div>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
           <div className="rounded-xl bg-emerald-50 px-3 py-2">
@@ -295,6 +322,9 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
                 <Input label="Reason (shows on bill)" value={charges.adjNote} maxLength={200} placeholder="e.g. Settled as discussed" onChange={(e) => setCharges((c) => c && { ...c, adjNote: e.target.value })} />
               </div>
             </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Input label="Payment due date (optional)" type="date" value={charges.dueDate} onChange={(e) => setCharges((c) => c && { ...c, dueDate: e.target.value })} />
+            </div>
             <Textarea label="Note on the bill (optional)" rows={2} maxLength={1000} value={charges.notes} onChange={(e) => setCharges((c) => c && { ...c, notes: e.target.value })} />
             <div className="grid grid-cols-2 gap-2">
               <Btn disabled={busy} onClick={saveCharges}>{busy ? "Saving…" : "Save"}</Btn>
@@ -310,9 +340,10 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
                   travel: invoice.travelFee ? String(invoice.travelFee) : "", discount: invoice.discount ? String(invoice.discount) : "",
                   adjDir: invoice.adjustment > 0 ? "more" : "less", adj: invoice.adjustment ? String(Math.abs(invoice.adjustment)) : "",
                   adjNote: invoice.adjustmentNote ?? "", notes: invoice.notes ?? "",
+                  dueDate: invoice.dueDate ? invoice.dueDate.slice(0, 10) : "",
                 })}
                 className="mt-2 min-h-9 text-sm font-semibold text-[#6b0f2b]">
-                Edit travel, discount or adjustment
+                Edit travel, discount or due date
               </button>
             )}
           </>
@@ -333,13 +364,23 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
             {invoice.payments.map((p) => (
               <li key={p.id} className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold text-emerald-800">{fmtMoney(p.amount)} <span className="font-normal text-stone-600">· {METHODS[p.method] ?? p.method}</span></p>
+                  <p className="font-bold text-emerald-800">
+                    {fmtMoney(p.amount)}{" "}
+                    <span className="font-normal text-stone-600">
+                      · {KINDS[p.kind ?? "PARTIAL"] ?? "Partial"} · {METHODS[p.method] ?? p.method}
+                    </span>
+                  </p>
                   <p className="truncate text-xs text-stone-500">{fmtDay(p.paymentDate)}{p.receivedBy ? ` · received by ${p.receivedBy}` : ""}{p.reference ? ` · ${p.reference}` : ""}</p>
+                  {p.notes && <p className="truncate text-[11px] text-stone-500">{p.notes}</p>}
                 </div>
                 {!final && (
-                  <button aria-label="Remove payment" disabled={busy}
-                    onClick={() => { if (confirm(`Remove the payment of ${fmtMoney(p.amount)}?`)) void act({ action: "DELETE_PAYMENT", invoiceId: invoice.id, paymentId: p.id }, "Payment removed"); }}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                  <div className="flex shrink-0 items-center">
+                    <button aria-label="Edit payment" disabled={busy} onClick={() => startEditPayment(p)}
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-stone-500 hover:bg-white hover:text-[#6b0f2b]"><Edit3 className="h-4 w-4" /></button>
+                    <button aria-label="Remove payment" disabled={busy}
+                      onClick={() => { if (confirm(`Remove the payment of ${fmtMoney(p.amount)}?`)) void act({ action: "DELETE_PAYMENT", invoiceId: invoice.id, paymentId: p.id }, "Payment removed"); }}
+                      className="flex h-9 w-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+                  </div>
                 )}
               </li>
             ))}
@@ -347,9 +388,28 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
         )}
         {pay ? (
           <div className="space-y-3 rounded-xl bg-stone-50 p-3">
-            <Input label="Amount received ₹" type="number" inputMode="numeric" min={1} autoFocus value={pay.amount} onChange={(e) => setPay((p) => p && { ...p, amount: e.target.value })} />
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-stone-700">{pay.id ? "Edit payment" : "Record payment"}</p>
+              {!pay.id && remaining > 0 && (
+                <button type="button" onClick={() => setPay((p) => p && { ...p, kind: "FULL", amount: String(remaining) })}
+                  className="text-xs font-semibold text-[#6b0f2b] hover:underline">
+                  Fill full pending ({fmtMoney(remaining)})
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              <Select label="Mode" value={pay.method} onChange={(e) => setPay((p) => p && { ...p, method: e.target.value })}>
+              <Select label="Payment type" value={pay.kind} onChange={(e) => {
+                const k = e.target.value as "ADVANCE" | "PARTIAL" | "FULL";
+                setPay((p) => p && { ...p, kind: k, ...(k === "FULL" && !p.id && remaining > 0 ? { amount: String(remaining) } : {}) });
+              }}>
+                <option value="ADVANCE">Advance</option>
+                <option value="PARTIAL">Partial</option>
+                <option value="FULL">Full</option>
+              </Select>
+              <Input label="Amount received ₹" required type="number" inputMode="numeric" min={1} autoFocus value={pay.amount} onChange={(e) => setPay((p) => p && { ...p, amount: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Select label="Method" value={pay.method} onChange={(e) => setPay((p) => p && { ...p, method: e.target.value })}>
                 {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </Select>
               <Input label="Date" type="date" value={pay.date} onChange={(e) => setPay((p) => p && { ...p, date: e.target.value })} />
@@ -358,13 +418,14 @@ export default function BillSection({ bookingId, confirmed, client, artist, help
               {receivers.map((n) => <option key={n} value={n}>{n === artist.displayName ? `${n} (you)` : n}</option>)}
             </Select>
             <Input label="UPI / reference (optional)" value={pay.reference} maxLength={100} onChange={(e) => setPay((p) => p && { ...p, reference: e.target.value })} />
+            <Input label="Payment note (optional)" value={pay.notes} maxLength={500} placeholder="e.g. Booking advance" onChange={(e) => setPay((p) => p && { ...p, notes: e.target.value })} />
             <div className="grid grid-cols-2 gap-2">
-              <Btn disabled={busy} onClick={savePayment}>{busy ? "Saving…" : "Save payment"}</Btn>
+              <Btn disabled={busy} onClick={savePayment}>{busy ? "Saving…" : pay.id ? "Update payment" : "Save payment"}</Btn>
               <Btn variant="ghost" onClick={() => setPay(null)}>Cancel</Btn>
             </div>
           </div>
         ) : (
-          <Btn className="w-full" onClick={() => setPay({ amount: "", method: "UPI", date: todayKey(), receivedBy: artist.displayName, reference: "" })}>
+          <Btn className="w-full" onClick={() => setPay({ amount: "", kind: invoice.payments.length === 0 ? "ADVANCE" : "PARTIAL", method: "UPI", date: todayKey(), receivedBy: artist.displayName, reference: "", notes: "" })}>
             <IndianRupee className="h-4 w-4" />Payment received
           </Btn>
         )}

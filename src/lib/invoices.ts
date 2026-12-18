@@ -62,7 +62,7 @@ export async function recompute(tx: Tx, invoiceId: string) {
       grandTotal,
       amountPaid,
       balanceDue: Math.max(0, grandTotal - amountPaid),
-      status: inv.status === "CANCELLED" ? "CANCELLED" : invoiceStatus(grandTotal, amountPaid, inv.finalizedAt !== null),
+      status: inv.status === "CANCELLED" ? "CANCELLED" : invoiceStatus(grandTotal, amountPaid, inv.finalizedAt !== null, inv.dueDate),
     },
     include: invoiceInclude,
   });

@@ -35,6 +35,26 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: [process.env.npm_package_version, process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7)].filter(Boolean).join(" · "),
   },
   partialPrefetching: true,
+  /**
+   * One address for everyone: www and the production *.vercel.app copy send visitors to
+   * https://shringarbook.com with a permanent redirect (keeps search ranking on one domain).
+   * Preview deployments (VERCEL_ENV=preview) stay reachable for testing. /api is left alone
+   * so the daily cron job and any callbacks keep working on whichever host calls them.
+   */
+  async redirects() {
+    const toLive = (host: string) => [
+      { source: "/", has: [{ type: "host" as const, value: host }], destination: "https://shringarbook.com/", permanent: true },
+      { source: "/:path((?!api/|_next/).+)", has: [{ type: "host" as const, value: host }], destination: "https://shringarbook.com/:path", permanent: true },
+    ];
+    return [
+      ...toLive("www.shringarbook.com"),
+      // Only once the domain is connected and NEXT_PUBLIC_APP_URL points at it, so the site
+      // never redirects visitors to an address that doesn't work yet.
+      ...(process.env.VERCEL_ENV === "production" && process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") === "https://shringarbook.com"
+        ? toLive("(?<project>.+)\\.vercel\\.app")
+        : []),
+    ];
+  },
   async headers() {
     return [
       {

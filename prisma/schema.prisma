@@ -87,18 +87,72 @@ enum PaymentMethod {
   OTHER
 }
 
+enum PaymentKind {
+  ADVANCE
+  PARTIAL
+  FULL
+}
+
+enum ExpenseCategory {
+  TRAVEL
+  PRODUCTS_COSMETICS
+  STAFF_HELPER
+  HOTEL_ACCOMMODATION
+  OTHER
+}
+
+enum SubscriptionPlan {
+  TRIAL_30
+  MONTHLY
+  QUARTERLY_3M
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+  CLOSED
+}
+
+enum SubscriptionPaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum FeedbackKind {
+  BUG
+  FEATURE
+  UX
+}
+
+enum FeedbackPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum FeedbackStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  WONT_FIX
+}
+
 model User {
-  id           String        @id @default(cuid())
-  email        String        @unique
-  phone        String        @unique
-  passwordHash String
-  fullName     String
-  role         UserRole      @default(ARTIST)
-  status       AccountStatus @default(ACTIVE)
+  id              String        @id @default(cuid())
+  email           String        @unique
+  phone           String        @unique
+  passwordHash    String
+  fullName        String
+  role            UserRole      @default(ARTIST)
+  status          AccountStatus @default(ACTIVE)
   /// Shown to the person when they try to log in while suspended.
   suspendedReason String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   artistProfile ArtistProfile?
   notifications Notification[]
@@ -155,54 +209,64 @@ model RateLimit {
 }
 
 model ArtistProfile {
-  id                   String   @id @default(cuid())
-  userId               String   @unique
-  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  username             String   @unique
-  displayName          String
-  bio                  String?
-  city                 String?
-  state                String?
-  serviceAreas         String?
-  experienceYears      Int      @default(0)
-  profileImage         String?
-  coverImage           String?
-  isPublished          Boolean  @default(false)
-  showPhonePublic      Boolean  @default(false)
+  id                       String             @id @default(cuid())
+  userId                   String             @unique
+  user                     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username                 String             @unique
+  displayName              String
+  bio                      String?
+  city                     String?
+  state                    String?
+  serviceAreas             String?
+  experienceYears          Int                @default(0)
+  profileImage             String?
+  coverImage               String?
+  isPublished              Boolean            @default(false)
+  showPhonePublic          Boolean            @default(false)
   /// The artist's own order for their service groups (category names). Groups not listed follow, oldest first.
-  serviceCategoryOrder String[] @default([])
+  serviceCategoryOrder     String[]           @default([])
   /// First-run setup (/welcome): the step reached, and when it was finished or skipped. Null = not done yet.
-  onboardingStep       Int       @default(0)
-  onboardedAt          DateTime?
+  onboardingStep           Int                @default(0)
+  onboardedAt              DateTime?
   /// When the dashboard tour was finished or skipped. Null = show it on the next dashboard visit.
-  tourDoneAt           DateTime?
+  tourDoneAt               DateTime?
   /// Printed on bills and in bill messages so clients know where to pay.
-  upiId                String?
-  bankDetails          String?
+  upiId                    String?
+  bankDetails              String?
   /// Admin controls. Off = that part is closed for this artist only.
-  acceptingEnquiries   Boolean        @default(true)
-  canInviteHelpers     Boolean        @default(true)
-  canBeHelper          Boolean        @default(true)
+  acceptingEnquiries       Boolean            @default(true)
+  canInviteHelpers         Boolean            @default(true)
+  canBeHelper              Boolean            @default(true)
   /// Listed first on the marketplace.
-  featured             Boolean        @default(false)
-  approval             ArtistApproval @default(APPROVED)
+  featured                 Boolean            @default(false)
+  approval                 ArtistApproval     @default(APPROVED)
   /// Private note, seen only by admins.
-  adminNote            String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  adminNote                String?
+  /// Single-plan subscription & 30-day free trial tracking.
+  subscriptionPlan         SubscriptionPlan   @default(TRIAL_30)
+  subscriptionStatus       SubscriptionStatus @default(TRIAL)
+  subscriptionStartAt      DateTime           @default(now())
+  subscriptionEndsAt       DateTime?
+  subscriptionClosedReason String?
+  renewalReminderSentAt    DateTime?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
 
-  services           ArtistService[]
-  portfolioImages    PortfolioImage[]
-  clients            Client[]
-  bookingLinks       BookingLink[]
-  bookings           Booking[]
-  mainEvents         Event[]                  @relation("MainArtistEvents")
-  availabilityBlocks AvailabilityBlock[]
-  helperInvitations  HelperInvitation[]
-  serviceRecords     ServiceExecutionRecord[]
-  quotations         Quotation[]
-  invoices           Invoice[]
-  usernameAliases    UsernameAlias[]
+  services             ArtistService[]
+  portfolioImages      PortfolioImage[]
+  clients              Client[]
+  bookingLinks         BookingLink[]
+  bookings             Booking[]
+  mainEvents           Event[]                  @relation("MainArtistEvents")
+  availabilityBlocks   AvailabilityBlock[]
+  helperInvitations    HelperInvitation[]
+  serviceRecords       ServiceExecutionRecord[]
+  quotations           Quotation[]
+  invoices             Invoice[]
+  expenses             Expense[]
+  subscriptionPayments SubscriptionPayment[]
+  feedbackReports      FeedbackReport[]
+  usernameAliases      UsernameAlias[]
 }
 
 /// An artist's earlier usernames. Old /artist/... and /book/... links redirect
@@ -343,6 +407,7 @@ model Booking {
   events     Event[]
   quotations Quotation[]
   invoices   Invoice[]
+  expenses   Expense[]
 
   @@index([artistId, status])
   @@index([clientId])
@@ -462,26 +527,27 @@ model QuotationItem {
 }
 
 model Invoice {
-  id            String        @id @default(cuid())
-  invoiceNumber String
-  bookingId     String
-  booking       Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  artistId      String
-  artist        ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
-  subtotal      Int
-  discount      Int           @default(0)
-  travelFee     Int           @default(0)
-  grandTotal    Int
-  amountPaid    Int           @default(0)
-  balanceDue    Int
-  status        InvoiceStatus @default(DRAFT)
-  notes         String?
+  id             String        @id @default(cuid())
+  invoiceNumber  String
+  bookingId      String
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  artistId       String
+  artist         ArtistProfile @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  subtotal       Int
+  discount       Int           @default(0)
+  travelFee      Int           @default(0)
+  grandTotal     Int
+  amountPaid     Int           @default(0)
+  balanceDue     Int
+  status         InvoiceStatus @default(DRAFT)
+  notes          String?
   /// Amount settled by conversation (negative = reduced, positive = added), with a note.
-  adjustment     Int          @default(0)
+  adjustment     Int           @default(0)
   adjustmentNote String?
-  finalizedAt   DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  dueDate        DateTime?
+  finalizedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   items    InvoiceItem[]
   payments Payment[]
@@ -492,14 +558,14 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id          String  @id @default(cuid())
+  id          String    @id @default(cuid())
   invoiceId   String
-  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   serviceName String
   /// Internal only: who did the work. Bills shown to clients use the main artist's name.
   artistName  String
   participant String?
-  quantity    Int     @default(1)
+  quantity    Int       @default(1)
   unitPrice   Int
   totalPrice  Int
   /// Bills are grouped by event date and title.
@@ -512,6 +578,7 @@ model Payment {
   invoiceId   String
   invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   amount      Int
+  kind        PaymentKind   @default(PARTIAL)
   method      PaymentMethod @default(UPI)
   reference   String?
   notes       String?
@@ -521,6 +588,82 @@ model Payment {
   createdAt   DateTime      @default(now())
 
   @@index([invoiceId])
+  @@index([paymentDate])
+}
+
+model Expense {
+  id          String          @id @default(cuid())
+  artistId    String
+  artist      ArtistProfile   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  category    ExpenseCategory
+  amount      Int
+  expenseDate DateTime
+  description String?
+  /// Optional: the client booking this cost was for — one of the artist's own
+  /// bookings, or a booking they helped on. Kept as null if the booking is deleted.
+  bookingId   String?
+  booking     Booking?        @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([artistId, expenseDate])
+  @@index([bookingId])
+}
+
+model SubscriptionPayment {
+  id           String                    @id @default(cuid())
+  artistId     String
+  artist       ArtistProfile             @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan
+  durationDays Int
+  amount       Int
+  method       PaymentMethod             @default(UPI)
+  reference    String?
+  notes        String?
+  status       SubscriptionPaymentStatus @default(PENDING)
+  reviewedBy   String?
+  reviewedAt   DateTime?
+  reviewNote   String?
+  periodStart  DateTime?
+  periodEnd    DateTime?
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+
+  @@index([artistId, createdAt])
+  @@index([status, createdAt])
+}
+
+model FeedbackReport {
+  id          String           @id @default(cuid())
+  artistId    String
+  artist      ArtistProfile    @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  kind        FeedbackKind     @default(BUG)
+  priority    FeedbackPriority @default(MEDIUM)
+  status      FeedbackStatus   @default(OPEN)
+  module      String?
+  title       String
+  description String
+  deviceInfo  String?
+  adminNote   String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([status, priority, createdAt])
+  @@index([artistId, createdAt])
+}
+
+model FinancialAuditLog {
+  id          String   @id @default(cuid())
+  artistId    String
+  actorUserId String
+  entityType  String
+  entityId    String
+  action      String
+  summary     String
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([artistId, createdAt])
 }
 
 model Notification {

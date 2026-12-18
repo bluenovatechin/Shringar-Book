@@ -63,7 +63,7 @@ export default function ReminderSheet({ booking, artistName, payTo, initialKind,
     <Modal onClose={onClose} label="Send reminder">
       <div className="space-y-4">
         <div>
-          <p className="font-bold text-stone-900">Send a reminder</p>
+          <p className="pr-12 font-bold text-stone-900">Send a reminder</p>
           <p className="text-xs text-stone-500">To {booking.clientName} · {booking.clientPhone}. You can change the text before sending.</p>
         </div>
         {due > 0 && (

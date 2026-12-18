@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useBackToClose } from "@/lib/backStack";
 import PeopleServices from "./PeopleServices";
 import { api, errMsg, fmtDay, fmtMoney, Badge, type CollabItem, type ServiceItem } from "../_lib/ui";
@@ -46,7 +46,7 @@ export default function HelperJobSheet({
       <div className="flex h-[100dvh] w-full flex-col bg-[#fdf8f3] md:h-[92vh] md:max-w-3xl md:rounded-3xl md:shadow-2xl lg:h-[100dvh] lg:max-w-2xl lg:rounded-none lg:rounded-l-3xl overflow-hidden">
         <div className="bg-violet-800 text-white pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-2 px-2 py-2">
-            <button onClick={onClose} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></button>
+            <button onClick={onClose} aria-label="Close" title="Close" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft className="h-5 w-5 md:hidden" /><X className="hidden h-5 w-5 md:block" /></button>
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-bold leading-tight">{job.clientName}</p>
               <p className="truncate text-xs text-violet-100/80">Helping {job.mainArtist?.displayName} · {job.occasion ?? "Event"}</p>

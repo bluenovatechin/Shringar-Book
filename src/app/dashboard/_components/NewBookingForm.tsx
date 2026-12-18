@@ -41,11 +41,9 @@ export default function NewBookingForm({
     if (!b.ok || !b.data?.booking) return errMsg(b, "Could not create booking");
     const bookingId = b.data.booking.id;
 
-    // Same rule as the client's enquiry: the named events, else the occasion dates.
+    // One event per named event and date, the same as a client's enquiry.
     const venue = d.eventAddress || d.city || null;
-    const groups = d.events.length
-      ? d.events.map((ev) => ({ titlePrefix: ev.name, dates: [ev.date] }))
-      : [{ titlePrefix: d.occasion, dates: d.occasionDates }];
+    const groups = d.events.map((ev) => ({ titlePrefix: ev.name, dates: [ev.date] }));
     let failed = false;
     for (const g of groups) {
       const ev = await api("/api/events", "POST", { bookingId, ...g, venue });
@@ -60,9 +58,9 @@ export default function NewBookingForm({
   }
 
   return (
-    <div className="-mx-5 -mt-2 sm:-mt-5">
+    <div className="-mx-5 -mt-5">
       {/* Same header as the client's booking form */}
-      <div className="border-b-2 border-[#c8963e] bg-[#4a081c] px-5 py-4 sm:rounded-t-2xl">
+      <div className="border-b-2 border-[#c8963e] bg-[#4a081c] py-4 pl-5 pr-14">
         <h2 className="font-serif text-xl font-semibold tracking-tight text-white sm:text-2xl">
           {title ?? (client ? `New occasion for ${client.name}` : "New booking")}
         </h2>

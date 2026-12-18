@@ -3,10 +3,10 @@
 import { useRef, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { OCCASION_OPTIONS } from "@/lib/serviceCatalog";
-import { fieldCls, labelCls, Select } from "../dashboard/_lib/ui";
+import { fieldCls, labelCls, ReqStar, Select } from "../dashboard/_lib/ui";
 
 /**
- * The booking enquiry form: contact & place, occasion & dates, events (name +
+ * The booking enquiry form: contact & place, occasion, events (name +
  * date), bride/sider counts, services and notes.
  *
  * One form for both sides, so they always match:
@@ -23,17 +23,12 @@ export interface EnquiryData {
   eventAddress: string;
   /** The occasion, with "Other" replaced by what was typed. */
   occasion: string;
-  /** Dates picked under "Occasion dates", sorted. */
-  occasionDates: string[];
-  /** Events with a date, names filled in (falls back to the occasion). */
+  /** Events with a date, names filled in (falls back to the occasion). At least one. */
   events: { name: string; date: string }[];
   /** Readable summary of dates, events, people and services. */
   requirements: string;
   notes: string;
 }
-
-const dayLabel = (d: string) =>
-  new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 function Counter({ label, value, onChange, max }: { label: string; value: number; onChange: (v: number) => void; max: number }) {
   return (
@@ -76,7 +71,6 @@ export default function BookingEnquiryForm({
 }) {
   const [form, setForm] = useState({ clientName: "", clientPhone: "", clientEmail: "", occasion: OCCASION_OPTIONS[0], city: "", eventAddress: "", notes: "" });
   const [customOccasion, setCustomOccasion] = useState("");
-  const [occasionDates, setOccasionDates] = useState<string[]>([]);
   const [events, setEvents] = useState<{ name: string; date: string }[]>([{ name: "", date: "" }]);
   const [brideCount, setBrideCount] = useState(1);
   const [siderCount, setSiderCount] = useState(0);
@@ -94,7 +88,6 @@ export default function BookingEnquiryForm({
 
   function summary(): string {
     const lines: string[] = [];
-    if (occasionDates.length > 0) lines.push(`Occasion Dates (${occasionDates.length}): ${occasionDates.join(", ")}`);
     lines.push(`Events (${events.length}):`);
     events.forEach((ev, i) => lines.push(`  ${i + 1}. ${ev.name.trim() || `Event ${i + 1}`} — ${ev.date}`));
     const people: string[] = [];
@@ -108,7 +101,7 @@ export default function BookingEnquiryForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submittingRef.current || loading) return;
-    if (occasionDates.length === 0 && events.some((ev) => !ev.date)) { setError("Please select at least one occasion date."); return; }
+    if (events.some((ev) => !ev.date)) { setError("Please pick a date for each event."); return; }
     if (brideCount === 0 && siderCount === 0) { setError("Please select at least 1 Bride or Sider."); return; }
     submittingRef.current = true;
     setError("");
@@ -122,7 +115,6 @@ export default function BookingEnquiryForm({
         city: form.city.trim(),
         eventAddress: form.eventAddress.trim(),
         occasion,
-        occasionDates,
         events: events.filter((ev) => ev.date).map((ev) => ({ name: ev.name.trim() || occasion, date: ev.date })),
         requirements: summary(),
         notes: form.notes.trim(),
@@ -149,12 +141,12 @@ export default function BookingEnquiryForm({
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelCls} htmlFor="enq-name">Full Name *</label>
+              <label className={labelCls} htmlFor="enq-name">Full Name<ReqStar /></label>
               <input id="enq-name" type="text" autoComplete="name" required placeholder="Your name" value={form.clientName}
                 onChange={(e) => setField("clientName", e.target.value)} className={inputClass} />
             </div>
             <div>
-              <label className={labelCls} htmlFor="enq-phone">Mobile *</label>
+              <label className={labelCls} htmlFor="enq-phone">Mobile<ReqStar /></label>
               <input id="enq-phone" type="tel" inputMode="tel" autoComplete="tel" required placeholder="9876543210" value={form.clientPhone}
                 onChange={(e) => setField("clientPhone", e.target.value)} className={inputClass} />
             </div>
@@ -180,7 +172,7 @@ export default function BookingEnquiryForm({
         </div>
       </div>
 
-      {/* Occasion & Dates */}
+      {/* Occasion & its events */}
       <div className="space-y-4 border-t border-stone-100 pt-5">
         <div>
           <Select label="Occasion *" value={form.occasion} onChange={(e) => setField("occasion", e.target.value)}>
@@ -192,34 +184,9 @@ export default function BookingEnquiryForm({
           )}
         </div>
 
-        <div>
-          <label className={labelCls} htmlFor="enq-dates">
-            Occasion dates <span className="font-normal normal-case text-stone-400">(one or more) *</span>
-          </label>
-          <input id="enq-dates" type="date" value=""
-            onChange={(e) => {
-              const d = e.target.value;
-              if (!d) return;
-              setOccasionDates((prev) => (prev.includes(d) ? prev : [...prev, d].sort()));
-              touch();
-            }}
-            className={`${inputClass} sm:w-56`} />
-          {occasionDates.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {occasionDates.map((d) => (
-                <span key={d} className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-stone-800">
-                  {dayLabel(d)}
-                  <button type="button" aria-label={`Remove ${d}`} onClick={() => setOccasionDates((prev) => prev.filter((x) => x !== d))}
-                    className="text-stone-400 hover:text-red-600">×</button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
         <div className="space-y-2.5">
           <p className={labelCls}>
-            Events for this Occasion <span className="font-normal normal-case text-stone-400">(name &amp; date) *</span>
+            Events for this Occasion <span className="font-normal normal-case text-stone-400">(name &amp; date)</span><ReqStar />
           </p>
           {events.map((ev, idx) => (
             <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-center">

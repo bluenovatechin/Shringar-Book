@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft, Bell, Edit3, MapPin, MessageCircle, Phone, Plus, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, Bell, Edit3, MapPin, MessageCircle, Phone, Plus, Trash2, UserPlus, X } from "lucide-react";
 import { buildWhatsAppShareUrl } from "@/lib/whatsapp";
 import { pickCurrentBill } from "@/lib/bill";
 import { useBackToClose } from "@/lib/backStack";
@@ -62,6 +62,7 @@ export default function BookingSheet({
   const peopleCount = b.events.reduce((s, e) => s + (e._count?.serviceRecords ?? 0), 0);
   const bill = pickCurrentBill(b.invoices);
   const paid = bill?.amountPaid ?? 0;
+  const pending = bill ? Math.max(0, bill.grandTotal - paid) : 0;
   const myInvites = sentInvites.filter((i) => i.event.booking?.id === b.id);
   // One card per helper, their days listed underneath in date order.
   const helperGroups = [...myInvites.reduce((m, inv) => {
@@ -86,12 +87,14 @@ export default function BookingSheet({
   }
 
   async function saveDetails() {
+    setBusy(true);
     const r = await api("/api/bookings", "PATCH", {
       bookingId: b.id,
       clientName: details.clientName.trim(), clientPhone: details.clientPhone.trim(),
       occasion: details.occasion || null, city: details.city || null, eventAddress: details.eventAddress || null,
       requirements: details.requirements || null, notes: details.notes || null,
     });
+    setBusy(false);
     if (!r.ok) { showToast(errMsg(r, "Could not save")); return; }
     setEditingDetails(false);
     showToast("Saved");
@@ -100,7 +103,9 @@ export default function BookingSheet({
 
   async function addEvents() {
     if (!eventForm.title.trim() || eventForm.dates.length === 0) { showToast("Enter event name and pick a date"); return; }
+    setBusy(true);
     const r = await api<{ sameDay?: SameDayItem[] }>("/api/events", "POST", { bookingId: b.id, titlePrefix: eventForm.title, dates: eventForm.dates, venue: eventForm.venue || null });
+    setBusy(false);
     if (!r.ok) { showToast(errMsg(r, "Could not add event")); return; }
     setAddingEvent(false);
     setEventForm({ title: "", venue: "", dates: [] });
@@ -111,7 +116,9 @@ export default function BookingSheet({
 
   async function saveEvent() {
     if (!editingEvent) return;
+    setBusy(true);
     const r = await api<{ sameDay?: SameDayItem[] }>("/api/events", "PATCH", { eventId: editingEvent.id, title: editingEvent.title, eventDate: editingEvent.date, venue: editingEvent.venue || null });
+    setBusy(false);
     if (!r.ok) { showToast(errMsg(r, "Could not save event")); return; }
     setEditingEvent(null);
     if (r.data?.sameDay?.length) setSameDay({ items: r.data.sameDay, info: true });
@@ -120,7 +127,9 @@ export default function BookingSheet({
 
   async function deleteEvent(id: string, title: string) {
     if (!confirm(`Remove "${title}"? People added for it are removed too.`)) return;
+    setBusy(true);
     const r = await api("/api/events", "DELETE", { eventId: id });
+    setBusy(false);
     if (!r.ok) { showToast(errMsg(r, "Could not remove event")); return; }
     reload();
   }
@@ -186,7 +195,7 @@ export default function BookingSheet({
         {/* Header */}
         <div className="bg-[#6b0f2b] text-white pt-[env(safe-area-inset-top)]">
           <div className="flex items-center gap-2 px-2 py-2">
-            <button onClick={onClose} aria-label="Back" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft className="h-5 w-5" /></button>
+            <button onClick={onClose} aria-label="Close" title="Close" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10"><ArrowLeft className="h-5 w-5 md:hidden" /><X className="hidden h-5 w-5 md:block" /></button>
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-bold leading-tight">{b.clientName}</p>
               <p className="truncate text-xs text-amber-100/80">{[b.occasion, b.events[0] && fmtDay(b.events[0].eventDate)].filter(Boolean).join(" · ")}</p>
@@ -208,13 +217,25 @@ export default function BookingSheet({
               <StatusPanel status={b.status} busy={busy} eventsCount={b.events.length}
                 onChange={(to) => void changeStatus(to)} />
 
-              <div className="grid grid-cols-3 gap-2">
-                {[["People", String(peopleCount)], ["Bill", bill ? fmtMoney(bill.grandTotal) : "—"], ["Paid so far", fmtMoney(paid)]].map(([k, v]) => (
-                  <div key={k} className="rounded-2xl bg-white border border-stone-200 px-3 py-2.5">
-                    <p className="text-[11px] text-stone-500">{k}</p>
-                    <p className="text-base font-bold text-stone-900">{v}</p>
-                  </div>
-                ))}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-2xl bg-white border border-stone-200 px-3 py-2.5">
+                  <p className="text-[11px] text-stone-500">People</p>
+                  <p className="text-base font-bold text-stone-900">{peopleCount}</p>
+                </div>
+                <div className="rounded-2xl bg-white border border-stone-200 px-3 py-2.5">
+                  <p className="text-[11px] text-stone-500">Total Bill</p>
+                  <p className="text-base font-bold text-stone-900">{bill ? fmtMoney(bill.grandTotal) : "—"}</p>
+                </div>
+                <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 px-3 py-2.5">
+                  <p className="text-[11px] text-emerald-800">Received</p>
+                  <p className="text-base font-bold text-emerald-800">{fmtMoney(paid)}</p>
+                </div>
+                <button type="button" onClick={() => setSection("bill")} className="rounded-2xl bg-white border border-stone-200 px-3 py-2.5 text-left hover:border-[#6b0f2b]/40">
+                  <p className="text-[11px] text-stone-500">Pending</p>
+                  <p className={`text-base font-bold ${pending > 0 ? "text-[#6b0f2b]" : "text-emerald-700"}`}>
+                    {bill ? (pending === 0 && bill.grandTotal > 0 ? "Settled" : fmtMoney(pending)) : "—"}
+                  </p>
+                </button>
               </div>
 
               {/* Client & booking info */}
@@ -225,8 +246,8 @@ export default function BookingSheet({
                 </div>
                 {editingDetails ? (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Input label="Client name" value={details.clientName} onChange={(e) => setDetails((p) => ({ ...p, clientName: e.target.value }))} />
-                    <Input label="Phone" type="tel" inputMode="tel" value={details.clientPhone} onChange={(e) => setDetails((p) => ({ ...p, clientPhone: e.target.value }))} />
+                    <Input label="Client name" required value={details.clientName} onChange={(e) => setDetails((p) => ({ ...p, clientName: e.target.value }))} />
+                    <Input label="Phone" type="tel" inputMode="tel" required value={details.clientPhone} onChange={(e) => setDetails((p) => ({ ...p, clientPhone: e.target.value }))} />
                     <Input label="Occasion" value={details.occasion} onChange={(e) => setDetails((p) => ({ ...p, occasion: e.target.value }))} />
                     <Input label="City" value={details.city} onChange={(e) => setDetails((p) => ({ ...p, city: e.target.value }))} />
                     <Input label="Venue / address" value={details.eventAddress} onChange={(e) => setDetails((p) => ({ ...p, eventAddress: e.target.value }))} />
@@ -256,7 +277,7 @@ export default function BookingSheet({
                 </div>
                 {addingEvent && (
                   <div className="rounded-xl bg-amber-50/50 border border-amber-100 p-3 space-y-3 mb-3">
-                    <Input label="Event name" value={eventForm.title} onChange={(e) => setEventForm((p) => ({ ...p, title: e.target.value }))} placeholder="Haldi, Wedding, Reception…" />
+                    <Input label="Event name" required value={eventForm.title} onChange={(e) => setEventForm((p) => ({ ...p, title: e.target.value }))} placeholder="Haldi, Wedding, Reception…" />
                     <Input label="Venue" value={eventForm.venue} onChange={(e) => setEventForm((p) => ({ ...p, venue: e.target.value }))} />
                     <DatesPicker dates={eventForm.dates} onChange={(dates) => setEventForm((p) => ({ ...p, dates }))} />
                     <div className="grid grid-cols-2 gap-2">
@@ -333,7 +354,7 @@ export default function BookingSheet({
                 <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
                   <p className="text-sm font-bold text-stone-900">Invite a helper artist</p>
                   <HelperPicker label="Helper artist" required onChange={(username) => setHelperForm((p) => ({ ...p, username }))} />
-                  <Input label="Work" value={helperForm.work} onChange={(e) => setHelperForm((p) => ({ ...p, work: e.target.value }))} placeholder="e.g. Makeup for 4 siders" />
+                  <Input label="Work" required value={helperForm.work} onChange={(e) => setHelperForm((p) => ({ ...p, work: e.target.value }))} placeholder="e.g. Makeup for 4 siders" />
                   <Input label="Agreed pay ₹ (optional)" type="number" inputMode="numeric" min={0} value={helperForm.pay} onChange={(e) => setHelperForm((p) => ({ ...p, pay: e.target.value }))} />
                   {b.events.length > 1 && (
                     <div className="space-y-1.5">
@@ -405,7 +426,7 @@ export default function BookingSheet({
       {/* Same-day choice: the artist decides */}
       {sameDay && (
         <Modal onClose={() => setSameDay(null)}>
-          <p className="text-base font-bold text-stone-900">{sameDay.info ? "Other work on these days" : "You already have work on this day"}</p>
+          <p className="pr-12 text-base font-bold text-stone-900">{sameDay.info ? "Other work on these days" : "You already have work on this day"}</p>
           <p className="mt-1 mb-3 text-sm text-stone-500">{sameDay.info ? "Saved — just so you know." : "You can take more than one client on a day. It's your choice."}</p>
           <SameDayList items={sameDay.items} />
           <div className="mt-4 grid grid-cols-2 gap-2">

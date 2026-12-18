@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { getSession, type SessionInfo } from "./auth";
+import { syncArtistSubscription, type SubscriptionSummary } from "./subscription";
 
 export type ArtistSession = SessionInfo & { artistId: string; username: string };
 
@@ -42,6 +43,32 @@ export async function requireArtist(req: Request): Promise<Guard<ArtistSession>>
   const blocked = readOnlyBlock(req, session);
   if (blocked) return { ok: false, res: blocked };
   return { ok: true, session: session as ArtistSession };
+}
+
+/**
+ * Same as `requireArtist`, plus enforces active trial/subscription for CRM routes.
+ * Read-only admin support views bypass the paywall so admins can inspect accounts.
+ */
+export async function requireActiveArtist(
+  req: Request,
+): Promise<Guard<ArtistSession & { subscription: SubscriptionSummary }>> {
+  const auth = await requireArtist(req);
+  if (!auth.ok) return auth;
+  const sub = await syncArtistSubscription(auth.session.artistId);
+  if (!sub) return { ok: false, res: jsonError("Artist profile required", 403) };
+  if (sub.isBlocked && !auth.session.readOnly) {
+    return {
+      ok: false,
+      res: jsonError(
+        sub.status === "CLOSED"
+          ? sub.closedReason || "Your account access has been closed by admin. Contact support or renew your plan."
+          : "Your ShringarBook plan has ended. Renew your subscription to continue.",
+        402,
+        { subscriptionBlocked: true, subscription: sub },
+      ),
+    };
+  }
+  return { ok: true, session: { ...auth.session, subscription: sub } };
 }
 
 export async function requireAdmin(req: Request): Promise<Guard<SessionInfo>> {

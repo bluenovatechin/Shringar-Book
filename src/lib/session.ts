@@ -21,6 +21,8 @@ const APP_SLOT_KEY = "bma_installed_app_slot";
 const CHANNEL_NAME = "bma_tab_slots";
 const STALE_AFTER_MS = 8 * 24 * 60 * 60 * 1000; // a bit longer than the 7-day session
 export const UNAUTHORIZED_EVENT = "bma:unauthorized";
+/** Fired when the server answers 402: the artist's plan ended or was closed. */
+export const PLAN_BLOCKED_EVENT = "bma:plan-blocked";
 
 interface StoredToken {
   token: string;
@@ -187,7 +189,8 @@ export async function hasTabToken(): Promise<boolean> {
 /**
  * fetch() that sends this tab's login. Every authenticated call must use it.
  * On 401 the tab's token is dropped and UNAUTHORIZED_EVENT is fired so the
- * page can send the user to /login.
+ * page can send the user to /login. On 402 PLAN_BLOCKED_EVENT is fired so the
+ * dashboard can switch to the renewal page.
  */
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
   const slot = await getTabSlot();
@@ -203,6 +206,8 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (res.status === 401) {
     if (stored) localStorage.removeItem(storageKey(slot));
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  } else if (res.status === 402) {
+    window.dispatchEvent(new Event(PLAN_BLOCKED_EVENT));
   } else if (stored && Date.now() - stored.usedAt > 60 * 60 * 1000) {
     writeStored(slot, stored.token); // refresh "last used" at most hourly
   }

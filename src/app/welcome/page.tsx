@@ -13,6 +13,7 @@ import {
 } from "../dashboard/_lib/ui";
 import { useUsernameCheck } from "../dashboard/_lib/useUsernameCheck";
 import { WELCOME_LATER_KEY } from "../dashboard/_lib/onboarding";
+import { publicOrigin } from "@/lib/site";
 
 
 const STEPS = [
@@ -240,7 +241,7 @@ async function patchProfile(data: Record<string, unknown>): Promise<string | nul
 
 function YouStep({ profile, registerSave, onSaved }: StepProps & { profile: Profile; onSaved: () => Promise<unknown> }) {
   const [name, setName] = useState(profile.displayName);
-  const { value, setValue, check } = useUsernameCheck(profile.username, profile.username);
+  const { value, setValue, check, suggestions } = useUsernameCheck(profile.username, profile.username, { fullName: name });
   const changing = !!value && value !== profile.username;
 
   useStepSave(registerSave, async () => {
@@ -259,7 +260,7 @@ function YouStep({ profile, registerSave, onSaved }: StepProps & { profile: Prof
     return null;
   }, [name, value, changing, check, profile.displayName]);
 
-  const host = typeof window !== "undefined" ? window.location.host : "";
+  const host = publicOrigin().replace(/^https?:\/\//, "");
   const shown = value || profile.username;
   return (
     <Card className="space-y-5 p-4 sm:p-5">
@@ -278,6 +279,17 @@ function YouStep({ profile, registerSave, onSaved }: StepProps & { profile: Prof
           {check.state === "ok" && <span className="font-semibold text-emerald-700">✓ @{value} is available</span>}
           {check.state === "bad" && <span className="text-red-600">{check.reason}</span>}
         </p>
+        {suggestions.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <span className="text-[11px] font-medium text-stone-500">Try available:</span>
+            {suggestions.map((s) => (
+              <button key={s} type="button" onClick={() => setValue(s)}
+                className="rounded-full border border-[#c8963e]/40 bg-[#fdf8f3] px-2.5 py-1 text-xs font-semibold text-[#6b0f2b] hover:border-[#6b0f2b] hover:bg-[#6b0f2b]/10">
+                @{s}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="rounded-xl bg-stone-50 px-3.5 py-3">
         <p className={labelCls}>Your booking link</p>

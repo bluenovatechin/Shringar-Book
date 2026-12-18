@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { CATEGORY_MAX, cleanCategory } from "@/lib/serviceGroups";
 
 /** The group the artist files the service under. Blank = "General" (stored as null). */
@@ -23,7 +23,7 @@ const serviceSchema = z.object({
 });
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
 
   const services = await prisma.artistService.findMany({
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, serviceSchema);
@@ -59,7 +59,7 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const body = await parseBody(req, patchSchema);
   if (!body.ok) return body.res;
@@ -80,7 +80,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return jsonError("Missing service id", 400);

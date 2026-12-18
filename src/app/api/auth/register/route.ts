@@ -11,6 +11,7 @@ import { logServerError } from "@/lib/errorLog";
 import { accountPhoneSchema } from "@/lib/phone";
 import { usernameAvailability, usernameSchema } from "@/lib/username";
 import { getSiteSettings } from "@/lib/siteSettings";
+import { addDays, TRIAL_DAYS } from "@/lib/subscription";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
     if (!free.available) return jsonError(free.reason === "That username is taken" ? "Username is already taken" : free.reason, 409);
 
     const passwordHash = await bcrypt.hash(password, 10);
+    const now = new Date();
 
     let user;
     try {
@@ -59,6 +61,10 @@ export async function POST(req: Request) {
               city: city || null,
               // While approval is on, new artists stay hidden until an admin approves them.
               approval: settings.requireApproval ? "PENDING" : "APPROVED",
+              subscriptionPlan: "TRIAL_30",
+              subscriptionStatus: "TRIAL",
+              subscriptionStartAt: now,
+              subscriptionEndsAt: addDays(now, TRIAL_DAYS),
               bookingLinks: {
                 create: { token: crypto.randomBytes(8).toString("hex"), label: "Default Booking Link" },
               },

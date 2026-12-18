@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { currentUsername } from "@/lib/username";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { findSameDayCommitments } from "@/lib/conflicts";
 import { notifyArtist } from "@/lib/notify";
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
 
@@ -75,7 +75,7 @@ const inviteSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId, username } = auth.session;
   const body = await parseBody(req, z.union([respondSchema, withdrawSchema, cancelSchema, inviteSchema]));

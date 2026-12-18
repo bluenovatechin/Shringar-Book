@@ -29,7 +29,7 @@ function BookingFormContent() {
   const [submittedId, setSubmittedId] = useState<string | null>(null);
 
   async function send(d: EnquiryData): Promise<string | null> {
-    const primaryDates = d.occasionDates.length > 0 ? d.occasionDates : d.events.map((ev) => ev.date).sort();
+    const primaryDates = d.events.map((ev) => ev.date).sort();
     try {
       const res = await fetch("/api/enquiries", {
         method: "POST",

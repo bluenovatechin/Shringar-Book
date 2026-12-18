@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import AuthShell from "@/app/_components/AuthShell";
 import { useRouter } from "next/navigation";
-import { Sparkles, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { setTabToken } from "@/lib/session";
-import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
+import { fieldCls, labelCls, ReqStar } from "@/app/dashboard/_lib/ui";
+import { useUsernameCheck } from "@/app/dashboard/_lib/useUsernameCheck";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -20,6 +22,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const uname = useUsernameCheck("", "", { publicCheck: true, fullName: form.fullName });
   // The admin can close new sign-ups; say so before anyone fills in the form.
   const [signupsClosed, setSignupsClosed] = useState(false);
   useEffect(() => {
@@ -29,12 +32,20 @@ export default function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (uname.check.state === "checking") {
+      setError("Still checking username availability — please wait a second.");
+      return;
+    }
+    if (uname.check.state !== "ok") {
+      setError(uname.check.state === "bad" ? uname.check.reason : "Please choose an available username.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, username: uname.value }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token) {
@@ -51,15 +62,11 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
-        <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
-          <Sparkles className="h-5 w-5" />
-          <span>Shringar Book</span>
-        </Link>
-        <h1 className="mt-6 text-center text-2xl font-bold text-stone-900">Create Artist Account</h1>
+    <AuthShell variant="register">
+      <div className="w-full rounded-2xl border border-[#c8963e]/30 bg-white p-5 shadow-md sm:p-8">
+        <h1 className="text-center text-2xl font-bold text-stone-900">Create Artist Account</h1>
         <p className="mt-1 text-center text-sm text-stone-500">
-          Free forever for independent makeup artists
+          Start with a 30-day free trial · All features included
         </p>
 
         {signupsClosed && (
@@ -73,7 +80,7 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="f-full-name" className={labelCls}>Full Name</label>
+            <label htmlFor="f-full-name" className={labelCls}>Full Name<ReqStar /></label>
             <input
               id="f-full-name"
               type="text"
@@ -85,20 +92,68 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label htmlFor="f-unique-username" className={labelCls}>Unique Username</label>
-            <input
-              id="f-unique-username"
-              type="text"
-              required
-              value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })}
-              placeholder="priyamakeup"
-              className={`mt-1.5 ${fieldCls}`}
-            />
+            <label htmlFor="f-unique-username" className={labelCls}>Unique Username<ReqStar /></label>
+            <div className="relative mt-1.5">
+              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400">@</span>
+              <input
+                id="f-unique-username"
+                type="text"
+                required
+                maxLength={24}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="username"
+                value={uname.value}
+                onChange={(e) => {
+                  uname.setValue(e.target.value);
+                  setForm((f) => ({ ...f, username: e.target.value }));
+                }}
+                placeholder="nilam_beauty"
+                aria-invalid={uname.check.state === "bad"}
+                aria-describedby="reg-username-status"
+                className={`${fieldCls} pl-8 pr-9`}
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
+                {uname.check.state === "checking" && <Loader2 className="h-4 w-4 animate-spin text-stone-400" />}
+                {uname.check.state === "ok" && <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+                {uname.check.state === "bad" && <XCircle className="h-4 w-4 text-red-500" />}
+              </span>
+            </div>
+            <p id="reg-username-status" aria-live="polite" className="mt-1 min-h-4 text-xs">
+              {uname.check.state === "checking" && <span className="text-stone-500">Checking availability…</span>}
+              {uname.check.state === "ok" && <span className="font-semibold text-emerald-700">✓ @{uname.value} is available</span>}
+              {uname.check.state === "bad" && <span className="font-medium text-red-600">{uname.check.reason}</span>}
+              {uname.check.state === "idle" && (
+                <span className="text-stone-500">
+                  {uname.hadInvalidChars
+                    ? "Only lowercase letters, numbers, - and _ are allowed (no @ or spaces)."
+                    : "Lowercase letters, numbers, - and _ only. Used for your booking link."}
+                </span>
+              )}
+            </p>
+            {uname.suggestions.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-stone-500">Available suggestions:</span>
+                {uname.suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      uname.setValue(s);
+                      setForm((f) => ({ ...f, username: s }));
+                    }}
+                    className="rounded-full border border-[#c8963e]/40 bg-[#fdf8f3] px-2.5 py-1 text-xs font-semibold text-[#6b0f2b] transition hover:border-[#6b0f2b] hover:bg-[#6b0f2b]/10"
+                  >
+                    @{s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2 min-[400px]:gap-3">
             <div>
-              <label htmlFor="f-email" className={labelCls}>Email</label>
+              <label htmlFor="f-email" className={labelCls}>Email<ReqStar /></label>
               <input
               id="f-email"
                 type="email"
@@ -109,7 +164,7 @@ export default function RegisterPage() {
               />
             </div>
             <div>
-              <label htmlFor="f-mobile" className={labelCls}>Mobile</label>
+              <label htmlFor="f-mobile" className={labelCls}>Mobile<ReqStar /></label>
               <input
               id="f-mobile"
                 type="tel"
@@ -133,7 +188,7 @@ export default function RegisterPage() {
             />
           </div>
           <div>
-            <label htmlFor="f-password" className={labelCls}>Password</label>
+            <label htmlFor="f-password" className={labelCls}>Password<ReqStar /></label>
             <div className="relative mt-1.5">
               <input
               id="f-password"
@@ -159,7 +214,7 @@ export default function RegisterPage() {
             disabled={loading}
             className="w-full min-h-12 rounded-xl bg-[#6b0f2b] py-2.5 text-base font-semibold text-white transition hover:bg-[#4a081c] disabled:opacity-50"
           >
-            {loading ? "Creating account..." : "Create free account"}
+            {loading ? "Creating account..." : "Create account"}
           </button>
           <p className="text-center text-xs text-stone-500">
             By creating an account you agree to the <Link href="/terms" className="underline underline-offset-2">terms of use</Link> and <Link href="/privacy" className="underline underline-offset-2">privacy policy</Link>.
@@ -173,6 +228,6 @@ export default function RegisterPage() {
           </Link>
         </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }

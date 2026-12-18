@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { billTotals } from "@/lib/money";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { isOpenStatus } from "@/lib/bookingStatus";
 import { lockKey } from "@/lib/notify";
 
@@ -37,7 +37,7 @@ function itemRows(items: z.infer<typeof itemSchema>[]) {
 }
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const bookingId = new URL(req.url).searchParams.get("bookingId") || undefined;
@@ -64,7 +64,7 @@ const statusSchema = z.object({
 
 /** Creates a new version, or (with action UPDATE_STATUS) marks sent/accepted/rejected. */
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, z.union([statusSchema, createSchema]));
@@ -136,7 +136,7 @@ const editSchema = z.object({ quotationId: z.string().min(1), ...amounts });
 
 /** Edit a DRAFT quotation in place (sent quotations are revised by creating a new version). */
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, editSchema);

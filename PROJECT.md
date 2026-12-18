@@ -14,8 +14,9 @@
 | **Primary users** | Independent makeup artists (India) |
 | **Secondary users** | Clients / visitors (no account required) |
 | **Admin** | Super Admin (platform management) |
-| **Business model** | Free at launch; subscription monetization planned |
+| **Business model** | One plan with every feature: 30-day free trial, then Monthly / 3 Months / Yearly, paid by UPI and approved by an admin |
 | **Target market** | India (INR, Asia/Kolkata timezone) |
+| **Domain** | https://shringarbook.com (www and the production *.vercel.app redirect here) |
 | **Repo root** | `F:\BlueNova\Book My Artist` |
 
 ---
@@ -340,7 +341,17 @@ Client component. Fetches `GET /api/marketplace` on load. Shows hero search, art
 Server component with `export const instant = false`. Fetches artist + services + portfolio from DB. Groups services by the artist's own groups (`groupServices()`), in their chosen order, matching the dashboard Services tab. Shows "Available" pill per service (no prices shown publicly — enquiry required). Portfolio images in a 4-col grid.
 
 ### Public site
-`/` home (what it is, how it works, billing, FAQ), `/artists` marketplace search, `/help` step-by-step guides and all FAQs, `/privacy`, `/terms`, a site-wide 404. All share `_components/PublicChrome.tsx` (header, footer). FAQ text lives once in `_components/faq.ts` (home, help and FAQ data for search engines). Contact and legal name come from `NEXT_PUBLIC_SUPPORT_EMAIL` and `NEXT_PUBLIC_LEGAL_NAME` (`lib/site.ts`); `SITE.legalUpdated` must change whenever the privacy or terms text changes. `robots.ts` keeps `/dashboard`, `/admin`, `/api` out of search; `sitemap.ts` lists public pages.
+`/` home (what it is, how it works, billing, FAQ), `/artists` marketplace search, `/help` step-by-step guides and all FAQs, `/privacy`, `/terms`, a site-wide 404. All share `_components/PublicChrome.tsx` (header, footer). FAQ text lives once in `_components/faq.ts` (home, help and FAQ data for search engines). Contact and legal name come from `NEXT_PUBLIC_SUPPORT_EMAIL` and `NEXT_PUBLIC_LEGAL_NAME` (`lib/site.ts`); `SITE.legalUpdated` must change whenever the privacy or terms text changes. `robots.ts` keeps `/dashboard`, `/admin`, `/api` out of search (artist photos under `/api/photos/` stay crawlable) and blocks everything on preview/dev copies.
+
+### Search engines and AI answer engines (SEO / AEO / GEO)
+- **One address:** `lib/site.ts` → `SITE.url` is `NEXT_PUBLIC_APP_URL`, or `https://shringarbook.com` in any production build, so canonical links, the sitemap, emails and share links never say localhost. `publicOrigin()` is what shared links (booking form, login details) use. `IS_INDEXABLE` is true only for the production deployment; previews get `noindex` and a block-all robots.txt.
+- **Per-page metadata:** `lib/seo.ts` → `pageMeta({ title, description, path })` gives each public page its canonical link, Open Graph block (with the site image) and X card. Use it for every new public page.
+- **Share image:** `app/opengraph-image.tsx` and `app/twitter-image.tsx` (drawn in `lib/ogImage.tsx`). Artist profiles use their own photo.
+- **Structured data (schema.org):** `lib/structuredData.ts`. Home: Organization, WebSite, WebApplication (30-day trial offer), FAQPage. `/help`: FAQPage with every question + breadcrumbs. `/artists`: CollectionPage + breadcrumbs. `/artist/[username]`: LocalBusiness (city, state, areas served, services; never prices) + breadcrumbs. Only facts the page shows.
+- **Sitemap:** `app/sitemap.ts` lists the public pages and every artist the marketplace shows (`publicArtistWhere`), with photo and last change; cached for an hour.
+- **`/llms.txt`:** plain summary for AI assistants, built from `faq.ts`. The first two FAQs ("What is Shringar Book?", "How much does it cost?") are the answers engines quote most, so keep them accurate.
+- **Not indexed:** `/book/[username]` (noindex, follow: the profile is the page to rank), dashboard, admin, welcome, forgot/reset password.
+- **Wording rule:** the service is not "free". Say "30 days free" / "free trial"; never state a plan price publicly (prices are set in Admin → Settings).
 
 ### Addresses
 No `#` in app addresses: `/dashboard/calendar`, `/dashboard/clients`, `/dashboard/helpers`, `/admin/artists`, `/admin/settings` … One optional catch-all route per app (`dashboard/[[...section]]`, `admin/[[...tab]]`) renders `DashboardApp.tsx` / `AdminApp.tsx`; screens change with `history.pushState`, no reload. Mapping in `lib/appPaths.ts`. Old `#section` links are rewritten to the path. The only `#` left is the support-view key (`/admin/support#token=…`), on purpose: a hash never reaches servers or logs.
@@ -374,8 +385,14 @@ Stored in `.env.local` (never committed). Required variables:
 DATABASE_URL=          # Neon PostgreSQL connection string
 JWT_SECRET=            # At least 32 chars, used for session + reset tokens
 BREVO_API_KEY=         # For transactional email
-NEXT_PUBLIC_APP_URL=   # e.g. https://yourdomain.com (used in reset email links)
+NEXT_PUBLIC_APP_URL=   # https://shringarbook.com in Production (canonical links, sitemap, emails; turns on the *.vercel.app → domain redirect)
+CRON_SECRET=           # Long random string; Vercel sends it to the daily /api/cron/subscriptions job
+BREVO_SENDER_EMAIL=    # noreply@shringarbook.com (domain verified in Brevo)
+BREVO_SENDER_NAME=     # Shringar Book
+OWNER_EMAILS=          # Comma-separated owner admin emails
 ```
+
+Optional: `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_SOCIAL_LINKS` (comma-separated https links), `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`, `NEXT_PUBLIC_BING_SITE_VERIFICATION`, `DATABASE_URL_UNPOOLED`. See `.env.example`.
 
 ---
 
@@ -421,7 +438,7 @@ These are planned but not implemented. Build in this order:
 10. **Email notifications** — Brevo is configured for transactional email (registration, password reset) but booking/invitation notifications only write to the `Notification` DB table; no emails are sent for them
 
 ### Low priority / future
-11. Subscription plans + plan limits
+11. ~~Subscription plans~~ (built: trial, plans, admin approval, daily reminders)
 12. Online payment gateway (Razorpay / Cashfree)
 13. WhatsApp Business API (instead of wa.me link)
 14. Client login + booking history portal
@@ -485,7 +502,18 @@ These are planned but not implemented. Build in this order:
 - Database: Neon PostgreSQL serverless (connection pooling via `?pgbouncer=true` recommended for production)
 - After any schema change: run `npx prisma generate` then `npx prisma db push` (or migration in production)
 - Never use `--force-reset` on production — it drops all data
-- `NEXT_PUBLIC_APP_URL` must be set to the production domain for password reset emails to work
+- `NEXT_PUBLIC_APP_URL` must be `https://shringarbook.com` on Production (reset emails, canonical links, the vercel.app redirect)
+- Redirects (`next.config.ts`): `www.shringarbook.com` → `shringarbook.com` always; the production `*.vercel.app` address → domain only once `NEXT_PUBLIC_APP_URL` is the domain. `/api/*` is never redirected (cron).
+
+### Launch checklist (shringarbook.com)
+1. Vercel → Project → Settings → Domains: add `shringarbook.com` and `www.shringarbook.com`; at the registrar set the DNS records Vercel shows (A `76.76.21.21` for the apex, CNAME `cname.vercel-dns.com` for www, or switch nameservers to Vercel). Wait for "Valid Configuration" and the certificate.
+2. Vercel → Environment Variables (Production): `NEXT_PUBLIC_APP_URL=https://shringarbook.com`, `DATABASE_URL`, `JWT_SECRET`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `CRON_SECRET`, `OWNER_EMAILS`, `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_LEGAL_NAME`. Redeploy after changing them (`NEXT_PUBLIC_*` are baked in at build).
+3. Brevo → Senders, Domains: add `shringarbook.com`, put its SPF/DKIM/DMARC records in DNS, verify, then send a test password reset.
+4. Email for people: create `support@shringarbook.com` (Zoho Mail free plan, Google Workspace, or the registrar's forwarding) so the support address on the site works.
+5. Google Search Console: add a Domain property for `shringarbook.com` (DNS TXT), submit `https://shringarbook.com/sitemap.xml`, inspect `/`, `/artists`, `/help`. Bing Webmaster Tools: import from Search Console.
+6. Check: `https://shringarbook.com/robots.txt` allows crawling, `/sitemap.xml` lists artists, `/llms.txt` shows the domain, the Rich Results Test passes for `/` and one artist page, a shared link previews on WhatsApp.
+7. Google Business Profile (optional): only if there is a real business address or service area to list.
+- Daily job (`vercel.json` → `crons`): `/api/cron/subscriptions` runs at 03:30 UTC (9:00 AM IST). It sends the 5-day "plan ending" warning and the "plan ended" notice (in-app + email) and marks ended plans EXPIRED, even for artists who don't open the app. It refuses any call without `Authorization: Bearer <CRON_SECRET>`, so `CRON_SECRET` must be set in Vercel. Each notice is sent once per plan period (conditional updates), and the same check also runs when an artist opens the app.
 
 ---
 

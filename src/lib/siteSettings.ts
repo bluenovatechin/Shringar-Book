@@ -11,6 +11,13 @@ export interface SiteSettings {
   enquiriesPaused: boolean;
   /** Shown at the top of every artist's dashboard. Empty = none. */
   announcement: string;
+  /** Single subscription plan pricing (whole rupees). */
+  monthlyPrice: number;
+  quarterlyPrice: number;
+  yearlyPrice: number;
+  /** Platform UPI ID & instructions shown on the artist Subscription page. */
+  subscriptionUpiId: string;
+  subscriptionPayNote: string;
 }
 
 export const DEFAULT_SETTINGS: SiteSettings = {
@@ -18,6 +25,11 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   requireApproval: false,
   enquiriesPaused: false,
   announcement: "",
+  monthlyPrice: 299,
+  quarterlyPrice: 799,
+  yearlyPrice: 2999,
+  subscriptionUpiId: "",
+  subscriptionPayNote: "Pay via UPI or Bank Transfer and enter your Transaction / UTR ID below. Admin will review and activate your plan.",
 };
 
 const KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof SiteSettings)[];

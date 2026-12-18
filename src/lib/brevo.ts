@@ -45,7 +45,7 @@ export async function sendBrevoEmail({
       body: JSON.stringify({
         sender: {
           name: process.env.BREVO_SENDER_NAME || "Shringar Book",
-          email: process.env.BREVO_SENDER_EMAIL || "noreply@bookmyartist.in",
+          email: process.env.BREVO_SENDER_EMAIL || "noreply@shringarbook.com",
         },
         to: [{ email: toEmail, name: toName || toEmail }],
         subject,

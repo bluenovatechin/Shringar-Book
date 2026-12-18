@@ -6,12 +6,16 @@ export interface Faq { q: string; a: string }
 
 export const ARTIST_FAQ: Faq[] = [
   {
-    q: "Is it free?",
-    a: "Yes. Creating an artist account, sharing your booking form, keeping clients, inviting helpers and making bills cost nothing.",
+    q: "What is Shringar Book?",
+    a: "Shringar Book is a booking and business app for makeup and mehndi artists in India. Each artist gets a booking form link to share on WhatsApp or Instagram. Client enquiries arrive in one place, confirmed event days go into one calendar, helpers and side artists can be invited for big functions, and bills with the artist's UPI details are shared on WhatsApp. It also tracks payments, expenses and profit. It works in the browser on any phone and can be installed like an app.",
+  },
+  {
+    q: "How much does it cost?",
+    a: "New artist accounts get 30 days free with every feature, and no payment details are needed to start. After the trial, one plan includes everything: pay for 1 month, 3 months or 1 year by UPI or bank transfer. The current prices are shown on the Subscription page in your account before you pay. There are no automatic charges. Clients never pay anything to send an enquiry.",
   },
   {
     q: "What is my booking form link?",
-    a: "Every artist gets a link like /book/your-username. Send it to a client on WhatsApp or Instagram. They open it, fill in their name, occasion, dates, venue and the services they need, and the booking appears in your Clients screen. You find the link on your Home screen and under More.",
+    a: "Every artist gets a link like /book/your-username. Send it to a client on WhatsApp or Instagram. They open it, fill in their name, occasion, dates, venue and the services they need, and the booking appears in your Clients screen. You find the link on your Home screen and at the top of Settings.",
   },
   {
     q: "Do my clients need to create an account?",

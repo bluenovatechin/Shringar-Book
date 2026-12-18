@@ -16,8 +16,8 @@ const STOPS: Stop[] = [
   { target: "nav-calendar", title: "Calendar", text: "See your bookings by day, and block days you're not free." },
   { target: "nav-clients", title: "Clients", text: "Everyone who booked you, with their events, the people you made ready, and their bill." },
   { target: "nav-services", title: "Services", text: "Your services and prices. Clients see them on your booking page." },
-  { target: "nav-profile", title: "Profile", text: "Your photos, bio, username and password." },
-  { target: "nav-more", title: "More", text: "Services, bills, helpers and your profile are in here." },
+  { target: "nav-reports", title: "Reports", text: "Your profit, income, pending payments and expenses. Add an expense or record a payment from here." },
+  { target: "nav-more", title: "Settings", text: "Your profile, services, helpers, payment details, login, subscription and help." },
 ];
 
 const PAD = 6;

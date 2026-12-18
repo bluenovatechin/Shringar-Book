@@ -21,6 +21,32 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Thin, quiet scrollbars everywhere (popups, sheets, lists, menus) instead of the
+   thick grey default with arrow buttons. They darken a little on hover. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(42, 24, 29, 0.22) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgba(42, 24, 29, 0.22);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(42, 24, 29, 0.4);
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
+
 /* Scrollable rows (tabs, chips) without a visible scrollbar on phones */
 .no-scrollbar {
   scrollbar-width: none;
@@ -49,16 +75,30 @@ body {
   background: linear-gradient(135deg, #6b0f2b 0%, #4a081c 100%);
 }
 
-/* Clear keyboard focus on laptops/desktops (mouse and touch users don't see it) */
-:where(button, a, [tabindex]):focus-visible {
-  outline: 2px solid #6b0f2b;
+/* Keyboard focus ring (Tab key on laptops). It follows each element's own rounded
+   corners, and never shows for a mouse click or a finger tap. */
+:where(button, a, [role="button"]):focus-visible {
+  outline: 2px solid rgba(107, 15, 43, 0.55);
   outline-offset: 2px;
 }
+/* Popups and sheets take focus so the keyboard can reach them; they never need a ring. */
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+/* Phones and tablets: no focus ring at all (it would only appear after taps). */
+@media (hover: none) and (pointer: coarse) {
+  :focus-visible {
+    outline: none;
+  }
+}
 
-/* Clear pointer cursor, mobile tap highlight & tactile click feedback across the entire app */
+/* Pointer cursor & tactile click feedback across the entire app.
+   The phone's own tap highlight is turned off: it paints a square block over
+   rounded buttons and cards. The press feedback below replaces it. */
 :where(button, a[href], [role="button"], select, input[type="checkbox"], input[type="radio"]) {
   touch-action: manipulation;
-  -webkit-tap-highlight-color: rgba(107, 15, 43, 0.16);
+  -webkit-tap-highlight-color: transparent;
 }
 
 :where(button:not(:disabled), a[href], [role="button"]:not([aria-disabled="true"]), select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)) {

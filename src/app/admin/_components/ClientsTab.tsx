@@ -122,7 +122,7 @@ function EditClient({ client, ctx, onClose, onSaved }: { client: AdminClient; ct
 
   return (
     <Modal onClose={onClose} label={`Edit ${client.name}`}>
-      <p className="text-base font-bold text-stone-900">Edit client</p>
+      <p className="pr-12 text-base font-bold text-stone-900">Edit client</p>
       <p className="mb-4 mt-0.5 text-xs text-stone-500">Client of {client.artist.displayName} (@{client.artist.username})</p>
       <form onSubmit={save} className="space-y-3.5">
         <Input label="Client name *" required value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} />

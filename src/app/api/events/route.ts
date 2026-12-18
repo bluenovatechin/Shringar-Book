@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { dateOnlySchema, parseDateOnly } from "@/lib/dates";
 import { findSameDayCommitments } from "@/lib/conflicts";
+import { ensureBillQuietly } from "@/lib/invoices";
 import { notifyArtist } from "@/lib/notify";
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
 
@@ -34,7 +35,7 @@ const createSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, createSchema);
@@ -109,7 +110,7 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, patchSchema);
@@ -167,13 +168,14 @@ export async function PATCH(req: Request) {
       ? await findSameDayCommitments(artistId, [newDate], { excludeBookingId: event.booking.id })
       : [];
 
+  if (event.booking.status === "CONFIRMED") await ensureBillQuietly(event.booking.id);
   return NextResponse.json({ event: updated, sameDay });
 }
 
 const deleteSchema = z.object({ eventId: z.string().min(1) });
 
 export async function DELETE(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, deleteSchema);
@@ -186,6 +188,7 @@ export async function DELETE(req: Request) {
   if (!event) return jsonError("Event not found", 404);
 
   await prisma.event.delete({ where: { id: event.id } });
+  await ensureBillQuietly(event.bookingId);
   for (const inv of event.helperInvitations) {
     await notifyArtist(inv.helperId, "Event removed", `@${auth.session.username} removed "${event.title}" that you were helping with.`);
   }

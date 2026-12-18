@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, ExternalLink, UsersRound } from "lucide-react";
 import {
-  api, errMsg, fmtDay, todayKey, useSingleFlight, Badge, Btn, Card, Input,
+  api, errMsg, fmtDay, todayKey, useSingleFlight, Badge, Btn, Card, Input, Segmented,
   type AvailBlock, type CalEvent,
 } from "../_lib/ui";
 
@@ -33,6 +33,7 @@ export default function CalendarTab({
     const t = setTimeout(() => panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 150);
     return () => clearTimeout(t);
   }, [startOnToday]);
+  const [view, setView] = useState<"month" | "agenda">("month");
   const [reason, setReason] = useState("");
   const { isBusy, runOnce } = useSingleFlight();
 
@@ -49,11 +50,13 @@ export default function CalendarTab({
   const blocksOn = (key: string) => calBlocks.filter((b) => b.blockDate.startsWith(key));
 
   async function block(key: string) {
-    const r = await api("/api/availability", "POST", { blockDate: key, reason: reason || null });
-    if (!r.ok) { showToast(errMsg(r, "Could not block day")); return; }
-    setReason("");
-    showToast("Day marked unavailable");
-    reload();
+    await runOnce(`block:${key}`, async () => {
+      const r = await api("/api/availability", "POST", { blockDate: key, reason: reason || null });
+      if (!r.ok) { showToast(errMsg(r, "Could not block day")); return; }
+      setReason("");
+      showToast("Day marked unavailable");
+      reload();
+    });
   }
   async function unblock(id: string) {
     await runOnce(`unblock:${id}`, async () => {
@@ -70,14 +73,37 @@ export default function CalendarTab({
   return (
     <div className="space-y-4">
       {/* Month switcher — full width on phones */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button aria-label="Previous month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month - 1, 1)); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white hover:bg-stone-50"><ChevronLeft className="h-5 w-5" /></button>
         <p className="min-w-0 flex-1 truncate text-center text-base font-bold text-stone-900 md:flex-none md:text-left md:text-lg">{monthName}</p>
         <button aria-label="Next month" onClick={() => { setSelected(null); setCalMonth(new Date(year, month + 1, 1)); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white hover:bg-stone-50"><ChevronRight className="h-5 w-5" /></button>
         <button onClick={() => { const n = new Date(); setSelected(todayStr); setCalMonth(new Date(n.getFullYear(), n.getMonth(), 1)); }}
           className="h-11 shrink-0 rounded-full border border-stone-200 bg-white px-4 text-sm font-semibold text-[#6b0f2b] hover:bg-stone-50 md:ml-auto">Today</button>
+        <Segmented value={view} onChange={setView} options={[{ key: "month", label: "Month" }, { key: "agenda", label: "Agenda", count: calEvents.length }]} />
       </div>
 
+      {view === "agenda" ? (
+        <Card className="divide-y divide-stone-100 overflow-hidden">
+          {calEvents.length === 0 ? (
+            <p className="p-8 text-center text-sm text-stone-500">No events in {monthName}.</p>
+          ) : (
+            calEvents.map((e) => (
+              <div key={e.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-stone-900">{e.booking.clientName}</p>
+                    {e.role === "HELPER" ? <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Helping</span> : <Badge status={e.booking.status} />}
+                  </div>
+                  <p className="mt-0.5 text-xs text-stone-500">{fmtDay(e.eventDate)} · {e.title}{e.venue ? ` · ${e.venue}` : ""}</p>
+                </div>
+                {e.role === "MAIN" && (
+                  <Btn size="sm" variant="ghost" onClick={() => openBooking(e.booking.id)}>Open</Btn>
+                )}
+              </div>
+            ))
+          )}
+        </Card>
+      ) : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="p-2 sm:p-4">
           <div className="grid grid-cols-7 mb-1">
@@ -158,7 +184,9 @@ export default function CalendarTab({
               {selBlocks.length === 0 && (
                 <div className="space-y-2 pt-2 border-t border-stone-100">
                   <Input placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
-                  <Btn variant="ghost" className="w-full" onClick={() => block(selected)}><Ban className="h-3.5 w-3.5" />Mark day unavailable</Btn>
+                  <Btn variant="ghost" className="w-full" disabled={isBusy(`block:${selected}`)} onClick={() => block(selected)}>
+                    <Ban className="h-3.5 w-3.5" />{isBusy(`block:${selected}`) ? "Blocking…" : "Mark day unavailable"}
+                  </Btn>
                   <p className="text-[11px] text-stone-400">Clients can&apos;t send enquiries for unavailable days.</p>
                 </div>
               )}
@@ -167,6 +195,7 @@ export default function CalendarTab({
         </Card>
         </div>
       </div>
+      )}
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-stone-600 sm:flex sm:flex-wrap">
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-emerald-200" />Confirmed</span>

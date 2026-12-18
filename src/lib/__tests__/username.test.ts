@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mentionPattern, usernameSchema } from "../username";
+import { buildUsernameCandidates, mentionPattern, usernameSchema } from "../username";
 
 describe("usernameSchema", () => {
   it("lowercases and trims", () => {
@@ -12,6 +12,21 @@ describe("usernameSchema", () => {
   });
   it("accepts normal names", () => {
     for (const ok of ["priya", "mua-riya", "glam_by_n", "a1b"]) expect(usernameSchema.parse(ok)).toBe(ok);
+  });
+});
+
+describe("buildUsernameCandidates", () => {
+  it("generates valid Instagram-style handles from full name and typed input", () => {
+    const list = buildUsernameCandidates("xyz@1912", "Nilam beauty Parler");
+    expect(list).toContain("xyz1912");
+    expect(list).toContain("nilam_beauty");
+    expect(list.every((u) => usernameSchema.safeParse(u).success)).toBe(true);
+  });
+
+  it("never suggests the exact typed handle or reserved names", () => {
+    const list = buildUsernameCandidates("admin", "Admin Studio");
+    expect(list).not.toContain("admin");
+    expect(list.length).toBeGreaterThan(0);
   });
 });
 

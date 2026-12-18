@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Eye, History, KeyRound, RotateCcw, Trash2, ExternalLink } from "lucide-react";
 import {
-  api, errMsg, fmt, fmtDay, fmtMoney, Btn, Input, Modal, Segmented, Select, Switch, Textarea,
+  api, errMsg, fmt, fmtDay, fmtMoney, Badge, Btn, Input, Modal, Segmented, Select, Switch, Textarea, type SubscriptionInfo,
 } from "../../dashboard/_lib/ui";
 import type { AdminCtx } from "../_lib/admin";
 
@@ -15,6 +15,7 @@ interface Detail {
     id: string; username: string; displayName: string; bio: string | null; city: string | null;
     isPublished: boolean; showPhonePublic: boolean; acceptingEnquiries: boolean; canInviteHelpers: boolean; canBeHelper: boolean;
     featured: boolean; approval: Approval; adminNote: string | null; onboardedAt: string | null; tourDoneAt: string | null;
+    subscription?: SubscriptionInfo;
     usernameAliases: { username: string }[];
     services: { id: string; name: string; category: string | null; price: number; pricingUnit: string; isActive: boolean }[];
     photos: { id: string; url: string; caption: string | null; isMain: boolean }[];
@@ -209,6 +210,55 @@ export default function ManageArtistSheet({
 
           {section === "controls" && (
             <div className="space-y-5">
+              {p.subscription && (
+                <section className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">Subscription &amp; Countdown</h3>
+                      <p className="mt-0.5 text-sm font-bold text-stone-900">
+                        {p.subscription.planLabel} ·{" "}
+                        <span className={p.subscription.isBlocked ? "text-red-600" : p.subscription.isExpiringSoon ? "text-amber-700" : "text-emerald-700"}>
+                          {p.subscription.isBlocked ? "0 days left" : `${p.subscription.daysLeft} days left`}
+                        </span>
+                      </p>
+                      <p className="text-xs text-stone-500">Expires {fmt(p.subscription.endsAt)}</p>
+                    </div>
+                    <Badge status={p.subscription.status} />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Btn size="sm" variant="ghost" disabled={busy === "sub"} onClick={async () => {
+                      setBusy("sub");
+                      const r = await api("/api/admin/subscriptions", "POST", { action: "GRANT_PLAN", artistId: p.id, plan: "MONTHLY" });
+                      setBusy("");
+                      if (!r.ok) showToast(errMsg(r, "Failed")); else { showToast("Activated Monthly (+30 days)"); onChanged(); void load(); }
+                    }}>+30 Days (Monthly)</Btn>
+                    <Btn size="sm" variant="ghost" disabled={busy === "sub"} onClick={async () => {
+                      setBusy("sub");
+                      const r = await api("/api/admin/subscriptions", "POST", { action: "GRANT_PLAN", artistId: p.id, plan: "QUARTERLY_3M" });
+                      setBusy("");
+                      if (!r.ok) showToast(errMsg(r, "Failed")); else { showToast("Activated 3 Months (+90 days)"); onChanged(); void load(); }
+                    }}>+90 Days (3 Months)</Btn>
+                    {p.subscription.status === "CLOSED" ? (
+                      <Btn size="sm" variant="ghost" disabled={busy === "sub"} onClick={async () => {
+                        setBusy("sub");
+                        const r = await api("/api/admin/subscriptions", "POST", { action: "REOPEN_ACCESS", artistId: p.id });
+                        setBusy("");
+                        if (!r.ok) showToast(errMsg(r, "Failed")); else { showToast("Access reopened"); onChanged(); void load(); }
+                      }}>Reopen Access</Btn>
+                    ) : (
+                      <Btn size="sm" variant="danger" disabled={busy === "sub"} onClick={async () => {
+                        const reason = window.prompt("Optional reason shown to artist:", "Subscription due — please renew");
+                        if (reason === null) return;
+                        setBusy("sub");
+                        const r = await api("/api/admin/subscriptions", "POST", { action: "CLOSE_ACCESS", artistId: p.id, reason: reason.trim() || null });
+                        setBusy("");
+                        if (!r.ok) showToast(errMsg(r, "Failed")); else { showToast("Access closed"); onChanged(); void load(); }
+                      }}>Close Access</Btn>
+                    )}
+                  </div>
+                </section>
+              )}
+
               <section className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">Approval</h3>
                 <Select aria-label="Approval" value={p.approval} disabled={busy === "approval"} onChange={(e) => void setApproval(e.target.value as Approval)}>

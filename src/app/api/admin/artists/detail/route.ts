@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { jsonError, requireAdmin } from "@/lib/api";
 import { photoUrl } from "@/lib/photos";
+import { buildSubscriptionSummary } from "@/lib/subscription";
 
 /** Everything the admin "Manage artist" screen shows for one artist (?userId=). */
 export async function GET(req: Request) {
@@ -19,6 +20,7 @@ export async function GET(req: Request) {
           id: true, username: true, displayName: true, bio: true, city: true, profileImage: true,
           isPublished: true, showPhonePublic: true, acceptingEnquiries: true, canInviteHelpers: true, canBeHelper: true,
           featured: true, approval: true, adminNote: true, onboardedAt: true, tourDoneAt: true,
+          subscriptionPlan: true, subscriptionStatus: true, subscriptionStartAt: true, subscriptionEndsAt: true, subscriptionClosedReason: true,
           usernameAliases: { orderBy: { createdAt: "desc" }, select: { username: true } },
           services: {
             orderBy: [{ category: "asc" }, { name: "asc" }],
@@ -47,6 +49,7 @@ export async function GET(req: Request) {
     profile: p
       ? {
           ...p,
+          subscription: buildSubscriptionSummary(p),
           portfolioImages: undefined,
           photos: p.portfolioImages.map((img) => {
             // Uploaded photos are served from /api/photos/<id>; older ones keep their own URL.

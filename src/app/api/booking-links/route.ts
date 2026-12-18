@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
 
   const links = await prisma.bookingLink.findMany({
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
 const createSchema = z.object({ label: z.string().trim().max(100).optional() });
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const body = await parseBody(req, createSchema);
   if (!body.ok) return body.res;
@@ -41,7 +41,7 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const body = await parseBody(req, patchSchema);
   if (!body.ok) return body.res;

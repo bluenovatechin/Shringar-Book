@@ -8,6 +8,7 @@ import { jsonError, parseBody, requireAdmin } from "@/lib/api";
 import { csvResponse, diffFields, logAdminAction, readPaging, toCsv } from "@/lib/audit";
 import { notifyArtist } from "@/lib/notify";
 import { changeUsername, UsernameChangeError } from "@/lib/usernameChange";
+import { buildSubscriptionSummary } from "@/lib/subscription";
 
 /** Real logins only: support views opened by an admin are not the artist's devices. */
 const ownLogins = { impersonatedBy: null } satisfies Prisma.SessionWhereInput;
@@ -60,12 +61,18 @@ export async function GET(req: Request) {
       _count: { select: { sessions: { where: { ...ownLogins, revokedAt: null, expiresAt: { gt: now } } } } },
       artistProfile: {
         select: {
+          id: true,
           username: true,
           city: true,
           isPublished: true,
           acceptingEnquiries: true,
           featured: true,
           approval: true,
+          subscriptionPlan: true,
+          subscriptionStatus: true,
+          subscriptionStartAt: true,
+          subscriptionEndsAt: true,
+          subscriptionClosedReason: true,
           _count: { select: { bookings: true, clients: true } },
         },
       },
@@ -75,8 +82,14 @@ export async function GET(req: Request) {
     take: asCsv ? 5000 : pageSize,
   });
 
-  const artists = rows.map(({ sessions, _count, ...a }) => ({
+  const artists = rows.map(({ sessions, _count, artistProfile, ...a }) => ({
     ...a,
+    artistProfile: artistProfile
+      ? {
+          ...artistProfile,
+          subscription: buildSubscriptionSummary(artistProfile, now),
+        }
+      : null,
     lastLoginAt: sessions[0]?.createdAt ?? null,
     activeDevices: _count.sessions,
   }));

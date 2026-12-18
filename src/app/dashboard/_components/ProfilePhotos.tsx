@@ -193,7 +193,7 @@ export default function ProfilePhotos({ showToast, onChanged }: { showToast: (m:
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <p className="text-sm font-bold text-stone-900">Crop &amp; Position Logo</p>
-              <button type="button" onClick={() => setCropSrc(null)} className="rounded-full p-1 text-stone-400 hover:bg-stone-100">
+              <button type="button" onClick={() => setCropSrc(null)} aria-label="Close without saving" className="-mr-2 flex h-10 w-10 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-900">
                 <X className="h-4 w-4" />
               </button>
             </div>

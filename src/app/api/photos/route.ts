@@ -2,12 +2,12 @@ import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { jsonError, parseBody, requireArtist } from "@/lib/api";
+import { jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS, photoUrl, sniffImageType } from "@/lib/photos";
 
 /** The artist's own profile photos (max 3). The main one is also the profile picture. */
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const [photos, profile] = await Promise.all([
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
 
 /** Upload one photo (multipart field "file"). */
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
 
@@ -72,7 +72,7 @@ const patchSchema = z.object({ photoId: z.string().min(1), action: z.literal("MA
 
 /** Make a photo the main (profile) picture. */
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const body = await parseBody(req, patchSchema);
   if (!body.ok) return body.res;
@@ -85,7 +85,7 @@ export async function PATCH(req: Request) {
 const deleteSchema = z.object({ photoId: z.string().min(1) });
 
 export async function DELETE(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, deleteSchema);

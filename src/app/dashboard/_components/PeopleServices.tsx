@@ -125,8 +125,14 @@ export default function PeopleServices({ bookingId, services, myArtistId, showTo
   async function approveAllPending() {
     await runOnce("approve-all", async () => {
       const pending = records.filter((r) => r.approvalStatus === "PENDING");
-      for (const rec of pending) await api("/api/service-records", "PATCH", { recordId: rec.id, action: "APPROVE" });
-      showToast(`Approved ${pending.length}`);
+      let ok = 0;
+      let failed = 0;
+      for (const rec of pending) {
+        const r = await api("/api/service-records", "PATCH", { recordId: rec.id, action: "APPROVE" });
+        if (r.ok) ok++; else failed++;
+      }
+      if (failed > 0) showToast(`Approved ${ok}, ${failed} failed`);
+      else showToast(`Approved ${ok}`);
       load();
     });
   }

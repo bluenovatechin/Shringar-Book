@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { parseBody, requireArtist } from "@/lib/api";
+import { parseBody, requireActiveArtist } from "@/lib/api";
 
 const optText = (max: number) => z.string().trim().max(max).optional().nullable();
 
@@ -20,7 +20,7 @@ const profileSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const body = await parseBody(req, profileSchema);
   if (!body.ok) return body.res;

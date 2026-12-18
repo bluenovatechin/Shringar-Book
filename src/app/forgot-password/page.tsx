@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
-import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
+import AuthShell from "@/app/_components/AuthShell";
+import { fieldCls, labelCls, ReqStar } from "@/app/dashboard/_lib/ui";
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -20,7 +20,7 @@ export default function ForgotPasswordPage() {
       const res = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ identifier: identifier.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -36,15 +36,11 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
-        <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
-          <Sparkles className="h-5 w-5 text-[#c8963e]" />
-          <span>Shringar Book</span>
-        </Link>
-        <h1 className="mt-6 text-center text-2xl font-bold text-stone-900">Forgot Password</h1>
+    <AuthShell variant="recover">
+      <div className="w-full rounded-2xl border border-[#c8963e]/30 bg-white p-5 shadow-md sm:p-8">
+        <h1 className="text-center text-2xl font-bold text-stone-900">Forgot Password or Username</h1>
         <p className="mt-1 text-center text-sm text-stone-500">
-          Enter your registered email to receive a password reset link.
+          Enter your email, mobile number, or username. We&apos;ll send your username reminder and password reset link to your registered email.
         </p>
 
         {error && <div className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -54,14 +50,15 @@ export default function ForgotPasswordPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="f-email-address" className={labelCls}>Email Address</label>
+            <label htmlFor="f-recovery-id" className={labelCls}>Email, Mobile Number, or Username<ReqStar /></label>
             <input
-              id="f-email-address"
-              type="email"
+              id="f-recovery-id"
+              type="text"
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              autoCapitalize="none"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="you@example.com, 9876543210, or @username"
               className={`mt-1.5 ${fieldCls}`}
             />
           </div>
@@ -81,6 +78,6 @@ export default function ForgotPasswordPage() {
           </Link>
         </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }

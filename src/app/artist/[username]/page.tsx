@@ -5,26 +5,39 @@ import { MapPin, Sparkles, Calendar, Clock, Star } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { groupServices } from "@/lib/serviceGroups";
 import { currentUsername } from "@/lib/username";
+import { publicArtistWhere } from "@/lib/artistAccess";
+import { SITE, absUrl } from "@/lib/site";
+import { breadcrumbs, graph } from "@/lib/structuredData";
+import { OG_ALT, OG_SIZE } from "@/lib/ogImage";
 
 export const instant = false;
 
 /** Tab title and link preview: the artist's name, city and a line from their bio. */
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;
-  const a = await prisma.artistProfile.findUnique({
-    where: { username: username.toLowerCase() },
-    select: { displayName: true, username: true, city: true, bio: true, profileImage: true, isPublished: true },
+  const a = await prisma.artistProfile.findFirst({
+    where: { username: username.toLowerCase(), ...publicArtistWhere },
+    select: { displayName: true, username: true, city: true, state: true, bio: true, profileImage: true },
   });
-  if (!a?.isPublished) return { title: "Artist", robots: { index: false } };
-  const title = a.city ? `${a.displayName}, ${a.city}` : a.displayName;
-  const description = (a.bio?.trim() || `See ${a.displayName}'s services and photos, and send your event dates.`).slice(0, 160);
+  // Same rule as the page: hidden artists never appear in search results.
+  if (!a) return { title: "Artist", robots: { index: false, follow: true } };
+  const place = [a.city, a.state].filter(Boolean).join(", ");
+  const title = place ? `${a.displayName}, artist in ${place}` : a.displayName;
+  const description = (a.bio?.trim() || `See ${a.displayName}'s services and photos${place ? ` in ${place}` : ""}, and send your event dates. No account needed.`).replace(/\s+/g, " ").slice(0, 160);
+  const url = `/artist/${a.username}`;
   return {
     title,
     description,
-    alternates: { canonical: `/artist/${a.username}` },
-    openGraph: { title, description, ...(a.profileImage ? { images: [a.profileImage] } : {}) },
+    alternates: { canonical: url },
+    openGraph: {
+      type: "profile", siteName: SITE.name, locale: "en_IN", url, title, description,
+      // Their own photo, or the site's picture when they haven't added one.
+      images: [a.profileImage ? { url: a.profileImage, alt: a.displayName } : { url: "/opengraph-image", ...OG_SIZE, alt: OG_ALT }],
+    },
+    twitter: { card: "summary_large_image", title, description, images: [a.profileImage ?? "/twitter-image"] },
   };
 }
+
 export default async function PublicArtistProfilePage({
   params,
 }: {
@@ -62,8 +75,35 @@ export default async function PublicArtistProfilePage({
   // The artist's own groups, in the order they chose.
   const serviceGroups = groupServices(artist.services, artist.serviceCategoryOrder);
 
+  const pageUrl = absUrl(`/artist/${artist.username}`);
+  const image = artist.profileImage ? (artist.profileImage.startsWith("http") ? artist.profileImage : absUrl(artist.profileImage)) : undefined;
+  const areas = (artist.serviceAreas ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  // Who this artist is, where they work and what they offer (prices stay private, as on the page).
+  const artistData = {
+    "@type": "LocalBusiness",
+    "@id": `${pageUrl}#artist`,
+    name: artist.displayName,
+    url: pageUrl,
+    ...(image ? { image } : {}),
+    ...(artist.bio?.trim() ? { description: artist.bio.trim().slice(0, 500) } : {}),
+    ...(artist.city || artist.state ? { address: { "@type": "PostalAddress", ...(artist.city ? { addressLocality: artist.city } : {}), ...(artist.state ? { addressRegion: artist.state } : {}), addressCountry: "IN" } } : {}),
+    ...(areas.length ? { areaServed: areas.map((name) => ({ "@type": "Place", name })) } : artist.city ? { areaServed: { "@type": "City", name: artist.city } } : {}),
+    ...(artist.services.length ? {
+      hasOfferCatalog: {
+        "@type": "OfferCatalog",
+        name: "Services",
+        itemListElement: artist.services.map((sv) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: sv.name } })),
+      },
+    } : {}),
+    potentialAction: { "@type": "ReserveAction", name: "Send a booking enquiry", target: absUrl(`/book/${artist.username}`) },
+  };
+
   return (
     <div className="min-h-screen bg-shringar-pattern text-[#2a181d]">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: graph(
+        artistData,
+        breadcrumbs([{ name: SITE.name, path: "/" }, { name: "Find an artist", path: "/artists" }, { name: artist.displayName, path: `/artist/${artist.username}` }]),
+      ) }} />
       {/* ── Header ──────────────────────────────────────────────── */}
       <header className="sticky top-0 z-30 border-b border-[#c8963e]/30 bg-[#6b0f2b]/95 backdrop-blur-md text-white shadow-sm">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { Menu, Sparkles, X } from "lucide-react";
 import { SITE } from "@/lib/site";
 
 const NAV = [
@@ -7,37 +7,51 @@ const NAV = [
   { href: "/help", label: "Help & FAQ" },
 ];
 
-/** Header for every public page (home, artists, help, legal). */
-export function SiteHeader() {
+/** Header for every public page (home, artists, help, legal, login and sign-up). */
+export function SiteHeader({ current }: { current?: "login" | "register" } = {}) {
+  const loginCls = `inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-amber-100 hover:bg-white/10 ${current === "login" ? "bg-white/15" : ""}`;
+  const joinCls = `inline-flex min-h-10 items-center whitespace-nowrap rounded-lg bg-[#c8963e] px-3.5 text-sm font-semibold text-[#2a181d] hover:bg-amber-400 ${current === "register" ? "ring-2 ring-amber-100/70" : ""}`;
   return (
     <header className="sticky top-0 z-30 border-b border-[#c8963e]/30 bg-[#6b0f2b] text-white">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-amber-100">
-          <Sparkles className="h-5 w-5 text-[#c8963e]" aria-hidden />
-          <span>{SITE.name}</span>
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 px-3 sm:h-16 sm:px-4">
+        <Link href="/" className="mr-auto flex min-w-0 items-center gap-2 text-base font-bold tracking-tight text-amber-100 sm:text-lg">
+          <Sparkles className="h-5 w-5 shrink-0 text-[#c8963e]" aria-hidden />
+          <span className="truncate">{SITE.name}</span>
         </Link>
-        <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
+
+        {/* Laptops: every link in the bar */}
+        <nav aria-label="Main" className="hidden items-center gap-2 md:flex">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="hidden rounded-lg px-3 py-2 text-sm font-medium text-amber-100 hover:bg-white/10 md:inline-flex">
+            <Link key={n.href} href={n.href} className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-amber-100 hover:bg-white/10">
               {n.label}
             </Link>
           ))}
-          <Link href="/login" className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-amber-100 hover:bg-white/10">
-            Log in
-          </Link>
-          <Link href="/register" className="inline-flex min-h-10 items-center rounded-lg bg-[#c8963e] px-3.5 text-sm font-semibold text-[#2a181d] hover:bg-amber-400">
-            Join free
-          </Link>
+          <Link href="/login" aria-current={current === "login" ? "page" : undefined} className={loginCls}>Log in</Link>
+          <Link href="/register" aria-current={current === "register" ? "page" : undefined} className={joinCls}>Start free</Link>
         </nav>
+
+        {/* Phones: one row. Start free stays in view; the rest is behind the menu button. */}
+        <Link href="/register" aria-current={current === "register" ? "page" : undefined} className={`${joinCls} md:hidden`}>Start free</Link>
+        <details className="group md:hidden">
+          <summary aria-label="Menu" className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-lg text-amber-100 hover:bg-white/10 [&::-webkit-details-marker]:hidden">
+            <Menu className="h-6 w-6 group-open:hidden" aria-hidden />
+            <X className="hidden h-6 w-6 group-open:block" aria-hidden />
+          </summary>
+          <nav aria-label="Main (mobile)" className="absolute inset-x-0 top-full border-b border-[#c8963e]/30 bg-[#5c0d25] px-3 pb-3 pt-1 shadow-lg">
+            <ul className="divide-y divide-white/10">
+              <li>
+                <Link href="/login" aria-current={current === "login" ? "page" : undefined}
+                  className="flex min-h-12 items-center text-[15px] font-semibold text-amber-100">Log in</Link>
+              </li>
+              {NAV.map((n) => (
+                <li key={n.href}>
+                  <Link href={n.href} className="flex min-h-12 items-center text-[15px] text-amber-100/90">{n.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </details>
       </div>
-      {/* Phones: the main links on their own row instead of a hidden menu. */}
-      <nav aria-label="Main (mobile)" className="flex gap-1 border-t border-white/10 px-2 py-1 md:hidden">
-        {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className="inline-flex min-h-10 items-center rounded-lg px-3 text-sm text-amber-100/90 hover:bg-white/10">
-            {n.label}
-          </Link>
-        ))}
-      </nav>
     </header>
   );
 }
@@ -45,7 +59,7 @@ export function SiteHeader() {
 /** Footer for every public page. */
 export function SiteFooter() {
   const groups: { title: string; links: { href: string; label: string }[] }[] = [
-    { title: "For artists", links: [{ href: "/register", label: "Create a free account" }, { href: "/login", label: "Log in" }, { href: "/help", label: "How to use it" }] },
+    { title: "For artists", links: [{ href: "/register", label: "Start a 30-day free trial" }, { href: "/login", label: "Log in" }, { href: "/help", label: "How to use it" }] },
     { title: "For clients", links: [{ href: "/artists", label: "Find an artist" }, { href: "/help", label: "How booking works" }] },
     { title: "About", links: [{ href: "/", label: "Home" }, { href: "/privacy", label: "Privacy policy" }, { href: "/terms", label: "Terms of use" }] },
   ];

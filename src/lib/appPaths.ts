@@ -4,18 +4,25 @@
  * links open the same screen because the [[...section]] route serves every one.
  */
 
-export const DASHBOARD_SECTIONS = ["home", "calendar", "clients", "more", "services", "collaborations", "profile", "errors"] as const;
+export const DASHBOARD_SECTIONS = [
+  "home", "calendar", "clients", "reports", "expenses", "subscription", "feedback",
+  "more", "services", "collaborations", "profile", "security", "payments", "errors",
+] as const;
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 const DASHBOARD_SLUG: Record<DashboardSection, string> = {
-  home: "", calendar: "calendar", clients: "clients", more: "more",
-  services: "services", collaborations: "helpers", profile: "profile", errors: "errors",
+  home: "", calendar: "calendar", clients: "clients", reports: "reports", expenses: "expenses",
+  subscription: "subscription", feedback: "feedback", more: "settings",
+  services: "services", collaborations: "helpers", profile: "profile", security: "security",
+  payments: "payment-details", errors: "errors",
 };
+/** Older addresses that still open the right screen (and are then rewritten to the new one). */
+const DASHBOARD_OLD_SLUGS: Record<string, DashboardSection> = { more: "more" };
 
-export const ADMIN_TABS = ["overview", "artists", "clients", "bookings", "activity", "errors", "settings", "account"] as const;
+export const ADMIN_TABS = ["overview", "artists", "subscriptions", "clients", "bookings", "feedback", "activity", "errors", "settings", "account"] as const;
 export type AdminTabKey = (typeof ADMIN_TABS)[number];
 const ADMIN_SLUG: Record<AdminTabKey, string> = {
-  overview: "", artists: "artists", clients: "clients", bookings: "bookings",
-  activity: "activity", errors: "errors", settings: "settings", account: "account",
+  overview: "", artists: "artists", subscriptions: "subscriptions", clients: "clients", bookings: "bookings",
+  feedback: "feedback", activity: "activity", errors: "errors", settings: "settings", account: "account",
 };
 
 export const dashboardPath = (s: DashboardSection) => (DASHBOARD_SLUG[s] ? `/dashboard/${DASHBOARD_SLUG[s]}` : "/dashboard");
@@ -32,6 +39,10 @@ export function dashboardSectionFromUrl(loc: { pathname: string; hash: string })
   const legacy = loc.hash.slice(1);
   if ((DASHBOARD_SECTIONS as readonly string[]).includes(legacy)) return { section: legacy as DashboardSection, known: false };
   const r = fromPath(loc.pathname, "/dashboard", DASHBOARD_SLUG, "home");
+  if (!r.known) {
+    const old = DASHBOARD_OLD_SLUGS[loc.pathname.replace(/\/+$/, "").replace(/^\/dashboard\/?/, "")];
+    if (old) return { section: old, known: false };
+  }
   return { section: r.key, known: r.known };
 }
 

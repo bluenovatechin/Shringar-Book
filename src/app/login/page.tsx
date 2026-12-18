@@ -2,10 +2,11 @@
 
 import { useRef, useState, Suspense } from "react";
 import Link from "next/link";
+import AuthShell from "@/app/_components/AuthShell";
 import { useRouter } from "next/navigation";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
 import { setTabToken } from "@/lib/session";
-import { fieldCls, labelCls } from "@/app/dashboard/_lib/ui";
+import { fieldCls, labelCls, ReqStar } from "@/app/dashboard/_lib/ui";
 
 function LoginForm() {
   const router = useRouter();
@@ -45,14 +46,9 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-shringar-pattern px-4">
-      <div className="w-full max-w-md rounded-2xl border border-[#c8963e]/30 bg-white/90 p-5 shadow-md backdrop-blur-md sm:p-8">
-        <Link href="/" className="flex items-center justify-center gap-2 text-xl font-bold text-[#6b0f2b]">
-          <Sparkles className="h-5 w-5" />
-          <span>Shringar Book</span>
-        </Link>
-
-        <h1 className="mt-6 text-center text-2xl font-bold text-stone-900">Artist Login</h1>
+    <AuthShell variant="login">
+      <div className="w-full rounded-2xl border border-[#c8963e]/30 bg-white p-5 shadow-md sm:p-8">
+        <h1 className="text-center text-2xl font-bold text-stone-900">Artist Login</h1>
         <p className="mt-1 text-center text-sm text-stone-500">
           Access your CRM, bookings, and calendar
         </p>
@@ -65,7 +61,7 @@ function LoginForm() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="f-email-or-mobile-number" className={labelCls}>Email or Mobile Number</label>
+            <label htmlFor="f-email-or-mobile-number" className={labelCls}>Email or Mobile Number<ReqStar /></label>
             <input
               id="f-email-or-mobile-number"
               type="text"
@@ -80,9 +76,9 @@ function LoginForm() {
           </div>
           <div>
             <div className="flex items-center justify-between">
-              <label htmlFor="f-password" className={labelCls}>Password</label>
+              <label htmlFor="f-password" className={labelCls}>Password<ReqStar /></label>
               <Link href="/forgot-password" className="text-xs font-medium text-[#6b0f2b] hover:underline">
-                Forgot password?
+                Forgot password / username?
               </Link>
             </div>
             <div className="relative mt-1.5">
@@ -115,13 +111,13 @@ function LoginForm() {
         </form>
 
         <p className="mt-5 text-center text-sm text-stone-600">
-          New to Book My Artist?{" "}
+          New to Shringar Book?{" "}
           <Link href="/register" className="font-semibold text-[#6b0f2b] hover:underline">
-            Create free account
+            Start free trial
           </Link>
         </p>
       </div>
-    </div>
+    </AuthShell>
   );
 }
 

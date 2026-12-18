@@ -58,6 +58,96 @@ export async function usernameAvailability(name: string, artistId: string | null
   return { available: true };
 }
 
+function sanitizePart(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^[_-]+|[_-]+$/g, "");
+}
+
+/**
+ * Generates clean, Instagram-style username candidates from what the user typed
+ * and/or their display/full name. Pure helper (filtered against the DB afterwards).
+ */
+export function buildUsernameCandidates(typed: string, fullName?: string): string[] {
+  const rawList: string[] = [];
+  const cleanTyped = sanitizePart(typed);
+  const compactTyped = typed.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  if (compactTyped.length >= USERNAME_MIN) rawList.push(compactTyped);
+  if (cleanTyped.length >= USERNAME_MIN) rawList.push(cleanTyped);
+
+  // Derive name-based handles (e.g. "Nilam beauty Parler" -> nilambeautyparler, nilam_beauty, nilam_mua)
+  const words = (fullName ?? "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+  if (words.length >= 2) {
+    rawList.push(words.join(""));
+    rawList.push(words.join("_"));
+    rawList.push(`${words[0]}_${words[1]}`);
+    rawList.push(`${words[0]}${words[1]}`);
+  }
+  const base =
+    (compactTyped.length >= USERNAME_MIN ? compactTyped : "") ||
+    (cleanTyped.length >= USERNAME_MIN ? cleanTyped : "") ||
+    (words.length >= 2 ? `${words[0]}_${words[1]}` : words[0] ?? "");
+
+  if (base) {
+    const stem = base.slice(0, USERNAME_MAX - 6);
+    for (const suffix of ["_mua", "_studio", "_art", "01", "_01", "11", "_in", "_1", "99", "24"]) {
+      rawList.push(`${stem}${suffix}`);
+    }
+    if (words[0] && words[0].length >= 3) {
+      rawList.push(`${words[0].slice(0, 14)}_mua`);
+      rawList.push(`${words[0].slice(0, 14)}_glam`);
+    }
+  }
+
+  const typedNorm = typed.trim().toLowerCase();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of rawList) {
+    const trimmed = item.slice(0, USERNAME_MAX).replace(/^[_-]+|[_-]+$/g, "");
+    if (!trimmed || trimmed === typedNorm || seen.has(trimmed)) continue;
+    if (!usernameSchema.safeParse(trimmed).success) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/** Returns up to `limit` guaranteed-available username suggestions in one batch DB lookup. */
+export async function suggestUsernames(
+  typed: string,
+  fullName?: string,
+  artistId: string | null = null,
+  limit = 4,
+  db: Db = prisma,
+): Promise<string[]> {
+  const candidates = buildUsernameCandidates(typed, fullName);
+  if (candidates.length === 0) return [];
+
+  const [takenLive, takenAlias] = await Promise.all([
+    db.artistProfile.findMany({ where: { username: { in: candidates } }, select: { username: true } }),
+    db.usernameAlias.findMany({
+      where: {
+        username: { in: candidates },
+        ...(artistId ? { artistId: { not: artistId } } : {}),
+      },
+      select: { username: true },
+    }),
+  ]);
+
+  const taken = new Set([
+    ...takenLive.map((r) => r.username),
+    ...takenAlias.map((r) => r.username),
+  ]);
+
+  return candidates.filter((c) => !taken.has(c)).slice(0, limit);
+}
+
 /** Rewrites "@old" mentions in stored notification text so past messages show the new name. */
 export function mentionPattern(oldUsername: string) {
   // Usernames are only [a-z0-9_-], none of which are special in a regex outside brackets.

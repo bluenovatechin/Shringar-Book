@@ -4,12 +4,12 @@ import { PublicPage } from "../_components/PublicChrome";
 import FaqList from "../_components/FaqList";
 import { ARTIST_FAQ, CLIENT_FAQ } from "../_components/faq";
 import { SITE } from "@/lib/site";
+import { breadcrumbs, faqPage, graph } from "@/lib/structuredData";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Help and guides",
-  description: `Step-by-step guides for ${SITE.name}: setting up, sharing your booking form, handling enquiries, helpers, bills and payments, and answers for clients.`,
-  alternates: { canonical: "/help" },
-};
+const title = "Help and guides";
+const description = `Step-by-step guides for ${SITE.name}: setting up, sharing your booking form, handling enquiries, helpers, bills and payments, and answers for clients.`;
+export const metadata: Metadata = { title, description, ...pageMeta({ title, description, path: "/help" }) };
 
 /** One guide: a title, a short purpose line, and numbered steps using the app's own words. */
 const ARTIST_GUIDES: { title: string; intro: string; steps: string[] }[] = [
@@ -17,7 +17,7 @@ const ARTIST_GUIDES: { title: string; intro: string; steps: string[] }[] = [
     title: "Set up your account",
     intro: "Takes a few minutes. You can skip any step and come back later.",
     steps: [
-      "Tap Join free and enter your name, mobile number, email and a username. Your username becomes your link, for example /book/your-username.",
+      "Tap Start free and enter your name, mobile number, email and a username. Your username becomes your link, for example /book/your-username.",
       "Follow the setup steps: Name & username, Logo & photos (a logo and up to 3 photos of your work), About you, Services with your prices, and Go live.",
       "Turn on your public profile in the last step if you want clients to find you under Find an artist. Your booking form link works either way.",
     ],
@@ -26,7 +26,7 @@ const ARTIST_GUIDES: { title: string; intro: string; steps: string[] }[] = [
     title: "Share your booking form link",
     intro: "The link clients use to send you their dates and needs.",
     steps: [
-      "On Home, find the card Your booking form link. The same link is under More.",
+      "On Home, find the card Your booking form link. The same link is at the top of Settings.",
       "Tap Send on WhatsApp, or Copy link and paste it into Instagram or any chat.",
       "When a client sends the form, you get a notification and an email, and the booking appears under Clients as an Enquiry.",
     ],
@@ -62,7 +62,7 @@ const ARTIST_GUIDES: { title: string; intro: string; steps: string[] }[] = [
     title: "Bring in a helper or side artist",
     intro: "For big functions where you need more hands.",
     steps: [
-      "Open the booking, go to Helpers, and search for the other artist by name or username. They need their own free account.",
+      "Open the booking, go to Helpers, and search for the other artist by name or username. They need their own Shringar Book account.",
       "Pick the event date, describe the work and the pay you agreed, and send the invitation.",
       "They accept or decline from their account. Once they accept, they add the people they made ready. You approve each entry, and your price for that service is used.",
       "If plans change, tap Remove on that date. You can invite them again later.",
@@ -72,7 +72,7 @@ const ARTIST_GUIDES: { title: string; intro: string; steps: string[] }[] = [
     title: "Send the bill and record payments",
     intro: "Every confirmed booking has one bill.",
     steps: [
-      "Add your UPI ID and bank details once in Profile, under Payments. They print on every bill.",
+      "Add your UPI ID and bank details once in Settings, under Payment details on bills. They print on every bill.",
       "Open the booking and go to Bill. Add travel, a discount, or an amount you agreed in conversation, with a short reason.",
       "When the client pays, tap Payment received and choose UPI, cash, bank or other, and who received it.",
       "Tap Send on WhatsApp, or Print to print or save as PDF. When everything is settled, tap Mark as final to lock the bill. Reopen it if you need to change something.",
@@ -106,7 +106,7 @@ const ARTIST_GUIDES: { title: string; intro: string; steps: string[] }[] = [
     title: "Your account and login",
     intro: "Keeping your account safe.",
     steps: [
-      "Change your password in Profile. Use one you don't use anywhere else.",
+      "Change your password in Settings, under Login & security. Use one you don't use anywhere else.",
       "Forgot it? On the login page tap Forgot password, and a reset link comes to your email.",
       "You can change your username 2 times in 14 days. Links with your old username keep working.",
       "Log out on shared phones and computers.",
@@ -124,6 +124,11 @@ const HELPER_GUIDE = [
 export default function HelpPage() {
   return (
     <PublicPage>
+      {/* Every question on this page, for search engines and AI answer engines. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: graph(
+        breadcrumbs([{ name: SITE.name, path: "/" }, { name: "Help and guides", path: "/help" }]),
+        faqPage([...ARTIST_FAQ, ...CLIENT_FAQ], "/help"),
+      ) }} />
       <div className="mx-auto max-w-3xl px-4 py-12">
         <h1 className="font-serif text-4xl font-semibold tracking-tight text-stone-900">Help and guides</h1>
         <p className="mt-3 text-base leading-relaxed text-stone-700">

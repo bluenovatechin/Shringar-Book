@@ -5,13 +5,13 @@ import { PublicPage } from "./_components/PublicChrome";
 import { ARTIST_FAQ, CLIENT_FAQ, type Faq } from "./_components/faq";
 import FaqList from "./_components/FaqList";
 import { SITE } from "@/lib/site";
+import { faqPage, graph, organization, webApplication, website } from "@/lib/structuredData";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: { absolute: `${SITE.name}: bookings, helpers and bills for makeup and mehndi artists` },
-  description:
-    "Free for makeup and mehndi artists: a booking form link for clients, every event date in one calendar, helpers for big functions, and bills on WhatsApp with your UPI details.",
-  alternates: { canonical: "/" },
-};
+const title = `${SITE.name}: bookings, helpers and bills for makeup and mehndi artists`;
+const description =
+  "For makeup and mehndi artists in India: a booking form link for clients, every event date in one calendar, helpers for big functions, and bills on WhatsApp with your UPI details. 30 days free.";
+export const metadata: Metadata = { title: { absolute: title }, description, ...pageMeta({ title, description, path: "/" }) };
 
 const host = (() => { try { return new URL(SITE.url).host; } catch { return "shringarbook.com"; } })();
 
@@ -25,16 +25,10 @@ const STEPS = [
 const QUESTIONS: Faq[] = [...ARTIST_FAQ.slice(0, 9), ...CLIENT_FAQ.slice(0, 2)];
 
 export default function HomePage() {
-  // Search engines can show these questions directly in results.
-  const faqData = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: QUESTIONS.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
-  };
-
   return (
     <PublicPage>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqData).replace(/</g, "\\u003c") }} />
+      {/* Who runs the site, what the app is, and the questions below: read by search engines and AI answer engines. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: graph(organization(), website(), webApplication(), faqPage(QUESTIONS, "/")) }} />
 
       {/* Who it's for and what it does */}
       <section className="border-b border-[#c8963e]/20 px-4 pb-14 pt-12 sm:pt-16">
@@ -50,13 +44,13 @@ export default function HomePage() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/register" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#6b0f2b] px-6 text-base font-semibold text-white hover:bg-[#4a081c]">
-                Create your free account <ArrowRight className="h-4 w-4" aria-hidden />
+                Start your 30-day free trial <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
               <Link href="/artists" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-stone-300 bg-white px-6 text-base font-semibold text-stone-800 hover:bg-stone-50">
                 I&apos;m looking for an artist
               </Link>
             </div>
-            <p className="mt-4 text-sm text-stone-500">Free to use. Works on any phone, no app store needed.</p>
+            <p className="mt-4 text-sm text-stone-500">30 days free, no payment details needed. Works on any phone, no app store needed.</p>
           </div>
 
           {/* What a client sees when they open the link (an example, drawn with the real form's fields). */}
@@ -184,7 +178,7 @@ export default function HomePage() {
             <p className="mt-2 max-w-lg text-sm text-amber-100/80">Create your account, add your services, and send your booking form link to the next client who asks for your dates.</p>
           </div>
           <Link href="/register" className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl bg-[#c8963e] px-6 font-semibold text-[#2a181d] hover:bg-amber-400">
-            Create your free account <ArrowRight className="h-4 w-4" aria-hidden />
+            Start your 30-day free trial <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
         </div>
       </section>

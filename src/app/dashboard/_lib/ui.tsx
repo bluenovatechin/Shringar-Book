@@ -2,9 +2,10 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Loader2, Search } from "lucide-react";
+import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
 import { authFetch } from "@/lib/session";
 import { useBackToClose } from "@/lib/backStack";
+import { publicOrigin } from "@/lib/site";
 
 // ─── Unsaved-changes guard ────────────────────────────────────────────────────
 // A form with typed-but-unsaved input registers itself here. Closing a sheet
@@ -71,8 +72,41 @@ export function useDialogFocus(ref: React.RefObject<HTMLElement | null>, onEscap
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type NavSection =
-  | "home" | "calendar" | "clients" | "more"
-  | "services" | "collaborations" | "profile" | "errors";
+  | "home" | "calendar" | "clients" | "reports" | "expenses" | "subscription" | "feedback"
+  | "more" | "services" | "collaborations" | "profile" | "security" | "payments" | "errors";
+
+export interface SubscriptionInfo {
+  plan: "TRIAL_30" | "MONTHLY" | "QUARTERLY_3M" | "YEARLY";
+  planLabel: string;
+  status: "TRIAL" | "ACTIVE" | "EXPIRED" | "CLOSED";
+  startAt: string;
+  endsAt: string;
+  daysLeft: number;
+  isExpiringSoon: boolean;
+  isBlocked: boolean;
+  closedReason: string | null;
+}
+
+export interface ExpenseItem {
+  id: string;
+  category: "TRAVEL" | "PRODUCTS_COSMETICS" | "STAFF_HELPER" | "HOTEL_ACCOMMODATION" | "OTHER";
+  amount: number;
+  expenseDate: string;
+  description: string | null;
+  createdAt: string;
+  /** The client booking this cost was for (own client, or one the artist helped on). */
+  bookingId?: string | null;
+  booking?: { id: string; clientName: string; occasion: string | null; artistId: string; artist: { displayName: string } } | null;
+}
+
+/** A client booking an expense can be linked to. `helpingFor` = main artist's name for helper jobs. */
+export interface ExpenseClientOption {
+  bookingId: string;
+  clientName: string;
+  occasion: string | null;
+  firstDate: string | null;
+  helpingFor: string | null;
+}
 
 export interface Profile {
   id: string; username: string; displayName: string; bio: string | null;
@@ -97,14 +131,14 @@ export interface Quotation {
   id: string; version: number; subtotal: number; totalAmount: number; discount: number; travelFee: number; advance: number;
   status: string; notes: string | null; items: QuotationItem[]; createdAt: string;
 }
-export interface InvoicePayment { id: string; amount: number; method: string; paymentDate: string; reference: string | null; notes?: string | null; receivedBy?: string | null; }
+export interface InvoicePayment { id: string; amount: number; kind?: "ADVANCE" | "PARTIAL" | "FULL"; method: string; paymentDate: string; reference: string | null; notes?: string | null; receivedBy?: string | null; }
 export interface InvoiceItem {
   id?: string; serviceName: string; artistName: string; participant: string | null; quantity: number; unitPrice: number; totalPrice: number;
   eventTitle?: string | null; eventDate?: string | null;
 }
 export interface InvoiceRecord {
   id: string; invoiceNumber: string; subtotal: number; grandTotal: number; amountPaid: number; balanceDue: number; discount: number; travelFee: number;
-  adjustment: number; adjustmentNote: string | null; notes: string | null; finalizedAt: string | null;
+  adjustment: number; adjustmentNote: string | null; notes: string | null; dueDate?: string | null; finalizedAt: string | null;
   status: string; createdAt: string; bookingId?: string;
   booking: { clientName: string; clientPhone: string; occasion: string | null; city: string | null };
   items: InvoiceItem[]; payments: InvoicePayment[];
@@ -119,11 +153,13 @@ export interface BookingItem {
 }
 export interface ClientBooking {
   id: string; occasion: string | null; status: string; budget: number | null; city: string | null; createdAt: string;
+  clientEmail?: string | null; eventAddress?: string | null; requirements?: string | null; notes?: string | null;
   events: BookingEvent[];
   invoices: { grandTotal: number; amountPaid: number; status: string; createdAt?: string }[];
 }
 export interface ClientItem {
   id: string; name: string; phone: string; email: string | null; address: string | null; city: string | null; notes: string | null;
+  createdAt?: string;
   bookings: ClientBooking[];
 }
 export interface ServiceItem { id: string; name: string; category?: string | null; createdAt?: string; price: number; pricingUnit: string; durationMinutes: number; isCustom: boolean; isActive: boolean; }
@@ -234,7 +270,7 @@ export function fmtMoney(n: number) {
 /** Full link to the artist's booking form, e.g. https://site.com/book/neha. */
 export function bookingFormLink(username: string) {
   const path = `/book/${username}`;
-  return typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
+  return `${publicOrigin()}${path}`;
 }
 /** The message sent with the link, so the client knows what it is and what to do. */
 export function bookingShareText(artistName: string, url: string) {
@@ -283,6 +319,13 @@ export const STATUS_META: Record<string, { label: string; color: string }> = {
   PENDING:  { label: "Pending",   color: "bg-amber-100 text-amber-700 border border-amber-200" },
   ACCEPTED: { label: "Accepted",  color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
   APPROVED: { label: "Approved",  color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
+  TRIAL:    { label: "Free Trial", color: "bg-sky-100 text-sky-700 border border-sky-200" },
+  ACTIVE:   { label: "Active",    color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
+  CLOSED:   { label: "Closed",    color: "bg-red-100 text-red-700 border border-red-200" },
+  OPEN:     { label: "Open",      color: "bg-sky-100 text-sky-700 border border-sky-200" },
+  IN_PROGRESS: { label: "In Progress", color: "bg-amber-100 text-amber-800 border border-amber-200" },
+  RESOLVED: { label: "Resolved",  color: "bg-emerald-100 text-emerald-700 border border-emerald-200" },
+  WONT_FIX: { label: "Closed",    color: "bg-stone-100 text-stone-500 border border-stone-200" },
 };
 
 // ─── UI primitives ───────────────────────────────────────────────────────────
@@ -323,6 +366,22 @@ export const fieldCls = "w-full rounded-md border border-stone-300 bg-white px-3
 /** Field label: small caps above the field. */
 export const labelCls = "block text-[11px] font-semibold uppercase tracking-wider text-stone-500";
 
+/** Red star shown on required fields so users know at a glance what must be filled in. */
+export function ReqStar() {
+  return <span aria-hidden="true" className="text-red-600"> *</span>;
+}
+
+function LabelText({ label, required }: { label: string; required?: boolean }) {
+  const hasStar = /\*\s*$/.test(label);
+  const text = hasStar ? label.replace(/\s*\*\s*$/, "") : label;
+  return (
+    <span className={labelCls}>
+      {text}
+      {(hasStar || required) && <ReqStar />}
+    </span>
+  );
+}
+
 function FieldHint({ hint }: { hint?: React.ReactNode }) {
   return hint ? <span className="block text-xs text-stone-500">{hint}</span> : null;
 }
@@ -330,7 +389,7 @@ function FieldHint({ hint }: { hint?: React.ReactNode }) {
 export function Input({ label, hint, className = "", ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string; hint?: React.ReactNode }) {
   return (
     <label className={`block space-y-1 ${className}`}>
-      {label && <span className={labelCls}>{label}</span>}
+      {label && <LabelText label={label} required={props.required} />}
       <input {...props} className={fieldCls} />
       <FieldHint hint={hint} />
     </label>
@@ -510,7 +569,12 @@ export function Select({
 
   return (
     <div className={`relative block space-y-1 ${className}`}>
-      {label && <span id={`${baseId}-label`} className={labelCls}>{label}</span>}
+      {label && (
+        <span id={`${baseId}-label`} className={labelCls}>
+          {label.replace(/\s*\*\s*$/, "")}
+          {(/\*\s*$/.test(label) || props.required) && <ReqStar />}
+        </span>
+      )}
       <button
         ref={btnRef}
         type="button"
@@ -544,7 +608,7 @@ export function Select({
 export function Textarea({ label, hint, className = "", ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label?: string; hint?: React.ReactNode }) {
   return (
     <label className={`block space-y-1 ${className}`}>
-      {label && <span className={labelCls}>{label}</span>}
+      {label && <LabelText label={label} required={props.required} />}
       <textarea {...props} rows={props.rows ?? 3} className={`${fieldCls} resize-none`} />
       <FieldHint hint={hint} />
     </label>
@@ -633,14 +697,27 @@ export function Modal({ children, onClose, wide = false, label }: { children: Re
   const boxRef = useRef<HTMLDivElement>(null);
   const close = () => { if (confirmDiscard()) onClose(); };
   useDialogFocus(boxRef, close);
-  return (
+  // Rendered into <body> so no screen's own layer (an animation or transform on a tab)
+  // can trap it under the bottom bar or the header.
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/40 backdrop-blur-sm" onClick={close}>
+      {/* Frame: rounded corners, and the close button pinned to the top-right corner.
+          Only the inner area scrolls, so the button never moves and never adds space.
+          A full-width header inside (e.g. "New booking") sits flush with the top
+          by using -mx-5 -mt-5 against the inner padding. */}
       <div ref={boxRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onClick={(e) => e.stopPropagation()}
-        className={`w-full ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl outline-none`}>
-        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden" />
-        {children}
+        className={`relative flex w-full ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} max-h-[90dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-xl outline-none sm:rounded-2xl`}>
+        <button type="button" onClick={close} aria-label="Close" title="Close"
+          className="absolute right-2.5 top-2.5 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white text-stone-600 shadow-sm ring-1 ring-black/5 transition hover:text-stone-900">
+          <X className="h-5 w-5" />
+        </button>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          {children}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -682,9 +759,12 @@ export function DatesPicker({ dates, onChange }: { dates: string[]; onChange: (d
       {dates.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {dates.map((d) => (
-            <span key={d} className="inline-flex items-center gap-1.5 rounded-lg bg-[#6b0f2b]/5 border border-[#c8963e]/30 px-2.5 py-1 text-xs font-medium text-stone-800">
+            <span key={d} className="inline-flex items-center gap-0.5 rounded-lg bg-[#6b0f2b]/5 border border-[#c8963e]/30 py-0.5 pl-2.5 pr-0.5 text-xs font-medium text-stone-800">
               {fmtDay(d)}
-              <button type="button" aria-label="Remove date" onClick={() => onChange(dates.filter((x) => x !== d))} className="text-stone-400 hover:text-[#6b0f2b]">×</button>
+              <button type="button" aria-label={`Remove ${fmtDay(d)}`} onClick={() => onChange(dates.filter((x) => x !== d))}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-stone-400 hover:bg-white hover:text-red-600">
+                <X className="h-3.5 w-3.5" />
+              </button>
             </span>
           ))}
         </div>

@@ -1,7 +1,7 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { isUniqueViolation, jsonError, parseBody, requireArtist } from "@/lib/api";
+import { isUniqueViolation, jsonError, parseBody, requireActiveArtist } from "@/lib/api";
 
 const phone = z.string().trim().min(10, "Enter a valid phone number").max(15).regex(/^\+?[0-9]+$/, "Phone number must contain only digits");
 const optText = (max: number) => z.string().trim().max(max).optional().nullable();
@@ -16,7 +16,7 @@ const clientSchema = z.object({
 });
 
 export async function GET(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
 
@@ -30,6 +30,10 @@ export async function GET(req: Request) {
           status: true,
           budget: true,
           city: true,
+          clientEmail: true,
+          eventAddress: true,
+          requirements: true,
+          notes: true,
           createdAt: true,
           events: {
             select: { id: true, title: true, eventDate: true, venue: true, _count: { select: { serviceRecords: true } } },
@@ -47,7 +51,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, clientSchema);
@@ -76,7 +80,7 @@ export async function POST(req: Request) {
 const patchSchema = clientSchema.partial().extend({ clientId: z.string().min(1) });
 
 export async function PATCH(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, patchSchema);
@@ -108,7 +112,7 @@ export async function PATCH(req: Request) {
 const deleteSchema = z.object({ clientId: z.string().min(1) });
 
 export async function DELETE(req: Request) {
-  const auth = await requireArtist(req);
+  const auth = await requireActiveArtist(req);
   if (!auth.ok) return auth.res;
   const { artistId } = auth.session;
   const body = await parseBody(req, deleteSchema);

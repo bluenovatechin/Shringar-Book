@@ -22,6 +22,11 @@ const schema = z.object({
   requireApproval: z.boolean().optional(),
   enquiriesPaused: z.boolean().optional(),
   announcement: z.string().trim().max(500).optional(),
+  monthlyPrice: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  quarterlyPrice: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  yearlyPrice: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  subscriptionUpiId: z.string().trim().max(120).optional(),
+  subscriptionPayNote: z.string().trim().max(500).optional(),
 });
 
 export async function PATCH(req: Request) {

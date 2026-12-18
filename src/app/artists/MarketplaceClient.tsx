@@ -127,13 +127,13 @@ export default function MarketplaceClient() {
             <Sparkles className="mx-auto h-8 w-8 text-[#c8963e]" />
             <h3 className="mt-3 text-lg font-semibold text-stone-800">{query || city ? "No artists match this search" : "No artists listed yet"}</h3>
             <p className="mt-1 text-sm text-stone-500">
-              {query || city ? "Try a different name or city." : "Are you an artist? Create a free profile and start receiving enquiries."}
+              {query || city ? "Try a different name or city." : "Are you an artist? Create your profile and start receiving enquiries. 30 days free."}
             </p>
             <Link
               href="/register"
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#6b0f2b] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#4a081c]"
             >
-              Create a free artist profile <ArrowRight className="h-4 w-4" />
+              Start a 30-day free trial <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         ) : (

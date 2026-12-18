@@ -12,6 +12,8 @@ import ErrorsTab from "../dashboard/_components/ErrorsTab";
 import type { AdminCtx } from "./_lib/admin";
 import OverviewTab from "./_components/OverviewTab";
 import ArtistsTab, { type ArtistStats, type ArtistView } from "./_components/ArtistsTab";
+import SubscriptionsTab from "./_components/SubscriptionsTab";
+import FeedbackAdminTab from "./_components/FeedbackAdminTab";
 import ClientsTab from "./_components/ClientsTab";
 import BookingsTab from "./_components/BookingsTab";
 import ActivityTab from "./_components/ActivityTab";
@@ -111,8 +113,10 @@ export default function AdminApp() {
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: "overview", label: "Overview" },
     { key: "artists", label: "Artists", count: stats?.total },
+    { key: "subscriptions", label: "Subscriptions" },
     { key: "clients", label: "Clients" },
     { key: "bookings", label: "Bookings" },
+    { key: "feedback", label: "Feedback" },
     { key: "activity", label: "Activity log" },
     { key: "errors", label: "App errors" },
     { key: "settings", label: "Site settings" },
@@ -162,8 +166,10 @@ export default function AdminApp() {
             onShowActivity={(id, label) => { setActivityTarget({ id, label }); setTab("activity"); }}
           />
         )}
+        {tab === "subscriptions" && <SubscriptionsTab ctx={ctx} />}
         {tab === "clients" && <ClientsTab ctx={ctx} />}
         {tab === "bookings" && <BookingsTab ctx={ctx} />}
+        {tab === "feedback" && <FeedbackAdminTab ctx={ctx} />}
         {tab === "activity" && <ActivityTab ctx={ctx} target={activityTarget} onClearTarget={() => setActivityTarget(null)} />}
         {tab === "errors" && <ErrorsTab showToast={showToast} endpoint="/api/admin/errors" />}
         {tab === "settings" && <SettingsTab ctx={ctx} onShowPending={() => openArtists("", "PENDING")} />}

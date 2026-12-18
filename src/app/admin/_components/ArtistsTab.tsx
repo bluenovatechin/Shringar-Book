@@ -5,8 +5,9 @@ import {
   Search, Edit3, CheckCircle2, Ban, Mail, Phone, KeyRound, Copy, Eye, MonitorSmartphone, History, Trash2, LogOut, SlidersHorizontal,
 } from "lucide-react";
 import ManageArtistSheet from "./ManageArtistSheet";
-import { api, errMsg, fmt, Btn, Card, Input, Select, Modal } from "../../dashboard/_lib/ui";
+import { api, errMsg, fmt, Btn, Card, Input, Select, Modal, type SubscriptionInfo } from "../../dashboard/_lib/ui";
 import { ago, deviceName, CsvButton, Pager, type AdminCtx, type Paging } from "../_lib/admin";
+import { publicOrigin } from "@/lib/site";
 
 interface AdminArtist {
   id: string;
@@ -25,6 +26,7 @@ interface AdminArtist {
     acceptingEnquiries: boolean;
     featured: boolean;
     approval: "APPROVED" | "PENDING" | "REJECTED";
+    subscription?: SubscriptionInfo;
     _count: { bookings: number; clients: number };
   } | null;
 }
@@ -56,7 +58,7 @@ function generatePassword(length = 10): string {
 }
 
 function loginText(l: { email: string; phone: string; password: string }): string {
-  return `Login: ${window.location.origin}/login\nEmail: ${l.email}\nPhone: ${l.phone}\nPassword: ${l.password}`;
+  return `Login: ${publicOrigin()}/login\nEmail: ${l.email}\nPhone: ${l.phone}\nPassword: ${l.password}`;
 }
 
 export default function ArtistsTab({
@@ -204,6 +206,19 @@ export default function ArtistsTab({
                   {a.artistProfile?.approval === "REJECTED" && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Not approved</span>}
                   {a.artistProfile && !a.artistProfile.acceptingEnquiries && <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-600">Booking form off</span>}
                   {a.artistProfile?.featured && <span className="rounded-full bg-[#c8963e]/15 px-2 py-0.5 text-[11px] font-semibold text-[#8a6420]">Featured</span>}
+                  {a.artistProfile?.subscription && (
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      a.artistProfile.subscription.isBlocked ? "bg-red-100 text-red-700"
+                        : a.artistProfile.subscription.isExpiringSoon ? "bg-amber-100 text-amber-800"
+                        : "bg-sky-50 text-sky-700"
+                    }`}>
+                      {a.artistProfile.subscription.status === "CLOSED"
+                        ? "Plan Closed"
+                        : a.artistProfile.subscription.status === "EXPIRED"
+                          ? "Plan Expired"
+                          : `${a.artistProfile.subscription.planLabel} · ${a.artistProfile.subscription.daysLeft}d left`}
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-600">
                   <span className="inline-flex items-center gap-1"><Mail className="h-3 w-3 text-stone-400" />{a.email}</span>
@@ -258,7 +273,7 @@ export default function ArtistsTab({
 
       {editing && (
         <Modal onClose={() => setEditing(null)} label={`Edit ${editing.fullName}`}>
-          <p className="mb-4 text-base font-bold text-stone-900">Edit {editing.fullName}</p>
+          <p className="pr-12 mb-4 text-base font-bold text-stone-900">Edit {editing.fullName}</p>
           <form onSubmit={save} className="space-y-3.5">
             <Input label="Full name *" required value={form.fullName} onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))} />
             <Input label="Email (used to log in) *" type="email" required value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
@@ -312,7 +327,7 @@ export default function ArtistsTab({
 
       {issuedLogin && (
         <Modal onClose={() => setIssuedLogin(null)} label="New login details">
-          <p className="text-base font-bold text-stone-900">New login for {issuedLogin.name}</p>
+          <p className="pr-12 text-base font-bold text-stone-900">New login for {issuedLogin.name}</p>
           <p className="mt-1 text-xs text-stone-500">Copy this now. It will not be shown again.</p>
           <pre className="mt-4 whitespace-pre-wrap rounded-xl bg-stone-50 p-3 text-sm text-stone-800">{loginText(issuedLogin)}</pre>
           <div className="mt-4 flex justify-end gap-2">
@@ -366,7 +381,7 @@ function DevicesModal({ artist, ctx, onClose, onChanged }: { artist: AdminArtist
   const active = sessions?.filter((s) => s.active) ?? [];
   return (
     <Modal onClose={onClose} label={`Devices of ${artist.fullName}`}>
-      <p className="text-base font-bold text-stone-900">Logins of {artist.fullName}</p>
+      <p className="pr-12 text-base font-bold text-stone-900">Logins of {artist.fullName}</p>
       <p className="mt-1 text-xs text-stone-500">Last 30 logins, newest first. Each browser tab or installed app counts as one.</p>
       {sessions === null ? (
         <div className="mt-4 h-24 animate-pulse rounded-xl bg-stone-200/70" />
@@ -416,7 +431,7 @@ function DeleteModal({ artist, ctx, onClose, onDeleted }: { artist: AdminArtist;
 
   return (
     <Modal onClose={onClose} label={`Delete ${artist.fullName}`}>
-      <p className="text-base font-bold text-red-700">Delete {artist.fullName} permanently?</p>
+      <p className="pr-12 text-base font-bold text-red-700">Delete {artist.fullName} permanently?</p>
       <p className="mt-2 text-sm text-stone-600">
         This removes their login, profile, photos, services,
         {counts ? ` ${counts.clients} clients and ${counts.bookings} bookings` : " clients and bookings"},

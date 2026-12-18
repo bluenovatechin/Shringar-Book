@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import LegalPage, { ContactLine } from "../_components/LegalPage";
 import { operatorLine, SITE } from "@/lib/site";
+import { pageMeta } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Privacy policy",
-  description: `What information ${SITE.name} keeps about artists and their clients, why, where it is stored, and how to see, correct or delete it.`,
-  alternates: { canonical: "/privacy" },
-};
+const title = "Privacy policy";
+const description = `What information ${SITE.name} keeps about artists and their clients, why, where it is stored, and how to see, correct or delete it.`;
+export const metadata: Metadata = { title, description, ...pageMeta({ title, description, path: "/privacy" }) };
 
 export default function PrivacyPage() {
   return (
@@ -22,7 +21,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2>What we keep</h2>
-      <p><strong>From artists:</strong> name, mobile number, email, username, password (stored only in scrambled form that nobody can read, including us), city, the profile text, photos and services you add, your prices, and the UPI or bank details you choose to print on bills. We also keep the bookings, events, people, bills and payments you record, and the helper invitations you send or receive.</p>
+      <p><strong>From artists:</strong> name, mobile number, email, username, password (stored only in scrambled form that nobody can read, including us), city, the profile text, photos and services you add, your prices, and the UPI or bank details you choose to print on bills. We also keep the bookings, events, people, bills, payments and business expenses you record, the helper invitations you send or receive, and any feedback or bug reports you send us. When you pay for a plan we keep the plan, amount, payment method and the transaction (UTR) number you enter, so we can check the payment and answer refund requests. We never ask for or store card details or UPI PINs.</p>
       <p><strong>From clients:</strong> what you type into a booking form: name, mobile number, email if you give it, city, venue, occasion, event dates, the services you need and any notes. Artists may also add or update these details themselves, and record the services done and payments made.</p>
       <p><strong>Technical information:</strong> to keep accounts secure we record when and from which browser and device type you logged in, and we use your network address for a short time to stop repeated login attempts and spam. If the app hits an error, we record the error, the page and the browser type so we can fix it.</p>
 
@@ -55,7 +54,7 @@ export default function PrivacyPage() {
       <p>We do not use cookies for tracking. When you log in, your browser keeps a login key so you stay signed in, and the app may keep some pages for offline use. Logging out removes the login key from that browser.</p>
 
       <h2>How long we keep it</h2>
-      <p>We keep an artist&apos;s account and records while the account is open, so their bookings and bills stay available. When an account is deleted, its bookings, clients, bills and photos are deleted with it. Login records and error reports are kept only as long as needed for security and fixing problems. Clients who want their details removed can ask the artist, or ask us.</p>
+      <p>We keep an artist&apos;s account and records while the account is open, so their bookings and bills stay available. When an account is deleted, its bookings, clients, bills and photos are deleted with it. If a plan ends and is not renewed, the account and records stay so the artist can renew; they are deleted when the artist asks us to close the account. Records of subscription payments are kept for as long as the law requires for accounts and tax. Login records and error reports are kept only as long as needed for security and fixing problems. Clients who want their details removed can ask the artist, or ask us.</p>
 
       <h2>Your rights</h2>
       <p>Under India&apos;s Digital Personal Data Protection Act, 2023, you can ask us to:</p>

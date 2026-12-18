@@ -1,10 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, errMsg, Btn, Card, Switch, Textarea } from "../../dashboard/_lib/ui";
+import { Download } from "lucide-react";
+import { authFetch } from "@/lib/session";
+import { api, errMsg, Btn, Card, Input, Switch, Textarea } from "../../dashboard/_lib/ui";
 import type { AdminCtx } from "../_lib/admin";
 
-interface Settings { signupsOpen: boolean; requireApproval: boolean; enquiriesPaused: boolean; announcement: string }
+interface Settings {
+  signupsOpen: boolean;
+  requireApproval: boolean;
+  enquiriesPaused: boolean;
+  announcement: string;
+  monthlyPrice: number;
+  quarterlyPrice: number;
+  yearlyPrice: number;
+  subscriptionUpiId: string;
+  subscriptionPayNote: string;
+}
 
 /** Site-wide switches. Each one saves at once and is written to the activity log. */
 export default function SettingsTab({ ctx, onShowPending }: { ctx: AdminCtx; onShowPending: () => void }) {
@@ -12,6 +24,7 @@ export default function SettingsTab({ ctx, onShowPending }: { ctx: AdminCtx; onS
   const [settings, setSettings] = useState<Settings | null>(null);
   const [pending, setPending] = useState(0);
   const [announcement, setAnnouncement] = useState("");
+  const [subForm, setSubForm] = useState({ monthlyPrice: "299", quarterlyPrice: "799", yearlyPrice: "2999", subscriptionUpiId: "", subscriptionPayNote: "" });
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
@@ -22,6 +35,13 @@ export default function SettingsTab({ ctx, onShowPending }: { ctx: AdminCtx; onS
       if (!r.ok || !r.data) { showToast(errMsg(r, "Could not load settings")); return; }
       setSettings(r.data.settings);
       setAnnouncement(r.data.settings.announcement);
+      setSubForm({
+        monthlyPrice: String(r.data.settings.monthlyPrice ?? 299),
+        quarterlyPrice: String(r.data.settings.quarterlyPrice ?? 799),
+        yearlyPrice: String(r.data.settings.yearlyPrice ?? 2999),
+        subscriptionUpiId: r.data.settings.subscriptionUpiId ?? "",
+        subscriptionPayNote: r.data.settings.subscriptionPayNote ?? "",
+      });
       setPending(r.data.pending);
     });
     return () => { cancelled = true; };
@@ -92,6 +112,55 @@ export default function SettingsTab({ ctx, onShowPending }: { ctx: AdminCtx; onS
           {settings.announcement && (
             <Btn variant="ghost" disabled={busy === "announcement"} onClick={() => void save({ announcement: "" }, "Message removed", "announcement")}>Remove message</Btn>
           )}
+        </div>
+      </Card>
+
+      <Card className="space-y-4 p-4 sm:p-5 lg:col-span-2">
+        <div>
+          <h2 className="text-base font-bold text-stone-900">Subscription Plan Pricing &amp; Payment Info</h2>
+          <p className="mt-0.5 text-xs text-stone-500">Shown to all artists on their Subscription screen. Free trial is 30 days by default.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Input label="Monthly Price (₹)" type="number" min={0} value={subForm.monthlyPrice} onChange={(e) => setSubForm((p) => ({ ...p, monthlyPrice: e.target.value }))} />
+          <Input label="3 Months Price (₹)" type="number" min={0} value={subForm.quarterlyPrice} onChange={(e) => setSubForm((p) => ({ ...p, quarterlyPrice: e.target.value }))} />
+          <Input label="Yearly Price (₹)" type="number" min={0} value={subForm.yearlyPrice} onChange={(e) => setSubForm((p) => ({ ...p, yearlyPrice: e.target.value }))} />
+        </div>
+        <Input label="Platform UPI ID (for receiving artist subscriptions)" placeholder="e.g. shringarbook@okicici" value={subForm.subscriptionUpiId} onChange={(e) => setSubForm((p) => ({ ...p, subscriptionUpiId: e.target.value }))} />
+        <Textarea label="Payment instructions for artists" rows={2} value={subForm.subscriptionPayNote} onChange={(e) => setSubForm((p) => ({ ...p, subscriptionPayNote: e.target.value }))} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Btn
+            disabled={busy === "sub"}
+            onClick={() => void save({
+              monthlyPrice: Math.max(0, Math.round(Number(subForm.monthlyPrice) || 0)),
+              quarterlyPrice: Math.max(0, Math.round(Number(subForm.quarterlyPrice) || 0)),
+              yearlyPrice: Math.max(0, Math.round(Number(subForm.yearlyPrice) || 0)),
+              subscriptionUpiId: subForm.subscriptionUpiId.trim(),
+              subscriptionPayNote: subForm.subscriptionPayNote.trim(),
+            }, "Subscription settings saved", "sub")}
+          >
+            Save subscription settings
+          </Btn>
+          <Btn
+            variant="ghost"
+            onClick={async () => {
+              const res = await authFetch("/api/admin/backup");
+              if (!res.ok) {
+                const err = (await res.json().catch(() => null)) as { error?: string } | null;
+                showToast(err?.error || "Could not download backup");
+                return;
+              }
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `shringarbook-platform-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              showToast("Platform backup downloaded");
+            }}
+          >
+            <Download className="h-4 w-4" />Download Full DB Backup (JSON)
+          </Btn>
         </div>
       </Card>
     </div>
